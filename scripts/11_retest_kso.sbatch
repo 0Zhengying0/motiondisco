@@ -20,7 +20,11 @@ PROGRAM="$ROOT/results/shinka_loco_manipulation/2026.11.16183403_ollama/gen_4/ma
 RESULTS="$ROOT/results/diagnostics/kso_retest_$SLURM_JOB_ID/gen_4/results"
 
 cd "$ROOT"
-apptainer exec --cleanenv --bind "$BASE:$BASE" "$IMG" /bin/bash -c '
+if [[ -v CUDA_VISIBLE_DEVICES ]]; then
+  export APPTAINERENV_CUDA_VISIBLE_DEVICES="$CUDA_VISIBLE_DEVICES"
+fi
+export APPTAINERENV_MOTIONDISCO_SOLVER_DEVICE="${MOTIONDISCO_SOLVER_DEVICE:-geometry}"
+apptainer exec --nv --cleanenv --bind "$BASE:$BASE" "$IMG" /bin/bash -c '
   set -euo pipefail
   export PATH="$2/bin:$PATH"
   export PYTHONNOUSERSITE=1
@@ -33,7 +37,7 @@ apptainer exec --cleanenv --bind "$BASE:$BASE" "$IMG" /bin/bash -c '
       --prefix "$2" -c conda-forge make
   fi
   cd "$1"
-  "$2/bin/python" - "$4" "$5" <<"PY"
+  "$1/scripts/with_faro_solver.sh" "$2" "$2/bin/python" - "$4" "$5" <<"PY"
 import sys
 from examples.loco_manipulation.evaluate import main
 

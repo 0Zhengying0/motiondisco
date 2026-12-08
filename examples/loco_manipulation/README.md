@@ -2,6 +2,98 @@
 
 Shinka task: generate a `contact_mode_seq` that jointly encodes the locomotion gait and manipulation contacts for a humanoid robot performing a long-horizon pick-and-place task.
 
+## FARO solver device
+
+KSO and TO accept three values for `MOTIONDISCO_SOLVER_DEVICE`:
+
+| Device | Collision update | Native linear solves |
+| --- | --- | --- |
+| `cpu` | Original FARO Pinocchio and Coal | Original HPIPM and Moto |
+| `geometry` | Batched CUDA geometry with Coal fallback | Original HPIPM and Moto |
+| `cuda` | Batched CUDA geometry with Coal fallback | CUDA FP64 Cholesky, fused rank update/Cholesky, pivoted LU and triangular solves |
+
+The batched backend computes link and object poses across trajectory nodes, then
+computes signed distances, nearest points, normals and local witnesses across pairs
+and nodes. Robot topology, shape descriptors and pairs stay on the GPU between
+updates. Both GPU modes also reconstruct KSO base and movable object poses from
+SE(3) increments in parallel across nodes. The batch supports free-flyer and X/Y/Z revolute joints. Other joint types use
+FARO's original collision manager. Box/box queries, ambiguous nearest points and
+unsupported contact configurations use the environment's Coal library in a native
+batch. The CUDA workspace is reused across iterations. The optimizer still owns
+its trajectory on the host. Dynamics and constraint derivatives, Eigen operations,
+SQP iteration control and convergence checks run on the CPU. The CUDA linear
+backend transfers individual dense blocks on each call. Segmented GPU solves
+run their windows in one process to reuse the CUDA context.
+
+On Linux, build against the FARO environment's shared BLASFEO and Coal with
+Eigen headers and a CUDA toolkit. The Karolina installation job builds both
+libraries during step 05. From the repository root in an active FARO environment:
+
+```bash
+scripts/build_faro_cuda.sh "$CONDA_PREFIX"
+MOTIONDISCO_SOLVER_DEVICE=geometry scripts/with_faro_solver.sh "$CONDA_PREFIX" motiondisco_launch task=loco_manipulation
+```
+
+Loco-manipulation searches default to four concurrent candidate evaluations, with
+one numerical thread per local evaluator and one Moto worker per solve. The GPU
+batch scripts default to `geometry`. Direct Python evaluations select that
+mode when the backend is installed in their Python environment and an NVIDIA
+GPU is visible. The build targets the A100 by default. Set `CUDA_ARCH` to the
+target compute capability without the decimal point and `NVCC` to the CUDA
+compiler path for a different installation.
+
+### Submit on Vega
+
+From the repository root in an SSH login shell, submit the benchmark through Slurm:
+
+```bash
+job=$(sbatch --parsable scripts/vega_faro_benchmark.sbatch)
+squeue -j "$job"
+tail -F "logs/faro-bench-$job.out"
+```
+
+The job requests one GPU for all three devices and writes the trials to
+`reports/faro-benchmark-<jobid>.json`. By default it runs two-mode KSO and
+5-, 21-, 41- and 81-node TO three times after warm-up. To change the workload,
+pass the benchmark options after the script name, for example
+`sbatch scripts/vega_faro_benchmark.sbatch --stages kso --kso-modes 6 --repeats 3`.
+
+The Vega job stages the current sources, the Vega environment archive
+(`FARO_VEGA_ENV_ARCHIVE`), and the native libraries from `FARO_VEGA_PREFIX`
+(default `~/ct-env`) on node-local storage. The prepared `../vega-faro-runtime`
+directory supplies the acados support bundle and optional G1 code generation cache.
+Set `FARO_VEGA_RUNTIME` to use another copy of that directory.
+
+### Run within an existing GPU allocation
+
+To compare devices on one allocated GPU node, start from an ordinary shell.
+Use a scratch working directory for FARO's generated models and the same CPU
+thread settings for all devices. The benchmark reconstructs every problem from
+the same initial state, discards one warm-up per configuration, checks the
+original feasibility criteria and writes every trial plus a median timing table.
+KSO uses two contact modes by default. Change the horizon with `--kso-modes`,
+or select just one optimizer with `--stages kso` or `--stages to`. For TO the node count is twice `--nodes-per-mode`
+plus the terminal node. The collision-only command interprets the given numbers
+as total trajectory nodes. Its timing includes transfers and the Coal fallback.
+
+```bash
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 SHINKA_TO_N_JOB=1
+repo=$(git rev-parse --show-toplevel)
+mkdir -p "${TMPDIR:-/tmp}/faro-benchmark-$USER"
+cd "${TMPDIR:-/tmp}/faro-benchmark-$USER"
+python "$repo/scripts/benchmark_faro_gpu.py" --repeats 3 --nodes-per-mode 2 10 --output solves.json
+python "$repo/scripts/benchmark_faro_gpu.py" --collision-only --devices cpu geometry --nodes-per-mode 5 41 401 --repeats 5 --output geometry.json
+```
+
+With performance tracing enabled, `cuda_linear_solves` records each solve's
+completed CUDA linear algebra calls. The `cuda_geometry` event records node,
+GPU-query and Coal-query counts for each collision update. To compare every G1 collision pair to
+Pinocchio/Coal and run the native solver tests from the project root:
+
+```bash
+scripts/with_faro_solver.sh "$CONDA_PREFIX" python -m pytest -q tests/test_faro_geometry.py tests/test_loco_cuda_solve.py
+```
+
 ## Task
 
 The planner produces a `contact_mode_seq` dict whose channels describe
@@ -475,10 +567,11 @@ instead of chained: every cut gets a statically stable pose (faro's static IK wi
 cut mode's contacts and object force balance, started from the KSO keyframe there and
 anchored to it), and each segment runs from rest at its start pose to a hard terminal
 target at its end pose (robot configuration and box poses within 2 cm / 0.05 rad,
-terminal velocity cost ×1000). The poses and then the segments are solved by
-`SHINKA_TO_SEGMENT_WORKERS` forked processes (faro's scene cannot be pickled, so
-workers inherit the task and send back only results), so one failed segment no longer
-spoils the ones after it; the stitched motion stops briefly at every junction, and with
+terminal velocity cost ×1000). On CPU, `SHINKA_TO_SEGMENT_WORKERS` controls the
+number of forked workers. Each inherits the FARO scene and sends back its result.
+On CUDA, the evaluator solves the poses and segments in its own process.
+Independent segments can still finish when another fails. The stitched motion
+stops briefly at every junction, and with
 `SHINKA_TO_SEGMENT_POLISH=1` the full-horizon polish runs afterwards to remove the stops.
 It needs the KSO solution (`evaluate.py` passes it) and falls back to chaining without
 it; a cut whose static pose fails or lands more than 0.3 m from its keyframe is dropped

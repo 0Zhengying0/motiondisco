@@ -73,6 +73,7 @@ def main(config_path: str):
     evo_config = EvolutionConfig(**config["evo_config"])
     job_config = LocalJobConfig(
         eval_program_path="evaluate.py",
+        numeric_threads_per_job=1,
         time="01:15:00",  # KSO + diagnosis + TO; see task/loco_manipulation.yaml
     )
     db_config = DatabaseConfig(**config["db_config"])

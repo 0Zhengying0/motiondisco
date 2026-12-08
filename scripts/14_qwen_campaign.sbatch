@@ -103,7 +103,11 @@ echo "$model_list"
 curl -fsS --max-time 5 "http://$OLLAMA_HOST/api/tags" | \
   python3 "$recorder" models "$job_events" "$job_id" || true
 
-apptainer exec --cleanenv --bind "$BASE:$BASE" \
+if [[ -v CUDA_VISIBLE_DEVICES ]]; then
+  export APPTAINERENV_CUDA_VISIBLE_DEVICES="$CUDA_VISIBLE_DEVICES"
+fi
+export APPTAINERENV_MOTIONDISCO_SOLVER_DEVICE="${MOTIONDISCO_SOLVER_DEVICE:-geometry}"
+apptainer exec --nv --cleanenv --bind "$BASE:$BASE" \
   "$BASE/containers/miniforge3.sif" /bin/bash \
   "$ROOT/scripts/run_qwen_campaign_scene.sh" \
   "$scene" "$nodes" "$description" \

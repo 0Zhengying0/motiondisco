@@ -40,13 +40,13 @@ if _THIS_DIR not in sys.path:
     sys.path.insert(0, _THIS_DIR)
 
 import segment_cache  # noqa: E402
+from solver_device import configure_geometry, linear_solves, prepare_linear_solver, solver_device, uses_cuda  # noqa: E402
 from _task_loader import TaskContext, to_faro_plan  # noqa: E402
 
 NODES_PER_MODE = 20
 TIME_PER_MODE = 1.0
-# Moto worker threads per TO solve (faro default 6). Lower it with
-# SHINKA_TO_N_JOB=N when the machine is shared or busy.
-TO_N_JOB = int(os.environ.get("SHINKA_TO_N_JOB", "6"))
+# One Moto worker per candidate when several candidates share a GPU.
+TO_N_JOB = int(os.environ.get("SHINKA_TO_N_JOB", "1"))
 # Seed TO from the KSO solution when one is passed to solve_to
 # (to_warm_start.py): "1" poses, velocities and contact forces, "pose"
 # poses and contact forces with zero velocities; "0" keeps faro's guess
@@ -392,6 +392,7 @@ def solve_to(
     ``SHINKA_TO_SEGMENT_MODES``; 0 = off) are solved segment by segment
     (``to_segments``). Exceptions propagate.
     """
+    prepare_linear_solver()
     import plan_checks
 
     seg = TO_SEGMENT_MODES if segment_modes is None else int(segment_modes)
@@ -482,6 +483,7 @@ def _build_problem(task: TaskContext, plan: Dict[str, List[Tuple]], *, nodes_per
                    weight_fn: Optional[Callable[[Dict[str, Any]], Any]] = None) -> _Problem:
     import time
 
+    prepare_linear_solver()
     from faro.cost.state_ctrl_cost import make_ocp_weights
     from faro.search.evaluation import num_modes_cms
     from faro.solvers.moto import MotoBuildConfig
@@ -507,6 +509,7 @@ def _build_problem(task: TaskContext, plan: Dict[str, List[Tuple]], *, nodes_per
         resolved_state=task.resolved_state,
         terminal_goal=task.terminal_goal,
     )
+    configure_geometry(to_task)
     to_task.build_solver(
         cfg=MotoBuildConfig(
             name=name,
@@ -578,10 +581,11 @@ def _solve_problem(prob: _Problem, *, kso_results: Optional[Mapping[str, Any]] =
         _set_warm_start(prob, x0, u0)
 
     t0 = time.time()
-    info = to_solve.solve(to_task, TO_MAX_NLP_ITERS if max_iters is None else int(max_iters),
-                          TO_RESCUE_ITERS, TO_MAX_RESCUES,
-                          log=lambda msg: print(msg, flush=True), reset_after_rescue=TO_RESET_AFTER_RESCUE,
-                          stall_iters=TO_STALL_ITERS)
+    with linear_solves("to"):
+        info = to_solve.solve(to_task, TO_MAX_NLP_ITERS if max_iters is None else int(max_iters),
+                              TO_RESCUE_ITERS, TO_MAX_RESCUES,
+                              log=lambda msg: print(msg, flush=True), reset_after_rescue=TO_RESET_AFTER_RESCUE,
+                              stall_iters=TO_STALL_ITERS)
     status, fail_reason, rescues = info.status, info.fail_reason, info.rescues
     results = to_task.get_results(include_torque=True, coll=True)
     results["step_ts"] = to_task.get_step_ts(results)
@@ -796,7 +800,8 @@ def _cache_settings(task: TaskContext, nodes_per_mode: int, time_per_mode: float
             "presolve": TO_PRESOLVE, "stall": TO_STALL_ITERS, "ref": TO_SEGMENT_REF, "goal": TO_SEGMENT_GOAL,
             "physical": TO_PHYSICAL_CHECK, "warm": TO_WARM_START, "n_job": TO_N_JOB,
             "kso_attempts": TO_WINDOW_KSO_ATTEMPTS, "margin": _task_loader_margin(),
-            "goal_override": _task_loader_goal()}
+            "goal_override": _task_loader_goal(),
+            **({"linear_solver": solver_device() + "-geometry-v2"} if uses_cuda() else {})}
 
 
 def _task_loader_goal() -> Any:

@@ -117,6 +117,7 @@ if _THIS_DIR not in sys.path:
 from shinka.performance import event, observation, phase, timed
 
 import kso_warm_start  # noqa: E402
+from solver_device import configure_geometry, linear_solves, prepare_linear_solver  # noqa: E402
 import plan_checks  # noqa: E402
 import repair_probe  # noqa: E402
 from _task_loader import load_task, scene_faces, to_faro_plan  # noqa: E402
@@ -276,6 +277,7 @@ def _build_lock(name: str) -> Iterator[None]:
 
 def _make_kso_task(task: Any, terminal_goal: Any, num_modes: int) -> Any:
     """Build one KsoTask + acados solver for a *num_modes* horizon."""
+    prepare_linear_solver()
     from faro.configs.identifiers import solver_name
     from faro.solvers.acados import AcadosBuildConfig
     from faro.tasks.kso_task import KsoTask
@@ -289,6 +291,7 @@ def _make_kso_task(task: Any, terminal_goal: Any, num_modes: int) -> Any:
         resolved_state=task.resolved_state,
         terminal_goal=terminal_goal,
     )
+    configure_geometry(kso_task)
     # Hex-encoded like faro's own evaluator: scene IDs are dotted module
     # paths, which acados cannot use in a C identifier.
     name = solver_name("kso", scene.name, str(num_modes), suffix)
@@ -306,6 +309,8 @@ def _make_kso_task(task: Any, terminal_goal: Any, num_modes: int) -> Any:
                 free_init_state=False,
             ),
         )
+    if hasattr(kso_task.collision_mgr, "retract_manifold"):
+        kso_task.solver._retract_manifold = kso_task.collision_mgr.retract_manifold
     return kso_task
 
 
@@ -339,7 +344,7 @@ def _solve_kso(kso_task: Any, cms: Dict[tuple, List[Tuple]], outcome_scorer: Any
     # re-resolved there instead; otherwise the SQP stays in a basin with the
     # stepping foot 0.2 m short.
     kso_warm_start.apply(kso_task, cms)
-    with phase("kso_native"):
+    with phase("kso_native"), linear_solves("kso"):
         status = kso_task.solve(
             nlp_iters=100,
             print_stats=False,

@@ -34,7 +34,11 @@ for attempt in $(seq 1 60); do
 done
 curl -fsS "http://$OLLAMA_HOST/api/tags" >/dev/null
 
-apptainer exec --cleanenv --bind "$BASE:$BASE" \
+if [[ -v CUDA_VISIBLE_DEVICES ]]; then
+  export APPTAINERENV_CUDA_VISIBLE_DEVICES="$CUDA_VISIBLE_DEVICES"
+fi
+export APPTAINERENV_MOTIONDISCO_SOLVER_DEVICE="${MOTIONDISCO_SOLVER_DEVICE:-geometry}"
+apptainer exec --nv --cleanenv --bind "$BASE:$BASE" \
   "$BASE/containers/miniforge3.sif" /bin/bash -c '
     set -euo pipefail
     export PATH="$2/bin:$PATH"
@@ -44,13 +48,13 @@ apptainer exec --cleanenv --bind "$BASE:$BASE" \
     export ACADOS_SOURCE_DIR="$1/submodules/faro/extern/acados"
     export LD_LIBRARY_PATH="$ACADOS_SOURCE_DIR/lib:$2/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
     cd "$1"
-    "$2/bin/motiondisco_launch" \
+    "$1/scripts/with_faro_solver.sh" "$2" "$2/bin/motiondisco_launch" \
       task=loco_manipulation variant=ollama_local cluster=local \
       task.scene=motiondisco.box_stacking \
       task.description="\"Stack the boxes on the table.\"" \
       evo_config.num_generations=10 \
       evo_config.max_api_costs=100 \
-      max_evaluation_jobs=1 max_proposal_jobs=1
+      max_proposal_jobs=1
   ' _ "$ROOT" "$BASE/envs/motiondisco"
 
 echo "Box stacking smoke search completed successfully"

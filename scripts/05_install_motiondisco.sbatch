@@ -28,4 +28,11 @@ apptainer exec --cleanenv --bind "$BASE:$BASE" "$IMG" /bin/bash -c '
   test -x "$2/bin/motiondisco_launch"
 ' _ "$ROOT" "$ENV_PREFIX"
 
+if [[ "${MOTIONDISCO_SOLVER_DEVICE:-cuda}" != cpu ]]; then
+  if ! command -v "${NVCC:-nvcc}" >/dev/null; then
+    module load CUDA
+  fi
+  "$ROOT/scripts/build_faro_cuda.sh" "$ENV_PREFIX"
+fi
+
 echo "MotionDisco installation completed successfully"

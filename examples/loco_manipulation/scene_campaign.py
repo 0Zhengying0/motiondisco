@@ -544,7 +544,7 @@ def main() -> None:
     p.add_argument("--nodes", type=int, default=40, help="first node budget per scene")
     p.add_argument("--extra", type=int, default=20, help="nodes added when the budget runs out")
     p.add_argument("--cap", type=int, default=100, help="node cap per scene")
-    p.add_argument("--eval-jobs", type=int, default=2)
+    p.add_argument("--eval-jobs", type=int, default=4)
     p.add_argument("--job-time", default="02:00:00")
     p.add_argument("--cpus", type=int, default=8)
     p.add_argument("--mem", default="32G")

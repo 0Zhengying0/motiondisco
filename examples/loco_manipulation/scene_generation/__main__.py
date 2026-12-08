@@ -129,7 +129,7 @@ def solve(scene, output, nodes):
         f"task.scene={scene}", f'task.description="{metadata["description"]}"',
         f"evo_config.num_generations={nodes}", "evo_config.max_api_costs=100",
         "++evo_config.evolve_prompts=false", "++evo_config.meta_rec_interval=null",
-        "max_evaluation_jobs=1", "max_proposal_jobs=1", f"output_dir={output}",
+        "max_proposal_jobs=1", f"output_dir={output}",
     ]
     with phase("motiondisco_launch"):
         result = subprocess.run(command, cwd=ROOT, check=False)

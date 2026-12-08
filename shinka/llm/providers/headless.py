@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import contextmanager
 import json
 import os
 import shlex
 import subprocess
 import threading
+import tempfile
 import time
 import uuid
 from dataclasses import dataclass
@@ -16,6 +18,7 @@ from urllib.parse import parse_qs
 from pydantic import BaseModel
 
 from shinka.llm.constants import TIMEOUT
+from shinka.performance import timed
 
 from .result import QueryResult
 
@@ -58,7 +61,13 @@ def _thread_cli_lock() -> threading.Lock:
 
 
 async def _acquire_cli_lock_async() -> None:
-    await asyncio.to_thread(_THREAD_LOCK.acquire)
+    future = asyncio.get_running_loop().run_in_executor(None, _THREAD_LOCK.acquire)
+    try:
+        await asyncio.shield(future)
+    except asyncio.CancelledError:
+        # The executor thread may still acquire the lock after cancellation.
+        future.add_done_callback(lambda acquired: _THREAD_LOCK.release() if acquired.result() else None)
+        raise
 
 
 def parse_headless_model(model_name: str) -> HeadlessModel:
@@ -177,11 +186,75 @@ def _build_headless_command(
     return cmd
 
 
+def _codex_env() -> dict[str, str]:
+    env = os.environ.copy()
+    for key in ("OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL"):
+        env.pop(key, None)
+    return env
+
+
+def check_codex_login() -> None:
+    try:
+        result = subprocess.run(["codex", "login", "status"], env=_codex_env(),
+                                capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise ValueError(f"Cannot check Codex CLI login: {exc}") from exc
+    if result.returncode or "logged in using chatgpt" not in (result.stdout + result.stderr).lower():
+        raise ValueError("The codex-exec backend requires a ChatGPT login. Run codex login.")
+
+
+@contextmanager
+def _invocation(model: HeadlessModel, prompt: Path, work_dir: str | None):
+    if model.agent != "codex-exec":
+        yield _build_headless_command(model=model, prompt_path=prompt, work_dir=work_dir), None, None
+        return
+    if not model.agent_model:
+        raise ValueError("Specify the Codex model, e.g. headless/codex-exec@gpt-6.2-astra")
+    with tempfile.TemporaryDirectory(prefix="motiondisco-codex-") as directory:
+        answer = Path(directory) / "answer.txt"
+        command = [
+            "codex", "exec", "--ephemeral", "--ignore-user-config", "--skip-git-repo-check",
+            "--sandbox", "read-only", "--cd", directory, "--model", model.agent_model,
+            "-c", 'forced_login_method="chatgpt"', "-c", 'web_search="disabled"',
+            "-c", 'model_reasoning_summary="detailed"',
+            "--disable", "shell_tool", "--disable", "apps",
+            "--json", "--output-last-message", str(answer),
+        ]
+        if model.effort:
+            command.extend(["-c", f'model_reasoning_effort="{model.effort}"'])
+        command.append("-")
+        yield command, prompt.read_text(encoding="utf-8"), answer
+
+
+def _read_answer(stdout: str, answer: Path | None) -> tuple[str, dict[str, Any], list[str] | None]:
+    if answer is None:
+        content, usage = _parse_stdout(stdout)
+        return content, usage, None
+    if not answer.is_file() or not (content := answer.read_text(encoding="utf-8").strip()):
+        raise ValueError("Codex completed without a final assistant message.")
+    usage = {}
+    summaries = []
+    for line in stdout.splitlines():
+        if line.strip():
+            event = json.loads(line)
+            if event.get("type") == "turn.completed":
+                usage = event.get("usage") or {}
+            elif event.get("type") == "item.completed":
+                # Codex exec documents ReasoningItem.text as a public summary.
+                item = event.get("item") or {}
+                if item.get("type") == "reasoning" and isinstance(item.get("text"), str):
+                    if summary := item["text"].strip():
+                        summaries.append(summary)
+    return content, usage, summaries
+
+
 def _uses_shell_invocation(model: HeadlessModel) -> bool:
     return model.agent == "claude"
 
 
 def _subprocess_env(model: HeadlessModel) -> dict[str, str] | None:
+    if model.agent == "codex-exec":
+        return _codex_env()
     if model.agent != "claude":
         return None
     env = os.environ.copy()
@@ -201,10 +274,12 @@ def _is_transient_claude_credit_error(
     return "Credit balance is too low" in output and '"pricingSource":"models.dev"' in output
 
 
+@timed("headless_cli")
 def _run_headless_command_sync(
     *,
     model: HeadlessModel,
     command: list[str],
+    prompt_text: str | None = None,
 ) -> subprocess.CompletedProcess:
     attempts = _CLAUDE_TRANSIENT_RETRIES + 1
     for attempt in range(attempts):
@@ -222,6 +297,7 @@ def _run_headless_command_sync(
         else:
             completed = subprocess.run(
                 command,
+                input=prompt_text,
                 capture_output=True,
                 text=True,
                 timeout=headless_timeout(),
@@ -236,10 +312,12 @@ def _run_headless_command_sync(
     return completed
 
 
+@timed("headless_cli")
 async def _run_headless_command_async(
     *,
     model: HeadlessModel,
     command: list[str],
+    prompt_text: str | None = None,
 ):
     attempts = _CLAUDE_TRANSIENT_RETRIES + 1
     for attempt in range(attempts):
@@ -254,17 +332,19 @@ async def _run_headless_command_async(
         else:
             process = await asyncio.create_subprocess_exec(
                 *command,
+                stdin=asyncio.subprocess.PIPE if prompt_text is not None else None,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
                 env=_subprocess_env(model),
             )
         try:
             stdout, stderr = await asyncio.wait_for(
-                process.communicate(),
+                process.communicate(prompt_text.encode()) if prompt_text is not None else process.communicate(),
                 timeout=headless_timeout(),
             )
-        except asyncio.TimeoutError:
-            process.kill()
+        except (asyncio.TimeoutError, asyncio.CancelledError):
+            if process.returncode is None:
+                process.kill()
             await process.communicate()
             raise
         completed = subprocess.CompletedProcess(
@@ -420,33 +500,31 @@ def query_headless(
         system_msg=system_msg,
         msg_history=msg_history,
     )
-    command = _build_headless_command(
-        model=parsed_model,
-        prompt_path=prompt_path,
-        work_dir=headless_work_dir,
-    )
+    with _invocation(parsed_model, prompt_path, headless_work_dir) as (command, prompt_text, answer):
+        try:
+            with _thread_cli_lock():
+                completed = _run_headless_command_sync(
+                    model=parsed_model,
+                    command=command,
+                    prompt_text=prompt_text,
+                )
+        except subprocess.TimeoutExpired as exc:
+            raise TimeoutError(
+                f"Headless query timed out after {headless_timeout()}s."
+            ) from exc
 
-    try:
-        with _thread_cli_lock():
-            completed = _run_headless_command_sync(
-                model=parsed_model,
-                command=command,
-            )
-    except subprocess.TimeoutExpired as exc:
-        raise TimeoutError(
-            f"Headless query timed out after {headless_timeout()}s."
-        ) from exc
+        if completed.returncode != 0:
+            detail = completed.stderr.strip() or completed.stdout.strip()
+            raise RuntimeError(f"Headless query failed: {detail}")
 
-    if completed.returncode != 0:
-        detail = completed.stderr.strip() or completed.stdout.strip()
-        raise RuntimeError(f"Headless query failed: {detail}")
-
-    content, usage = _parse_stdout(completed.stdout)
+        content, usage, summaries = _read_answer(completed.stdout, answer)
     result_kwargs = {
         **kwargs,
         "model_name": model,
         "headless_prompt_path": str(prompt_path),
     }
+    if summaries is not None:
+        result_kwargs["codex_reasoning_summary"] = summaries
     return _query_result(
         content=content,
         usage=usage,
@@ -480,36 +558,34 @@ async def query_headless_async(
         system_msg=system_msg,
         msg_history=msg_history,
     )
-    command = _build_headless_command(
-        model=parsed_model,
-        prompt_path=prompt_path,
-        work_dir=headless_work_dir,
-    )
-
-    await _acquire_cli_lock_async()
-    try:
+    with _invocation(parsed_model, prompt_path, headless_work_dir) as (command, prompt_text, answer):
+        await _acquire_cli_lock_async()
         try:
-            completed = await _run_headless_command_async(
-                model=parsed_model,
-                command=command,
-            )
-        except asyncio.TimeoutError as exc:
-            raise TimeoutError(
-                f"Headless query timed out after {headless_timeout()}s."
-            ) from exc
-    finally:
-        _THREAD_LOCK.release()
+            try:
+                completed = await _run_headless_command_async(
+                    model=parsed_model,
+                    command=command,
+                    prompt_text=prompt_text,
+                )
+            except asyncio.TimeoutError as exc:
+                raise TimeoutError(
+                    f"Headless query timed out after {headless_timeout()}s."
+                ) from exc
+        finally:
+            _THREAD_LOCK.release()
 
-    if completed.returncode != 0:
-        detail = completed.stderr.strip() or completed.stdout.strip()
-        raise RuntimeError(f"Headless query failed: {detail}")
+        if completed.returncode != 0:
+            detail = completed.stderr.strip() or completed.stdout.strip()
+            raise RuntimeError(f"Headless query failed: {detail}")
 
-    content, usage = _parse_stdout(completed.stdout)
+        content, usage, summaries = _read_answer(completed.stdout, answer)
     result_kwargs = {
         **kwargs,
         "model_name": model,
         "headless_prompt_path": str(prompt_path),
     }
+    if summaries is not None:
+        result_kwargs["codex_reasoning_summary"] = summaries
     return _query_result(
         content=content,
         usage=usage,

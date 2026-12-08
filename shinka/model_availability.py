@@ -15,7 +15,7 @@ from shinka.embed.providers.pricing import (
 from shinka.google_genai import google_genai_auth_mode
 from shinka.llm.providers.model_resolver import resolve_model_backend
 from shinka.llm.providers.pricing import get_all_providers, get_models_by_provider
-from shinka.llm.providers.headless import check_headless_available
+from shinka.llm.providers.headless import check_codex_login, check_headless_available, parse_headless_model
 
 
 PROVIDER_ENV_REQUIREMENTS: dict[str, tuple[str, ...]] = {
@@ -183,7 +183,11 @@ def validate_model_env_access(
     ]
     if headless_models:
         try:
-            check_headless_available()
+            agents = {parse_headless_model(name).agent for name in headless_models}
+            if "codex-exec" in agents:
+                check_codex_login()
+            if agents - {"codex-exec"}:
+                check_headless_available()
         except ValueError as exc:
             models = ", ".join(headless_models)
             raise ValueError(

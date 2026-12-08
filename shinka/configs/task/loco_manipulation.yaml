@@ -3,6 +3,8 @@
 # Discrete and continuous goals are auto-discovered from that scene's
 # goals.py. Register new ICs upstream; override `task.*` here (or via
 # CLI / multirun) to switch or sweep variants.
+max_evaluation_jobs: 4
+
 task:
   scene: example_scene
   initial_condition: default
@@ -36,6 +38,7 @@ evaluate_function:
 # need more than the old 40 min, which killed 3 of 60 truck evaluations
 # during TO even at 100 iterations.
 job_config:
+  numeric_threads_per_job: 1
   time: "01:15:00"
 
 distributed_job_config:

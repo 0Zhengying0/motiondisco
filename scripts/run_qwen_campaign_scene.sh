@@ -31,7 +31,7 @@ scene_tag=${scene##*.}
 exp_name="md_qwen_campaign/$scene_tag"
 run_name="job_${array_job}_${array_index}"
 cd "$ROOT"
-"$ENV_PREFIX/bin/motiondisco_launch" \
+"$ROOT/scripts/with_faro_solver.sh" "$ENV_PREFIX" "$ENV_PREFIX/bin/motiondisco_launch" \
   task=loco_manipulation variant=ollama_local \
   database=island_small evolution=small_budget cluster=local \
   "task.scene=$scene" \
@@ -42,5 +42,5 @@ cd "$ROOT"
   ++evo_config.max_novelty_attempts=6 \
   ++evo_config.evolve_prompts=false \
   ++evo_config.meta_rec_interval=null \
-  max_evaluation_jobs=1 max_proposal_jobs=1 \
+  max_proposal_jobs=1 \
   "exp_name=$exp_name" "run_name=$run_name"

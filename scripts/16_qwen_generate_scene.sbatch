@@ -75,7 +75,11 @@ kill -0 "$server_pid"
 tags=$(curl -fsS --max-time 5 "http://$OLLAMA_HOST/api/tags")
 python3 "$recorder" models "$job_events" "$job_id" <<< "$tags" || true
 
-apptainer exec --cleanenv --bind "$BASE:$BASE" \
+if [[ -v CUDA_VISIBLE_DEVICES ]]; then
+  export APPTAINERENV_CUDA_VISIBLE_DEVICES="$CUDA_VISIBLE_DEVICES"
+fi
+export APPTAINERENV_MOTIONDISCO_SOLVER_DEVICE="${MOTIONDISCO_SOLVER_DEVICE:-geometry}"
+apptainer exec --nv --cleanenv --bind "$BASE:$BASE" \
     "$BASE/containers/miniforge3.sif" /bin/bash -c '
     set -euo pipefail
     root=$1
@@ -89,7 +93,7 @@ apptainer exec --cleanenv --bind "$BASE:$BASE" \
     export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 MAKEFLAGS=-j4
     export ACADOS_SOURCE_DIR="$root/submodules/faro/extern/acados"
     export LD_LIBRARY_PATH="$ACADOS_SOURCE_DIR/lib:$prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-    exec "$prefix/bin/python" -m examples.loco_manipulation.scene_generation generate "$@"
+    exec "$root/scripts/with_faro_solver.sh" "$prefix" "$prefix/bin/python" -m examples.loco_manipulation.scene_generation generate "$@"
 ' _ "$ROOT" "$BASE/envs/motiondisco" "$job_id" "$seed" "$seed_source" "$@" &
 launcher_pid=$!
 wait "$launcher_pid"

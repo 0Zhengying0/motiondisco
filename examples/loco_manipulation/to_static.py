@@ -48,6 +48,7 @@ import numpy as np
 from shinka.performance import timed
 
 import to_segments as ts
+from solver_device import uses_cuda
 
 # Static IK pull toward the KSO keyframe (faro's default is 1e-4 for each);
 # with 1.0 on the base, gen_27's cut 63 (hands free) still slid 1.6 m.
@@ -145,7 +146,9 @@ def run_jobs(fn: Callable[..., Any], args_list: Sequence[Tuple], workers: int) -
     """``[fn(*args) for args in args_list]``, in a pool of forked processes
     when ``workers`` > 1, in order; an exception (also a crashed worker) is
     returned in place of its result."""
-    if workers <= 1 or len(args_list) <= 1:
+    # CUDA contexts cannot be inherited by a forked segment worker. Each
+    # window still uses the selected backend in the evaluator process.
+    if workers <= 1 or len(args_list) <= 1 or uses_cuda():
         out: List[Any] = []
         for args in args_list:
             try:

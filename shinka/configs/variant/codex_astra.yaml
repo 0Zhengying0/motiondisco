@@ -1,0 +1,11 @@
+# Use the local Codex CLI authenticated with ChatGPT for all text generation.
+variant_suffix: "_codex_astra"
+evo_config:
+  llm_models: &astra ["headless/codex-exec@gpt-6.2-astra?effort=high"]
+  novelty_llm_models: *astra
+  meta_llm_models: *astra
+  prompt_llm_models: *astra
+  embedding_model: local/embeddinggemma@http://localhost:11434/v1
+  use_text_feedback: true
+  evolve_prompts: false
+  meta_rec_interval: null

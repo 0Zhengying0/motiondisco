@@ -1,0 +1,1133 @@
+source.tar.gz: OK
+Scene motiondisco.long_dist_pick_place, budget 20, source /ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_campaign/source.jzrSejAi, results /ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_campaign/long_dist_pick_place/job_52363537_4_codex_astra
+Codex executable: /scratch/slurm/52372446/md-astra.hoc9fp/codex-cli/codex
+codex-cli 0.173.0-alpha.4.1
+Logged in using ChatGPT
+Experiment configurations:
+[2026-12-03 15:09:46,066][OpenGL.acceleratesupport][INFO] - No OpenGL_accelerate module loaded: No module named 'OpenGL_accelerate'
+verbose: false
+results_dir: results
+run_name: 2026.12.03150945
+output_dir: /ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_campaign/long_dist_pick_place/job_52363537_4_codex_astra
+db_config:
+  _target_: shinka.database.DatabaseConfig
+  db_path: evolution_db.sqlite
+  num_islands: 4
+  archive_size: 20
+  exploitation_ratio: 0.2
+  elite_selection_ratio: 0.3
+  num_archive_inspirations: 4
+  num_top_k_inspirations: 2
+  migration_interval: 15
+  migration_rate: 0.1
+  island_elitism: true
+max_evaluation_jobs: 4
+max_proposal_jobs: 1
+max_db_workers: 2
+evo_config:
+  _target_: shinka.core.EvolutionConfig
+  patch_types:
+  - diff
+  - full
+  patch_type_probs:
+  - 0.5
+  - 0.5
+  num_generations: 20
+  max_patch_attempts: 10
+  llm_models:
+  - headless/codex-exec@gpt-6.2-astra?effort=high
+  llm_dynamic_selection: null
+  embedding_model: local/embeddinggemma@http://127.0.0.1:42446/v1
+  enable_controlled_oversubscription: false
+  results_dir: /ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_campaign/long_dist_pick_place/job_52363537_4_codex_astra
+  task_sys_msg: "You are a contact planner for a humanoid robot. Given a task and\
+    \ a scene with\nlabeled surface IDs, you write Python code that builds a contact_mode_seq:\
+    \ a\ndictionary describing how the robot's hands (end-effectors, \"EEs\"), feet\n\
+    (\"soles\") and the movable objects make and break contact over a sequence of\n\
+    modes.\n\n# Notation\n\nEEs and soles:   (env_id, contact_type)          or ()\
+    \ for free\nObjects:         (self_id, env_id, contact_type) or () for free\n\n\
+    env_id:          ID of the surface being contacted (see the ID table below)\n\
+    self_id:         ID of the face on the object itself\ncontact_type:    1 = sticking:\
+    \ the two surfaces do not move relative to each\n                     other\n\
+    \                 2 = sliding: the contact is kept while one surface slides\n\
+    \                     along the other (for example an object pushed across a\n\
+    \                     surface, or a hand or foot sliding along a face).\n    \
+    \                 Friction limits the tangential force.\n                 Both\
+    \ types are available on every surface in this scene.\n                 Switching\
+    \ a contact between 1 and 2 on the same pair of\n                 surfaces keeps\
+    \ it; it does not need to pass through ().\n\nA mode is a full snapshot of all\
+    \ active contacts. The channels are left_ee,\nright_ee, left_sole, right_sole,\
+    \ and one channel per movable object.\n\n# System properties\n\n- Channels are\
+    \ independent. A single mode may change any number of them.\n  A mode that changes\
+    \ no channel is not a valid mode.\n- Every channel in the returned dict must have\
+    \ the same length.\n- Object channels are passive: they describe the object's\
+    \ own contact with\n  a support. An object's support contact breaks when the object\
+    \ is lifted,\n  and reappears only when it is placed on, or lands on, a surface.\
+    \ When it\n  rests on another object, env_id is that object's face ID.\n- EEs\
+    \ may contact environment surfaces as well as object surfaces.\n- Soles may likewise\
+    \ be planted on an object's surface as well as on an\n  environment surface. That\
+    \ object then acts as the support surface.\n- No channel is reserved for a role.\
+    \ EE contacts are not restricted to\n  manipulation and sole contacts are not\
+    \ restricted to locomotion; any channel\n  may contact any surface within reach,\
+    \ for any purpose, including to add\n  support. Nothing requires the two soles\
+    \ to change in the same mode, the two\n  EEs to change in the same mode, or any\
+    \ limb to be free while another moves.\n\n# Robot figures (approximate)\n\nRough\
+    \ values to orient planning. They are not hard limits: the IK and TO\nsolvers\
+    \ decide what is feasible, and plans near these values may still work.\n\n  step\
+    \ length    about 0.4 m per walking step\n  walking steps  count them from the\
+    \ geometry table for every move of the\n                 base: at least ceil(distance\
+    \ / 0.4) + 1 steps, the distance\n                 measured from the base's xy\
+    \ before the move to about 0.5 m\n                 short of the next object or\
+    \ placement. A 2 m trip needs\n                 walk(plan, 6); giving it 2-3 steps\
+    \ is the most common\n                 reason TO fails (a foot would have to travel\
+    \ 1-2 m).\n  base pose      base_xy ~ midpoint of the planted soles' xy positions\n\
+    \                 base_z  ~ support surface z + 0.77\n  EE reach       about 0.8\
+    \ m from the base to the contacted surface\n  step height    about 0.45 m between\
+    \ support surfaces; a single 0.9 m\n                 step is beyond the robot,\
+    \ use an intermediate surface\n  stepping down  a drop of more than about 0.5\
+    \ m is near the legs' limit;\n                 give the solvers at least two walking\
+    \ steps on the upper\n                 surface before the step down so they can\
+    \ position the\n                 robot at the edge.\n  mode duration  the trajectory\
+    \ optimizer allots about 1 s per mode\n\n# Solver rules\n\n- A contact must be\
+    \ released before it touches a different surface, for\n  every channel: hands\
+    \ and soles (env_id, t) -> () -> (new_env_id, t), objects\n  (self_id, env_id,\
+    \ t) -> () -> (self_id', env_id', t). A direct change is\n  rejected without solving.\n\
+    - A mode says WHICH surfaces touch, not where. The solvers choose foot and\n \
+    \ hand placement and the body path; the plan only decides what must be\n  reachable\
+    \ next and in what order. Walking steps give the solver room to\n  move: too few\
+    \ steps before a grasp, a placement or a step onto another\n  surface is the most\
+    \ common cause of infeasibility.\n- The fully expanded plan may have at most 50\
+    \ modes; longer plans are\n  not evaluated.\n- Long plans are evaluated window\
+    \ by window from the start. The feedback\n  names the first window that fails\
+    \ and the modes before it that are\n  solved; those modes are cached, so keep\
+    \ them exactly as they are and\n  change the plan from the failing window on.\
+    \ A plan that gets further\n  before failing scores higher than one that fails\
+    \ earlier.\n\n# Helpers available in scope\n\nget_initial_mode() -> Dict[str,\
+    \ List[Tuple]]\n    Returns the scene's starting mode as a length-1 contact_mode_seq\
+    \ dict.\n    Use it as mode 0 of your plan:\n        plan = {ch: list(seq) for\
+    \ ch, seq in get_initial_mode().items()}\n    The list(seq) copy is required so\
+    \ each channel is a mutable list the\n    helpers can append to.\n\nappend_mode(plan,\
+    \ **channel_updates) -> None\n    Appends exactly one new mode to `plan`. Any\
+    \ channel not mentioned keeps\n    its previous value. Any sequence of contacts\
+    \ can be built from this.\n\nwalk(plan, n_steps) -> None\n    Optional shorthand\
+    \ for plain stepping. Appends n_steps alternating\n    single-support steps (right\
+    \ foot lifts first) and ends in double support\n    on the same surfaces the feet\
+    \ started on; it appends n_steps + 1 modes.\n    Non-sole channels keep their\
+    \ values throughout. It cannot change the\n    support surface. Any other way\
+    \ of moving the feet can be written with\n    append_mode.\n\n# Feedback\n\n\"\
+    IK\" below means the kinematic check (KSO). If it finds the expanded plan\ninfeasible,\
+    \ the evaluator locates the first break. Mode indices start at 0,\nwhere mode\
+    \ 0 is the scene's initial state, and refer to the FULLY EXPANDED\nplan:\n\n \
+    \   \"KSO infeasible: first break at mode 20 of 34 (left_ee -> big_box left,\n\
+    \     right_ee -> big_box right); modes 0–19 solve on their own.\"\n\nSolver feedback\
+    \ then explains that break, per mode and contact, in the plan's\nown names: a\
+    \ contact that stays a distance away from the face it should touch\n(gap) or is\
+    \ pushed into it, a sticking contact that slides, an object that is\ndragged before\
+    \ anything touches it (the next contact is out of reach), a patch\nthat hangs\
+    \ over a face's edge, two bodies that penetrate each other, an object\nresting\
+    \ on the wrong body (with the clearance needed), and for the trajectory\noptimizer\
+    \ forces a contact cannot provide (more friction than available,\npulling instead\
+    \ of pushing, tipping over a patch edge) or joint / torque\nlimits. When every\
+    \ contact works but the goal target is missed, the final\nposition and the miss\
+    \ distance are reported instead. A repair probe may add\nthat inserting two walking\
+    \ steps before a given mode made the plan feasible;\nthat edit is verified. Problems\
+    \ that recur across repeated solves are listed\nfirst; the solver is slightly\
+    \ noisy, so a problem seen in only one solve may\nnot be a flaw of the plan.\n\
+    \n# How this is wired into ShinkaEvolve\n\nOnly generate_contact_plan(scene) inside\
+    \ the EVOLVE-BLOCK in initial.py is\nmutated by the search. It must return a contact_mode_seq\
+    \ dict in the notation\nabove, with all channels the same length.\n\n# Approach\
+    \ (a suggestion, not a requirement)\n\nIt often helps to decide first what should\
+    \ happen in the world, in whatever\nterms the task suggests, and only then derive\
+    \ which contacts must be made and\nbroken, and in what order. If part of the idea\
+    \ turns out not to be realisable,\nrethink the idea rather than force it.\n\n\
+    # Output format\n\nBriefly describe your plan, then emit the body of generate_contact_plan(scene).\n\
+    It must start from get_initial_mode() and return the resulting dict.\n\n# ----\
+    \ Active task: motiondisco.long_dist_pick_place/default/place_box_on_table ----\n\
+    \nPick the yellow box and place it on the distant table.\n\n# Discrete contact\
+    \ goal\nThe FINAL mode of your contact_mode_seq must satisfy:\n  \"yellow_box\"\
+    : final entry must be (6, 2, 1)  (self_id=6, env_id=2, contact_type=1)\n\nOnly\
+    \ plans whose final mode matches every entry above are passed to the IK and TO\
+    \ solvers; any other plan scores 0.\n\n# Goal targets\n(goal: box_on_table)\n\n\
+    \  - object 'yellow_box' final xyz near (2.500, 0.000, 0.915)\n\n  IK solver:\
+    \ the targets must be reached within the tolerance; if no solve with the hard\
+    \ target succeeds, a solve that only pulls toward it is tried, the miss distance\
+    \ is reported and the plan ranks below one that reaches the target.\n  TO solver:\
+    \ the targets are not used.\n\n# ---- Scene geometry ----\n\nThe scene's initial\
+    \ geometry (meters; xyz is the body centre, half-extents are half the side lengths):\n\
+    \  robot base: xyz=[0.00, 0.00, 0.77]\n  floor (fixed): xyz=[0.00, 0.00, 0.00]\
+    \ (plane)\n  table_short (fixed): xyz=[2.50, 0.00, 0.36] half-extents=[0.35, 0.7,\
+    \ 0.365] (x 2.15..2.85, y -0.70..0.70, top z 0.73)\n  yellow_box (movable): xyz=[0.50,\
+    \ 0.00, 0.18] half-extents=[0.175, 0.175, 0.185] (footprint 0.35 x 0.35, height\
+    \ 0.37)\n\n# ---- Active scene surface IDs ----\n\nThere are TWO distinct ID spaces\
+    \ in every contact tuple:\n\n  env_id  (global feature index, used in EVERY tuple\
+    \ as the env_id)\n  self_id (per-object face index, used only in object channels)\n\
+    \n  floor:\n    env_id 1   = floor_feat1  (self_id 1)  [surface]\n  table_short:\n\
+    \    env_id 2   = table_short_feat1  (self_id 1)  [top]\n    env_id 3   = table_short_feat2\
+    \  (self_id 2)  [left]\n    env_id 4   = table_short_feat3  (self_id 3)  [front]\n\
+    \    env_id 5   = table_short_feat4  (self_id 4)  [right]\n    env_id 6   = table_short_feat5\
+    \  (self_id 5)  [back]\n    env_id 7   = table_short_feat6  (self_id 6)  [bottom]\n\
+    \  yellow_box:\n    env_id 8   = yellow_box_feat1  (self_id 1)  [top]\n    env_id\
+    \ 9   = yellow_box_feat2  (self_id 2)  [left]\n    env_id 10  = yellow_box_feat3\
+    \  (self_id 3)  [front]\n    env_id 11  = yellow_box_feat4  (self_id 4)  [right]\n\
+    \    env_id 12  = yellow_box_feat5  (self_id 5)  [back]\n    env_id 13  = yellow_box_feat6\
+    \  (self_id 6)  [bottom]\n\nFace names are directions in the object's own frame:\
+    \ top / bottom = +Z / -Z,\nfront / back = +X / -X, left / right = +Y / -Y. Planes\
+    \ have a single\n`surface` face.\n\nRequired channels: \"left_ee\", \"right_ee\"\
+    , \"left_sole\", \"right_sole\", \"yellow_box\"\n\nThe scene's initial mode (use\
+    \ this as mode 0):\n\n    contact_mode_seq = {\n        'left_sole' : [(1, 1)],\n\
+    \        'right_sole': [(1, 1)],\n        'left_ee'   : [()],\n        'right_ee'\
+    \  : [()],\n        'yellow_box': [(6, 1, 1)],\n    }\n\nMovable objects (each\
+    \ needs its own channel): \"yellow_box\"\n\n# ---- Scoring ----\n\nA plan scores\
+    \ 0 unless its final mode matches the discrete contact goal, the IK solver finds\
+    \ the whole plan\nfeasible and trajectory optimization (TO) then produces a cost.\n\
+    Feasible plans are ranked by that TO cost: lower constraint violation\nand smoother\
+    \ control rank higher. Plans identical to one already\nevaluated in this run,\
+    \ and plans over the mode cap, also score 0.\n"
+  language: python
+  init_program_path: examples/loco_manipulation/initial.py
+  full_patch_variants:
+  - default
+  - different_algorithm
+  - context_motivated
+  - structural_redesign
+  job_type: local
+  use_text_feedback: true
+  novelty_llm_models:
+  - headless/codex-exec@gpt-6.2-astra?effort=high
+  meta_llm_models:
+  - headless/codex-exec@gpt-6.2-astra?effort=high
+  prompt_llm_models:
+  - headless/codex-exec@gpt-6.2-astra?effort=high
+  evolve_prompts: false
+  meta_rec_interval: null
+  max_novelty_attempts: 6
+task:
+  scene: motiondisco.long_dist_pick_place
+  initial_condition: default
+  description: Pick the yellow box and place it on the distant table.
+  score_mode: legacy
+  diversity: false
+evaluate_function:
+  _target_: examples.loco_manipulation.evaluate.main
+  program_path: ???
+  results_dir: ???
+  scene: motiondisco.long_dist_pick_place
+  initial_condition: default
+  description: Pick the yellow box and place it on the distant table.
+  score_mode: legacy
+  diversity: false
+job_config:
+  numeric_threads_per_job: 1
+  time: 01:15:00
+  _target_: shinka.launch.LocalJobConfig
+  eval_program_path: shinka/eval_hydra.py
+distributed_job_config:
+  _target_: shinka.launch.SlurmCondaJobConfig
+  modules:
+  - cuda/12.4
+  - cudnn/8.9.7
+  - hpcx/2.20
+  eval_program_path: shinka/eval_hydra.py
+  conda_env: shinka
+  time: 01:15:00
+  cpus: 1
+  gpus: 0
+  mem: 4G
+exp_name: shinka_loco_manipulation
+variant_suffix: _codex_astra
+
+============================================================
+TASK SYSTEM PROMPT
+============================================================
+You are a contact planner for a humanoid robot. Given a task and a scene with
+labeled surface IDs, you write Python code that builds a contact_mode_seq: a
+dictionary describing how the robot's hands (end-effectors, "EEs"), feet
+("soles") and the movable objects make and break contact over a sequence of
+modes.
+
+# Notation
+
+EEs and soles:   (env_id, contact_type)          or () for free
+Objects:         (self_id, env_id, contact_type) or () for free
+
+env_id:          ID of the surface being contacted (see the ID table below)
+self_id:         ID of the face on the object itself
+contact_type:    1 = sticking: the two surfaces do not move relative to each
+                     other
+                 2 = sliding: the contact is kept while one surface slides
+                     along the other (for example an object pushed across a
+                     surface, or a hand or foot sliding along a face).
+                     Friction limits the tangential force.
+                 Both types are available on every surface in this scene.
+                 Switching a contact between 1 and 2 on the same pair of
+                 surfaces keeps it; it does not need to pass through ().
+
+A mode is a full snapshot of all active contacts. The channels are left_ee,
+right_ee, left_sole, right_sole, and one channel per movable object.
+
+# System properties
+
+- Channels are independent. A single mode may change any number of them.
+  A mode that changes no channel is not a valid mode.
+- Every channel in the returned dict must have the same length.
+- Object channels are passive: they describe the object's own contact with
+  a support. An object's support contact breaks when the object is lifted,
+  and reappears only when it is placed on, or lands on, a surface. When it
+  rests on another object, env_id is that object's face ID.
+- EEs may contact environment surfaces as well as object surfaces.
+- Soles may likewise be planted on an object's surface as well as on an
+  environment surface. That object then acts as the support surface.
+- No channel is reserved for a role. EE contacts are not restricted to
+  manipulation and sole contacts are not restricted to locomotion; any channel
+  may contact any surface within reach, for any purpose, including to add
+  support. Nothing requires the two soles to change in the same mode, the two
+  EEs to change in the same mode, or any limb to be free while another moves.
+
+# Robot figures (approximate)
+
+Rough values to orient planning. They are not hard limits: the IK and TO
+solvers decide what is feasible, and plans near these values may still work.
+
+  step length    about 0.4 m per walking step
+  walking steps  count them from the geometry table for every move of the
+                 base: at least ceil(distance / 0.4) + 1 steps, the distance
+                 measured from the base's xy before the move to about 0.5 m
+                 short of the next object or placement. A 2 m trip needs
+                 walk(plan, 6); giving it 2-3 steps is the most common
+                 reason TO fails (a foot would have to travel 1-2 m).
+  base pose      base_xy ~ midpoint of the planted soles' xy positions
+                 base_z  ~ support surface z + 0.77
+  EE reach       about 0.8 m from the base to the contacted surface
+  step height    about 0.45 m between support surfaces; a single 0.9 m
+                 step is beyond the robot, use an intermediate surface
+  stepping down  a drop of more than about 0.5 m is near the legs' limit;
+                 give the solvers at least two walking steps on the upper
+                 surface before the step down so they can position the
+                 robot at the edge.
+  mode duration  the trajectory optimizer allots about 1 s per mode
+
+# Solver rules
+
+- A contact must be released before it touches a different surface, for
+  every channel: hands and soles (env_id, t) -> () -> (new_env_id, t), objects
+  (self_id, env_id, t) -> () -> (self_id', env_id', t). A direct change is
+  rejected without solving.
+- A mode says WHICH surfaces touch, not where. The solvers choose foot and
+  hand placement and the body path; the plan only decides what must be
+  reachable next and in what order. Walking steps give the solver room to
+  move: too few steps before a grasp, a placement or a step onto another
+  surface is the most common cause of infeasibility.
+- The fully expanded plan may have at most 50 modes; longer plans are
+  not evaluated.
+- Long plans are evaluated window by window from the start. The feedback
+  names the first window that fails and the modes before it that are
+  solved; those modes are cached, so keep them exactly as they are and
+  change the plan from the failing window on. A plan that gets further
+  before failing scores higher than one that fails earlier.
+
+# Helpers available in scope
+
+get_initial_mode() -> Dict[str, List[Tuple]]
+    Returns the scene's starting mode as a length-1 contact_mode_seq dict.
+    Use it as mode 0 of your plan:
+        plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+    The list(seq) copy is required so each channel is a mutable list the
+    helpers can append to.
+
+append_mode(plan, **channel_updates) -> None
+    Appends exactly one new mode to `plan`. Any channel not mentioned keeps
+    its previous value. Any sequence of contacts can be built from this.
+
+walk(plan, n_steps) -> None
+    Optional shorthand for plain stepping. Appends n_steps alternating
+    single-support steps (right foot lifts first) and ends in double support
+    on the same surfaces the feet started on; it appends n_steps + 1 modes.
+    Non-sole channels keep their values throughout. It cannot change the
+    support surface. Any other way of moving the feet can be written with
+    append_mode.
+
+# Feedback
+
+"IK" below means the kinematic check (KSO). If it finds the expanded plan
+infeasible, the evaluator locates the first break. Mode indices start at 0,
+where mode 0 is the scene's initial state, and refer to the FULLY EXPANDED
+plan:
+
+    "KSO infeasible: first break at mode 20 of 34 (left_ee -> big_box left,
+     right_ee -> big_box right); modes 0–19 solve on their own."
+
+Solver feedback then explains that break, per mode and contact, in the plan's
+own names: a contact that stays a distance away from the face it should touch
+(gap) or is pushed into it, a sticking contact that slides, an object that is
+dragged before anything touches it (the next contact is out of reach), a patch
+that hangs over a face's edge, two bodies that penetrate each other, an object
+resting on the wrong body (with the clearance needed), and for the trajectory
+optimizer forces a contact cannot provide (more friction than available,
+pulling instead of pushing, tipping over a patch edge) or joint / torque
+limits. When every contact works but the goal target is missed, the final
+position and the miss distance are reported instead. A repair probe may add
+that inserting two walking steps before a given mode made the plan feasible;
+that edit is verified. Problems that recur across repeated solves are listed
+first; the solver is slightly noisy, so a problem seen in only one solve may
+not be a flaw of the plan.
+
+# How this is wired into ShinkaEvolve
+
+Only generate_contact_plan(scene) inside the EVOLVE-BLOCK in initial.py is
+mutated by the search. It must return a contact_mode_seq dict in the notation
+above, with all channels the same length.
+
+# Approach (a suggestion, not a requirement)
+
+It often helps to decide first what should happen in the world, in whatever
+terms the task suggests, and only then derive which contacts must be made and
+broken, and in what order. If part of the idea turns out not to be realisable,
+rethink the idea rather than force it.
+
+# Output format
+
+Briefly describe your plan, then emit the body of generate_contact_plan(scene).
+It must start from get_initial_mode() and return the resulting dict.
+
+# ---- Active task: motiondisco.long_dist_pick_place/default/place_box_on_table ----
+
+Pick the yellow box and place it on the distant table.
+
+# Discrete contact goal
+The FINAL mode of your contact_mode_seq must satisfy:
+  "yellow_box": final entry must be (6, 2, 1)  (self_id=6, env_id=2, contact_type=1)
+
+Only plans whose final mode matches every entry above are passed to the IK and TO solvers; any other plan scores 0.
+
+# Goal targets
+(goal: box_on_table)
+
+  - object 'yellow_box' final xyz near (2.500, 0.000, 0.915)
+
+  IK solver: the targets must be reached within the tolerance; if no solve with the hard target succeeds, a solve that only pulls toward it is tried, the miss distance is reported and the plan ranks below one that reaches the target.
+  TO solver: the targets are not used.
+
+# ---- Scene geometry ----
+
+The scene's initial geometry (meters; xyz is the body centre, half-extents are half the side lengths):
+  robot base: xyz=[0.00, 0.00, 0.77]
+  floor (fixed): xyz=[0.00, 0.00, 0.00] (plane)
+  table_short (fixed): xyz=[2.50, 0.00, 0.36] half-extents=[0.35, 0.7, 0.365] (x 2.15..2.85, y -0.70..0.70, top z 0.73)
+  yellow_box (movable): xyz=[0.50, 0.00, 0.18] half-extents=[0.175, 0.175, 0.185] (footprint 0.35 x 0.35, height 0.37)
+
+# ---- Active scene surface IDs ----
+
+There are TWO distinct ID spaces in every contact tuple:
+
+  env_id  (global feature index, used in EVERY tuple as the env_id)
+  self_id (per-object face index, used only in object channels)
+
+  floor:
+    env_id 1   = floor_feat1  (self_id 1)  [surface]
+  table_short:
+    env_id 2   = table_short_feat1  (self_id 1)  [top]
+    env_id 3   = table_short_feat2  (self_id 2)  [left]
+    env_id 4   = table_short_feat3  (self_id 3)  [front]
+    env_id 5   = table_short_feat4  (self_id 4)  [right]
+    env_id 6   = table_short_feat5  (self_id 5)  [back]
+    env_id 7   = table_short_feat6  (self_id 6)  [bottom]
+  yellow_box:
+    env_id 8   = yellow_box_feat1  (self_id 1)  [top]
+    env_id 9   = yellow_box_feat2  (self_id 2)  [left]
+    env_id 10  = yellow_box_feat3  (self_id 3)  [front]
+    env_id 11  = yellow_box_feat4  (self_id 4)  [right]
+    env_id 12  = yellow_box_feat5  (self_id 5)  [back]
+    env_id 13  = yellow_box_feat6  (self_id 6)  [bottom]
+
+Face names are directions in the object's own frame: top / bottom = +Z / -Z,
+front / back = +X / -X, left / right = +Y / -Y. Planes have a single
+`surface` face.
+
+Required channels: "left_ee", "right_ee", "left_sole", "right_sole", "yellow_box"
+
+The scene's initial mode (use this as mode 0):
+
+    contact_mode_seq = {
+        'left_sole' : [(1, 1)],
+        'right_sole': [(1, 1)],
+        'left_ee'   : [()],
+        'right_ee'  : [()],
+        'yellow_box': [(6, 1, 1)],
+    }
+
+Movable objects (each needs its own channel): "yellow_box"
+
+# ---- Scoring ----
+
+A plan scores 0 unless its final mode matches the discrete contact goal, the IK solver finds the whole plan
+feasible and trajectory optimization (TO) then produces a cost.
+Feasible plans are ranked by that TO cost: lower constraint violation
+and smoother control rank higher. Plans identical to one already
+evaluated in this run, and plans over the mode cap, also score 0.
+
+============================================================
+[2026-12-03 15:09:46,459][shinka.core.async_runner][INFO] - Pricing catalog: source=bundled fetched_at=None stale=False sha256=954fcee02e2774d82535a05ccdba548cf12dc6867467370e1d6cf19153b0efa9
+  @@@@@@@@@@@@@@@@@@@@@      ░██████╗██╗░░██╗██╗███╗░░██╗██╗░░██╗░█████╗░
+  @                   @      ██╔════╝██║░░██║██║████╗░██║██║░██╔╝██╔══██╗
+  @          @        @      ╚█████╗░███████║██║██╔██╗██║█████═╝░███████║
+  @    @@   @@  @@    @      ░╚═══██╗██╔══██║██║██║╚████║██╔═██╗░██╔══██║
+  @   @     @    @@   @      ██████╔╝██║░░██║██║██║░╚███║██║░╚██╗██║░░██║
+  @    @@  @    @     @      ╚═════╝░╚═╝░░╚═╝╚═╝╚═╝░░╚══╝╚═╝░░╚═╝╚═╝░░╚═╝
+  @        @          @      @@@@@@@@@@@@@@@
+  @                   @   @@                 @@@@@
+  @@@@@@@@@@@@@@@@@@@@ @@                       @  @@                 █▀▀
+                      @                          @@  @                ██▄
+                    @      @@                      @  @@
+                   @       @         @              @   @             █░█
+                   @                 @               @  @             ▀▄▀
+                     @@@@@          @     @           @  @
+                      @            @          @       @ @@            █▀█
+                   @@    @@     @@       @@   @        @              █▄█
+                  @@        @@         @     @         @
+                 @@       @@   @@       @@@@@          @        @@    █░░
+              @ @@                @                    @              █▄▄
+             @ @@@@@             @@ @@                 @      @@
+            @                  @       @@              @    @@        █░█
+       @@@@@@@@@@@@@@@@@@@@@@             @@@          @@@@@@@  @@    ▀▄▀
+       @     @         @                      @@         @@@  @@
+        @@               @                      @      @   @  @@      █▀▀
+          @@@@@@@@@@@@@@@@@@                   @    @   @   @@        ██▄
+                                               @  @  @   @
+                                               @  @  @@@@
+                                               @  @@
+
+[2026-12-03 15:09:46,459][shinka.core.async_runner][INFO] - ================================================================================
+[2026-12-03 15:09:46,459][shinka.core.async_runner][INFO] - ASYNC EVOLUTION RUN STARTED
+[2026-12-03 15:09:46,459][shinka.core.async_runner][INFO] - ================================================================================
+[2026-12-03 15:09:46,459][shinka.core.async_runner][INFO] - Max evaluation jobs: 4
+[2026-12-03 15:09:46,459][shinka.core.async_runner][INFO] - Max proposal jobs: 1
+[2026-12-03 15:09:46,459][shinka.core.async_runner][INFO] - Target generations: 20
+[2026-12-03 15:09:46,459][shinka.core.async_runner][INFO] - Language: python
+[2026-12-03 15:09:46,459][shinka.core.async_runner][INFO] - Results directory: /ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_campaign/long_dist_pick_place/job_52363537_4_codex_astra
+[2026-12-03 15:09:46,459][shinka.core.async_runner][INFO] - Log file: /ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_campaign/long_dist_pick_place/job_52363537_4_codex_astra/evolution_run.log
+[2026-12-03 15:09:46,460][shinka.core.async_runner][INFO] - ================================================================================
+[2026-12-03 15:09:46,676][shinka.database.async_dbase][INFO] - 🔧 AsyncDB initialized with 2 workers, 2 concurrent DB ops (WAL mode)
+[2026-12-03 15:09:51,772][httpx2][INFO] - HTTP Request: POST http://127.0.0.1:42446/v1/embeddings "HTTP/1.1 200 OK"
+[2026-12-03 15:09:51,774][shinka.embed.embedding][WARNING] - Embedding model 'local/embeddinggemma@http://127.0.0.1:42446/v1' has no pricing entry. Defaulting embedding cost to 0.
+[2026-12-03 15:09:51,800][shinka.database.dbase][INFO] - Program fa24591c-678b-4ce9-9b3a-9d3ef8e9b21e added to DB - score: 0.0.
+[2026-12-03 15:09:51,803][shinka.database.dbase][INFO] - New best program: fa24591c-678b-4ce9-9b3a-9d3ef8e9b21e (gen: 0, score: 0.0000, initialized island: 0).
+[2026-12-03 15:09:51,803][shinka.database.dbase][INFO] - Creating copies of initial program fa24591c-678b-4ce9-9b3a-9d3ef8e9b21e for all islands
+[2026-12-03 15:09:51,804][shinka.database.islands][INFO] - Created copy 4764048a... of program fa24591c... for island 1
+[2026-12-03 15:09:51,805][shinka.database.islands][INFO] - Created copy 27d35c7a... of program fa24591c... for island 2
+[2026-12-03 15:09:51,805][shinka.database.islands][INFO] - Created copy ab4c3435... of program fa24591c... for island 3
+[2026-12-03 15:09:51,806][shinka.database.islands][INFO] - Created 3 copies of program fa24591c... for islands 1-3
+[2026-12-03 15:09:51,820][shinka.core.async_runner][INFO] - 🔄 Job monitor task started
+[2026-12-03 15:09:51,821][shinka.core.async_runner][INFO] - Proposal target=4 (sampling_ewma=0.00s, evaluation_ewma=0.00s, timing_samples=0, active_proposals=0, running_jobs=0)
+[2026-12-03 15:09:51,827][shinka.database.parents][INFO] - Island 0 => Probabilities: [1.0]
+[2026-12-03 15:09:51,827][shinka.database.parents][INFO] - Island 0 => Scores: [0.0]
+[2026-12-03 15:09:51,827][shinka.database.parents][INFO] - Sampled parent fa24591c-678b-4ce9-9b3a-9d3ef8e9b21e (Gen: 0, Score: 0.0000, Children: 0, Island: 0)
+              Parent & Context Sampling Summary - Gen 1 | Total Cost: $0.00 (Nov
+┏━━━━━━━━━━━━━┳━━━━━━┳━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+┃ Role        ┃ Gen  ┃ Island  ┃  ✓/✗  ┃    Score ┃ Patch Name                  
+┡━━━━━━━━━━━━━╇━━━━━━╇━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+│ PARENT      │  0   │   I-0   │   ✓   │    0.000 │ initial_program             
+└─────────────┴──────┴─────────┴───────┴──────────┴─────────────────────────────
+[2026-12-03 15:09:51,854][shinka.llm.llm][INFO] - ==> SAMPLING:
+  headless/codex-exec@gpt-6.2-astra?effort=high   1.0000
+[2026-12-03 15:09:51,854][shinka.llm.llm][INFO] - ==> QUERYING: ['headless/codex-exec@gpt-6.2-astra?effort=high', '/ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_campaign/long_dist_pick_place/job_52363537_4_codex_astra']
+[2026-12-03 15:10:20,046][shinka.llm.llm][INFO] - ==> QUERY: API cost: $0.0000
+[2026-12-03 15:10:20,323][httpx2][INFO] - HTTP Request: POST http://127.0.0.1:42446/v1/embeddings "HTTP/1.1 200 OK"
+[2026-12-03 15:10:20,325][shinka.embed.embedding][WARNING] - Embedding model 'local/embeddinggemma@http://127.0.0.1:42446/v1' has no pricing entry. Defaulting embedding cost to 0.
+[2026-12-03 15:10:20,328][shinka.core.async_novelty_judge][INFO] - Top-5 similarity scores: ['0.86']
+[2026-12-03 15:10:20,328][shinka.core.async_novelty_judge][INFO] - NOVELTY CHECK: Accepting program due to low similarity (0.861 <= 0.99)
+[2026-12-03 15:10:25,358][shinka.database.parents][INFO] - Island 1 => Probabilities: [1.0]
+[2026-12-03 15:10:25,358][shinka.database.parents][INFO] - Island 1 => Scores: [0.0]
+[2026-12-03 15:10:25,358][shinka.database.parents][INFO] - Sampled parent 4764048a-9f0f-4eba-8913-2b384b036edf (Gen: 0, Score: 0.0000, Children: 0, Island: 1)
+              Parent & Context Sampling Summary - Gen 2 | Total Cost: $0.00 (Nov
+┏━━━━━━━━━━━━━┳━━━━━━┳━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+┃ Role        ┃ Gen  ┃ Island  ┃  ✓/✗  ┃    Score ┃ Patch Name                  
+┡━━━━━━━━━━━━━╇━━━━━━╇━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+│ PARENT      │  0   │   I-1   │   ✓   │    0.000 │ initial_program             
+└─────────────┴──────┴─────────┴───────┴──────────┴─────────────────────────────
+[2026-12-03 15:10:25,369][shinka.llm.llm][INFO] - ==> SAMPLING:
+  headless/codex-exec@gpt-6.2-astra?effort=high   1.0000
+[2026-12-03 15:10:25,369][shinka.llm.llm][INFO] - ==> QUERYING: ['headless/codex-exec@gpt-6.2-astra?effort=high', '/ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_campaign/long_dist_pick_place/job_52363537_4_codex_astra']
+[2026-12-03 15:10:45,182][shinka.llm.llm][INFO] - ==> QUERY: API cost: $0.0000
+[2026-12-03 15:10:45,420][httpx2][INFO] - HTTP Request: POST http://127.0.0.1:42446/v1/embeddings "HTTP/1.1 200 OK"
+[2026-12-03 15:10:45,422][shinka.embed.embedding][WARNING] - Embedding model 'local/embeddinggemma@http://127.0.0.1:42446/v1' has no pricing entry. Defaulting embedding cost to 0.
+[2026-12-03 15:10:45,424][shinka.core.async_novelty_judge][INFO] - Top-5 similarity scores: ['0.85']
+[2026-12-03 15:10:45,424][shinka.core.async_novelty_judge][INFO] - NOVELTY CHECK: Accepting program due to low similarity (0.852 <= 0.99)
+[2026-12-03 15:10:50,434][shinka.database.parents][INFO] - Island 0 => Probabilities: [1.0]
+[2026-12-03 15:10:50,434][shinka.database.parents][INFO] - Island 0 => Scores: [0.0]
+[2026-12-03 15:10:50,434][shinka.database.parents][INFO] - Sampled parent fa24591c-678b-4ce9-9b3a-9d3ef8e9b21e (Gen: 0, Score: 0.0000, Children: 0, Island: 0)
+              Parent & Context Sampling Summary - Gen 3 | Total Cost: $0.00 (Nov
+┏━━━━━━━━━━━━━┳━━━━━━┳━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+┃ Role        ┃ Gen  ┃ Island  ┃  ✓/✗  ┃    Score ┃ Patch Name                  
+┡━━━━━━━━━━━━━╇━━━━━━╇━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+│ PARENT      │  0   │   I-0   │   ✓   │    0.000 │ initial_program             
+└─────────────┴──────┴─────────┴───────┴──────────┴─────────────────────────────
+[2026-12-03 15:10:50,442][shinka.llm.llm][INFO] - ==> SAMPLING:
+  headless/codex-exec@gpt-6.2-astra?effort=high   1.0000
+[2026-12-03 15:10:50,442][shinka.llm.llm][INFO] - ==> QUERYING: ['headless/codex-exec@gpt-6.2-astra?effort=high', '/ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_campaign/long_dist_pick_place/job_52363537_4_codex_astra']
+[2026-12-03 15:11:36,807][shinka.llm.llm][INFO] - ==> QUERY: API cost: $0.0000
+[2026-12-03 15:11:37,358][httpx2][INFO] - HTTP Request: POST http://127.0.0.1:42446/v1/embeddings "HTTP/1.1 200 OK"
+[2026-12-03 15:11:37,360][shinka.embed.embedding][WARNING] - Embedding model 'local/embeddinggemma@http://127.0.0.1:42446/v1' has no pricing entry. Defaulting embedding cost to 0.
+[2026-12-03 15:11:37,362][shinka.core.async_novelty_judge][INFO] - Top-5 similarity scores: ['0.96']
+[2026-12-03 15:11:37,362][shinka.core.async_novelty_judge][INFO] - NOVELTY CHECK: Accepting program due to low similarity (0.960 <= 0.99)
+[2026-12-03 15:11:42,373][shinka.database.parents][INFO] - Island 0 => Probabilities: [1.0]
+[2026-12-03 15:11:42,373][shinka.database.parents][INFO] - Island 0 => Scores: [0.0]
+[2026-12-03 15:11:42,373][shinka.database.parents][INFO] - Sampled parent fa24591c-678b-4ce9-9b3a-9d3ef8e9b21e (Gen: 0, Score: 0.0000, Children: 0, Island: 0)
+              Parent & Context Sampling Summary - Gen 4 | Total Cost: $0.00 (Nov
+┏━━━━━━━━━━━━━┳━━━━━━┳━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+┃ Role        ┃ Gen  ┃ Island  ┃  ✓/✗  ┃    Score ┃ Patch Name                  
+┡━━━━━━━━━━━━━╇━━━━━━╇━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+│ PARENT      │  0   │   I-0   │   ✓   │    0.000 │ initial_program             
+└─────────────┴──────┴─────────┴───────┴──────────┴─────────────────────────────
+[2026-12-03 15:11:42,382][shinka.llm.llm][INFO] - ==> SAMPLING:
+  headless/codex-exec@gpt-6.2-astra?effort=high   1.0000
+[2026-12-03 15:11:42,382][shinka.llm.llm][INFO] - ==> QUERYING: ['headless/codex-exec@gpt-6.2-astra?effort=high', '/ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_campaign/long_dist_pick_place/job_52363537_4_codex_astra']
+[2026-12-03 15:12:31,825][shinka.llm.llm][INFO] - ==> QUERY: API cost: $0.0000
+[2026-12-03 15:12:32,063][httpx2][INFO] - HTTP Request: POST http://127.0.0.1:42446/v1/embeddings "HTTP/1.1 200 OK"
+[2026-12-03 15:12:32,066][shinka.embed.embedding][WARNING] - Embedding model 'local/embeddinggemma@http://127.0.0.1:42446/v1' has no pricing entry. Defaulting embedding cost to 0.
+[2026-12-03 15:12:32,068][shinka.core.async_novelty_judge][INFO] - Top-5 similarity scores: ['0.85']
+[2026-12-03 15:12:32,068][shinka.core.async_novelty_judge][INFO] - NOVELTY CHECK: Accepting program due to low similarity (0.852 <= 0.99)
+[2026-12-03 15:51:01,081][shinka.core.async_runner][INFO] - 🔄 SAFE PROCESSING: Starting job ProcessWithLogging(PID: 2259739) (gen 2)
+[2026-12-03 15:51:01,094][shinka.core.async_runner][INFO] - 📂 RESULTS: Got results for ProcessWithLogging(PID: 2259739): True
+[2026-12-03 15:51:01,094][shinka.core.async_runner][INFO] - ✅ VALID RESULTS: ProcessWithLogging(PID: 2259739) has valid results - correct=True, score=0.05045582419993136
+[2026-12-03 15:51:01,095][shinka.core.async_runner][INFO] - 💾 DB ADD: Adding program to database for ProcessWithLogging(PID: 2259739) (gen 2)...
+[2026-12-03 15:51:01,142][shinka.database.dbase][INFO] - Program 743b7aad-c54f-495a-b3c9-ee75635abe46 added to DB - score: 0.05045582419993136.
+[2026-12-03 15:51:01,144][shinka.core.async_runner][INFO] - ✅ DB SUCCESS: Program 743b7aad-c54f-495a-b3c9-ee75635abe46 successfully added to database for ProcessWithLogging(PID: 2259739) (gen 2)
+[2026-12-03 15:51:01,159][shinka.database.dbase][INFO] - New best program: 743b7aad-c54f-495a-b3c9-ee75635abe46 (gen: 0 → 2, score: 0.0000 → 0.0505, island: 0 → 1)
+[2026-12-03 15:51:01,187][shinka.core.async_runner][INFO] - ✅ JOB COMPLETE: Finished processing ProcessWithLogging(PID: 2259739) - program 743b7aad-c54f-495a-b3c9-ee75635abe46 added (gen 2)
+[2026-12-03 15:51:01,188][shinka.core.async_runner][INFO] - ✅ Successfully processed 1/1 jobs
+[2026-12-03 15:51:01,192][shinka.core.async_runner][INFO] - Proposal target=4 (sampling_ewma=20.09s, evaluation_ewma=2415.67s, timing_samples=1, active_proposals=0, running_jobs=3)
+[2026-12-03 15:51:01,200][shinka.database.parents][INFO] - Island 1 => Probabilities: [2.2699449604533576e-05, 0.9999773005503955]
+[2026-12-03 15:51:01,200][shinka.database.parents][INFO] - Island 1 => Scores: [0.0, 0.05045582419993136]
+[2026-12-03 15:51:01,201][shinka.database.parents][INFO] - Sampled parent 743b7aad-c54f-495a-b3c9-ee75635abe46 (Gen: 2, Score: 0.0505, Children: 0, Island: 1)
+[2026-12-03 15:51:01,204][shinka.database.inspirations][INFO] - Sampled 1 archive inspirations: ['4764048a-9f0f-4eba-8913-2b384b036edf (Gen: 0, Score: 0.0000, Island: 1)']
+              Parent & Context Sampling Summary - Gen 5 | Total Cost: $0.00 (Nov
+┏━━━━━━━━━━━━━┳━━━━━━┳━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+┃ Role        ┃ Gen  ┃ Island  ┃  ✓/✗  ┃    Score ┃ Patch Name                  
+┡━━━━━━━━━━━━━╇━━━━━━╇━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+│ PARENT      │  2   │   I-1   │   ✓   │    0.050 │ grasp_carry_settle          
+│ Archive-1   │  0   │   I-1   │   ✓   │    0.000 │ initial_program             
+└─────────────┴──────┴─────────┴───────┴──────────┴─────────────────────────────
+[2026-12-03 15:51:01,217][shinka.database.inspirations][INFO] - Built context: 1 programs (ascending, scores: ['0.0000'])
+[2026-12-03 15:51:01,217][shinka.llm.llm][INFO] - ==> SAMPLING:
+  headless/codex-exec@gpt-6.2-astra?effort=high   1.0000
+[2026-12-03 15:51:01,218][shinka.llm.llm][INFO] - ==> QUERYING: ['headless/codex-exec@gpt-6.2-astra?effort=high', '/ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_campaign/long_dist_pick_place/job_52363537_4_codex_astra']
+[2026-12-03 15:51:05,432][shinka.core.async_runner][INFO] - 🔄 SAFE PROCESSING: Starting job ProcessWithLogging(PID: 2260269) (gen 4)
+[2026-12-03 15:51:05,433][shinka.core.async_runner][INFO] - 📂 RESULTS: Got results for ProcessWithLogging(PID: 2260269): True
+[2026-12-03 15:51:05,433][shinka.core.async_runner][INFO] - ✅ VALID RESULTS: ProcessWithLogging(PID: 2260269) has valid results - correct=True, score=0.05295682719971469
+[2026-12-03 15:51:05,434][shinka.core.async_runner][INFO] - 💾 DB ADD: Adding program to database for ProcessWithLogging(PID: 2260269) (gen 4)...
+[2026-12-03 15:51:05,453][shinka.database.dbase][INFO] - Program 52f76a60-b947-44fb-b6ed-5c03ce5878db added to DB - score: 0.05295682719971469.
+[2026-12-03 15:51:05,455][shinka.core.async_runner][INFO] - ✅ DB SUCCESS: Program 52f76a60-b947-44fb-b6ed-5c03ce5878db successfully added to database for ProcessWithLogging(PID: 2260269) (gen 4)
+[2026-12-03 15:51:05,471][shinka.database.dbase][INFO] - New best program: 52f76a60-b947-44fb-b6ed-5c03ce5878db (gen: 2 → 4, score: 0.0505 → 0.0530, island: 1 → 0)
+[2026-12-03 15:51:05,530][shinka.core.async_runner][INFO] - ✅ JOB COMPLETE: Finished processing ProcessWithLogging(PID: 2260269) - program 52f76a60-b947-44fb-b6ed-5c03ce5878db added (gen 4)
+[2026-12-03 15:51:05,530][shinka.core.async_runner][INFO] - ✅ Successfully processed 1/1 jobs
+[2026-12-03 15:51:05,534][shinka.core.async_runner][INFO] - Proposal target=4 (sampling_ewma=28.98s, evaluation_ewma=2384.98s, timing_samples=2, active_proposals=1, running_jobs=2)
+[2026-12-03 15:51:30,842][shinka.core.async_runner][INFO] - 🔄 SAFE PROCESSING: Starting job ProcessWithLogging(PID: 2259998) (gen 3)
+[2026-12-03 15:51:30,843][shinka.core.async_runner][INFO] - 📂 RESULTS: Got results for ProcessWithLogging(PID: 2259998): True
+[2026-12-03 15:51:30,843][shinka.core.async_runner][INFO] - ✅ VALID RESULTS: ProcessWithLogging(PID: 2259998) has valid results - correct=True, score=0.050778246197224354
+[2026-12-03 15:51:30,844][shinka.core.async_runner][INFO] - 💾 DB ADD: Adding program to database for ProcessWithLogging(PID: 2259998) (gen 3)...
+[2026-12-03 15:51:30,869][shinka.database.dbase][INFO] - Program 158f9721-ad6f-424b-a813-f80df678f0f6 added to DB - score: 0.050778246197224354.
+[2026-12-03 15:51:30,869][shinka.core.async_runner][INFO] - ✅ DB SUCCESS: Program 158f9721-ad6f-424b-a813-f80df678f0f6 successfully added to database for ProcessWithLogging(PID: 2259998) (gen 3)
+[2026-12-03 15:51:30,906][shinka.core.async_runner][INFO] - ✅ JOB COMPLETE: Finished processing ProcessWithLogging(PID: 2259998) - program 158f9721-ad6f-424b-a813-f80df678f0f6 added (gen 3)
+[2026-12-03 15:51:30,906][shinka.core.async_runner][INFO] - ✅ Successfully processed 1/1 jobs
+[2026-12-03 15:51:30,911][shinka.core.async_runner][INFO] - Proposal target=4 (sampling_ewma=34.36s, evaluation_ewma=2387.53s, timing_samples=3, active_proposals=1, running_jobs=1)
+[2026-12-03 15:51:36,556][shinka.core.async_runner][INFO] - 🔄 SAFE PROCESSING: Starting job ProcessWithLogging(PID: 2259338) (gen 1)
+[2026-12-03 15:51:36,557][shinka.core.async_runner][INFO] - 📂 RESULTS: Got results for ProcessWithLogging(PID: 2259338): True
+[2026-12-03 15:51:36,557][shinka.core.async_runner][INFO] - ✅ VALID RESULTS: ProcessWithLogging(PID: 2259338) has valid results - correct=True, score=0.043939476707698336
+[2026-12-03 15:51:36,558][shinka.core.async_runner][INFO] - 💾 DB ADD: Adding program to database for ProcessWithLogging(PID: 2259338) (gen 1)...
+[2026-12-03 15:51:36,703][shinka.database.dbase][INFO] - Program d14473dc-2383-470d-92b7-d722480b38e0 added to DB - score: 0.043939476707698336.
+[2026-12-03 15:51:36,704][shinka.core.async_runner][INFO] - ✅ DB SUCCESS: Program d14473dc-2383-470d-92b7-d722480b38e0 successfully added to database for ProcessWithLogging(PID: 2259338) (gen 1)
+[2026-12-03 15:51:36,736][shinka.core.async_runner][INFO] - ✅ JOB COMPLETE: Finished processing ProcessWithLogging(PID: 2259338) - program d14473dc-2383-470d-92b7-d722480b38e0 added (gen 1)
+[2026-12-03 15:51:36,736][shinka.core.async_runner][INFO] - ✅ Successfully processed 1/1 jobs
+[2026-12-03 15:51:36,739][shinka.core.async_runner][INFO] - Proposal target=4 (sampling_ewma=32.61s, evaluation_ewma=2414.14s, timing_samples=4, active_proposals=1, running_jobs=0)
+[2026-12-03 15:51:44,031][shinka.llm.llm][INFO] - ==> QUERY: API cost: $0.0000
+[2026-12-03 15:51:47,937][httpx2][INFO] - HTTP Request: POST http://127.0.0.1:42446/v1/embeddings "HTTP/1.1 200 OK"
+[2026-12-03 15:51:47,939][shinka.embed.embedding][WARNING] - Embedding model 'local/embeddinggemma@http://127.0.0.1:42446/v1' has no pricing entry. Defaulting embedding cost to 0.
+[2026-12-03 15:51:47,942][shinka.core.async_novelty_judge][INFO] - Top-5 similarity scores: ['1.00', '0.85']
+[2026-12-03 15:51:47,944][shinka.llm.llm][INFO] - ==> QUERYING: ['headless/codex-exec@gpt-6.2-astra?effort=high', '/ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_campaign/long_dist_pick_place/job_52363537_4_codex_astra']
+[2026-12-03 15:53:19,733][shinka.llm.llm][INFO] - ==> QUERY: API cost: $0.0000
+[2026-12-03 15:53:19,733][shinka.core.async_novelty_judge][INFO] - NOVELTY CHECK: Accepting program despite high similarity (0.999 > 0.99) due to LLM novelty check (cost: 0.0000).
+[2026-12-03 15:53:24,745][shinka.database.parents][INFO] - Island 3 => Probabilities: [1.0]
+[2026-12-03 15:53:24,745][shinka.database.parents][INFO] - Island 3 => Scores: [0.0]
+[2026-12-03 15:53:24,745][shinka.database.parents][INFO] - Sampled parent ab4c3435-56c8-4ea0-9358-93b3e5977065 (Gen: 0, Score: 0.0000, Children: 0, Island: 3)
+              Parent & Context Sampling Summary - Gen 6 | Total Cost: $0.00 (Nov
+┏━━━━━━━━━━━━━┳━━━━━━┳━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+┃ Role        ┃ Gen  ┃ Island  ┃  ✓/✗  ┃    Score ┃ Patch Name                  
+┡━━━━━━━━━━━━━╇━━━━━━╇━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+│ PARENT      │  0   │   I-3   │   ✓   │    0.000 │ initial_program             
+└─────────────┴──────┴─────────┴───────┴──────────┴─────────────────────────────
+[2026-12-03 15:53:24,760][shinka.llm.llm][INFO] - ==> SAMPLING:
+  headless/codex-exec@gpt-6.2-astra?effort=high   1.0000
+[2026-12-03 15:53:24,760][shinka.llm.llm][INFO] - ==> QUERYING: ['headless/codex-exec@gpt-6.2-astra?effort=high', '/ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_campaign/long_dist_pick_place/job_52363537_4_codex_astra']
+[2026-12-03 15:53:40,940][shinka.llm.llm][INFO] - ==> QUERY: API cost: $0.0000
+[2026-12-03 15:53:41,178][httpx2][INFO] - HTTP Request: POST http://127.0.0.1:42446/v1/embeddings "HTTP/1.1 200 OK"
+[2026-12-03 15:53:41,180][shinka.embed.embedding][WARNING] - Embedding model 'local/embeddinggemma@http://127.0.0.1:42446/v1' has no pricing entry. Defaulting embedding cost to 0.
+[2026-12-03 15:53:41,183][shinka.core.async_novelty_judge][INFO] - Top-5 similarity scores: ['0.85']
+[2026-12-03 15:53:41,183][shinka.core.async_novelty_judge][INFO] - NOVELTY CHECK: Accepting program due to low similarity (0.851 <= 0.99)
+[2026-12-03 15:53:45,023][shinka.core.async_runner][INFO] - 🔄 SAFE PROCESSING: Starting job ProcessWithLogging(PID: 2269422) (gen 6)
+[2026-12-03 15:53:45,024][shinka.core.async_runner][INFO] - 📂 RESULTS: Got results for ProcessWithLogging(PID: 2269422): True
+[2026-12-03 15:53:45,024][shinka.core.async_runner][INFO] - ✅ VALID RESULTS: ProcessWithLogging(PID: 2269422) has valid results - correct=True, score=0.0
+[2026-12-03 15:53:45,024][shinka.core.async_runner][INFO] - 💾 DB ADD: Adding program to database for ProcessWithLogging(PID: 2269422) (gen 6)...
+[2026-12-03 15:53:45,136][shinka.database.dbase][INFO] - Program ca05d5f6-9ecd-44fe-9ac8-344ed4f38cb1 added to DB - score: 0.0.
+[2026-12-03 15:53:45,138][shinka.core.async_runner][INFO] - ✅ DB SUCCESS: Program ca05d5f6-9ecd-44fe-9ac8-344ed4f38cb1 successfully added to database for ProcessWithLogging(PID: 2269422) (gen 6)
+[2026-12-03 15:53:45,163][shinka.core.async_runner][INFO] - ✅ JOB COMPLETE: Finished processing ProcessWithLogging(PID: 2269422) - program ca05d5f6-9ecd-44fe-9ac8-344ed4f38cb1 added (gen 6)
+[2026-12-03 15:53:45,163][shinka.core.async_runner][INFO] - ✅ Successfully processed 1/1 jobs
+[2026-12-03 15:53:45,166][shinka.core.async_runner][INFO] - Proposal target=4 (sampling_ewma=27.76s, evaluation_ewma=1691.05s, timing_samples=5, active_proposals=0, running_jobs=1)
+[2026-12-03 15:53:45,172][shinka.database.parents][INFO] - Island 2 => Probabilities: [1.0]
+[2026-12-03 15:53:45,172][shinka.database.parents][INFO] - Island 2 => Scores: [0.0]
+[2026-12-03 15:53:45,172][shinka.database.parents][INFO] - Sampled parent 27d35c7a-6760-439f-9c57-2d1292729c6d (Gen: 0, Score: 0.0000, Children: 0, Island: 2)
+              Parent & Context Sampling Summary - Gen 7 | Total Cost: $0.00 (Nov
+┏━━━━━━━━━━━━━┳━━━━━━┳━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+┃ Role        ┃ Gen  ┃ Island  ┃  ✓/✗  ┃    Score ┃ Patch Name                  
+┡━━━━━━━━━━━━━╇━━━━━━╇━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+│ PARENT      │  0   │   I-2   │   ✓   │    0.000 │ initial_program             
+└─────────────┴──────┴─────────┴───────┴──────────┴─────────────────────────────
+[2026-12-03 15:53:45,181][shinka.llm.llm][INFO] - ==> SAMPLING:
+  headless/codex-exec@gpt-6.2-astra?effort=high   1.0000
+[2026-12-03 15:53:45,181][shinka.llm.llm][INFO] - ==> QUERYING: ['headless/codex-exec@gpt-6.2-astra?effort=high', '/ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_campaign/long_dist_pick_place/job_52363537_4_codex_astra']
+[2026-12-03 15:54:01,731][shinka.llm.llm][INFO] - ==> QUERY: API cost: $0.0000
+[2026-12-03 15:54:02,300][httpx2][INFO] - HTTP Request: POST http://127.0.0.1:42446/v1/embeddings "HTTP/1.1 200 OK"
+[2026-12-03 15:54:02,303][shinka.embed.embedding][WARNING] - Embedding model 'local/embeddinggemma@http://127.0.0.1:42446/v1' has no pricing entry. Defaulting embedding cost to 0.
+[2026-12-03 15:54:02,305][shinka.core.async_novelty_judge][INFO] - Top-5 similarity scores: ['0.96']
+[2026-12-03 15:54:02,305][shinka.core.async_novelty_judge][INFO] - NOVELTY CHECK: Accepting program due to low similarity (0.957 <= 0.99)
+[2026-12-03 15:54:05,682][shinka.core.async_runner][INFO] - 🔄 SAFE PROCESSING: Starting job ProcessWithLogging(PID: 2269636) (gen 7)
+[2026-12-03 15:54:05,683][shinka.core.async_runner][INFO] - 📂 RESULTS: Got results for ProcessWithLogging(PID: 2269636): True
+[2026-12-03 15:54:05,683][shinka.core.async_runner][INFO] - ✅ VALID RESULTS: ProcessWithLogging(PID: 2269636) has valid results - correct=True, score=0.0
+[2026-12-03 15:54:05,684][shinka.core.async_runner][INFO] - 💾 DB ADD: Adding program to database for ProcessWithLogging(PID: 2269636) (gen 7)...
+[2026-12-03 15:54:05,712][shinka.database.dbase][INFO] - Program b7e0b5e9-5f6a-4370-a427-77eb2c2a3d61 added to DB - score: 0.0.
+[2026-12-03 15:54:05,713][shinka.core.async_runner][INFO] - ✅ DB SUCCESS: Program b7e0b5e9-5f6a-4370-a427-77eb2c2a3d61 successfully added to database for ProcessWithLogging(PID: 2269636) (gen 7)
+[2026-12-03 15:54:05,738][shinka.core.async_runner][INFO] - ✅ JOB COMPLETE: Finished processing ProcessWithLogging(PID: 2269636) - program b7e0b5e9-5f6a-4370-a427-77eb2c2a3d61 added (gen 7)
+[2026-12-03 15:54:05,738][shinka.core.async_runner][INFO] - ✅ Successfully processed 1/1 jobs
+[2026-12-03 15:54:05,742][shinka.core.async_runner][INFO] - Proposal target=4 (sampling_ewma=24.57s, evaluation_ewma=1184.75s, timing_samples=6, active_proposals=0, running_jobs=1)
+[2026-12-03 15:54:05,750][shinka.database.parents][INFO] - Island 3 => Probabilities: [0.3333333333333333, 0.6666666666666666]
+[2026-12-03 15:54:05,751][shinka.database.parents][INFO] - Island 3 => Scores: [0.0, 0.0]
+[2026-12-03 15:54:05,751][shinka.database.parents][INFO] - Sampled parent ab4c3435-56c8-4ea0-9358-93b3e5977065 (Gen: 0, Score: 0.0000, Children: 1, Island: 3)
+[2026-12-03 15:54:05,756][shinka.database.inspirations][INFO] - Sampled 1 archive inspirations: ['ca05d5f6-9ecd-44fe-9ac8-344ed4f38cb1 (Gen: 6, Score: 0.0000, Island: 3)']
+              Parent & Context Sampling Summary - Gen 8 | Total Cost: $0.00 (Nov
+┏━━━━━━━━━━━━━┳━━━━━━┳━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+┃ Role        ┃ Gen  ┃ Island  ┃  ✓/✗  ┃    Score ┃ Patch Name                  
+┡━━━━━━━━━━━━━╇━━━━━━╇━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+│ PARENT      │  0   │   I-3   │   ✓   │    0.000 │ initial_program             
+│ Archive-1   │  6   │   I-3   │   ✓   │    0.000 │ bilateral_carry             
+└─────────────┴──────┴─────────┴───────┴──────────┴─────────────────────────────
+[2026-12-03 15:54:05,772][shinka.database.inspirations][INFO] - Built context: 1 programs (ascending, scores: ['0.0000'])
+[2026-12-03 15:54:05,772][shinka.llm.llm][INFO] - ==> SAMPLING:
+  headless/codex-exec@gpt-6.2-astra?effort=high   1.0000
+[2026-12-03 15:54:05,772][shinka.llm.llm][INFO] - ==> QUERYING: ['headless/codex-exec@gpt-6.2-astra?effort=high', '/ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_campaign/long_dist_pick_place/job_52363537_4_codex_astra']
+[2026-12-03 15:54:43,905][shinka.llm.llm][INFO] - ==> QUERY: API cost: $0.0000
+[2026-12-03 15:54:44,158][httpx2][INFO] - HTTP Request: POST http://127.0.0.1:42446/v1/embeddings "HTTP/1.1 200 OK"
+[2026-12-03 15:54:44,160][shinka.embed.embedding][WARNING] - Embedding model 'local/embeddinggemma@http://127.0.0.1:42446/v1' has no pricing entry. Defaulting embedding cost to 0.
+[2026-12-03 15:54:44,163][shinka.core.async_novelty_judge][INFO] - Top-5 similarity scores: ['0.94', '0.85']
+[2026-12-03 15:54:44,163][shinka.core.async_novelty_judge][INFO] - NOVELTY CHECK: Accepting program due to low similarity (0.940 <= 0.99)
+[2026-12-03 15:54:49,175][shinka.database.parents][INFO] - Island 1 => Probabilities: [2.2699449604533576e-05, 0.9999773005503955]
+[2026-12-03 15:54:49,175][shinka.database.parents][INFO] - Island 1 => Scores: [0.0, 0.05045582419993136]
+[2026-12-03 15:54:49,176][shinka.database.parents][INFO] - Sampled parent 743b7aad-c54f-495a-b3c9-ee75635abe46 (Gen: 2, Score: 0.0505, Children: 0, Island: 1)
+[2026-12-03 15:54:49,180][shinka.database.inspirations][INFO] - Sampled 1 archive inspirations: ['4764048a-9f0f-4eba-8913-2b384b036edf (Gen: 0, Score: 0.0000, Island: 1)']
+              Parent & Context Sampling Summary - Gen 9 | Total Cost: $0.00 (Nov
+┏━━━━━━━━━━━━━┳━━━━━━┳━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+┃ Role        ┃ Gen  ┃ Island  ┃  ✓/✗  ┃    Score ┃ Patch Name                  
+┡━━━━━━━━━━━━━╇━━━━━━╇━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+│ PARENT      │  2   │   I-1   │   ✓   │    0.050 │ grasp_carry_settle          
+│ Archive-1   │  0   │   I-1   │   ✓   │    0.000 │ initial_program             
+└─────────────┴──────┴─────────┴───────┴──────────┴─────────────────────────────
+[2026-12-03 15:54:49,195][shinka.database.inspirations][INFO] - Built context: 1 programs (ascending, scores: ['0.0000'])
+[2026-12-03 15:54:49,195][shinka.llm.llm][INFO] - ==> SAMPLING:
+  headless/codex-exec@gpt-6.2-astra?effort=high   1.0000
+[2026-12-03 15:54:49,196][shinka.llm.llm][INFO] - ==> QUERYING: ['headless/codex-exec@gpt-6.2-astra?effort=high', '/ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_campaign/long_dist_pick_place/job_52363537_4_codex_astra']
+[2026-12-03 15:55:11,076][shinka.core.async_runner][INFO] - 🔄 SAFE PROCESSING: Starting job ProcessWithLogging(PID: 2269200) (gen 5)
+[2026-12-03 15:55:11,077][shinka.core.async_runner][INFO] - 📂 RESULTS: Got results for ProcessWithLogging(PID: 2269200): True
+[2026-12-03 15:55:11,077][shinka.core.async_runner][INFO] - ✅ VALID RESULTS: ProcessWithLogging(PID: 2269200) has valid results - correct=True, score=0.04959632986710495
+[2026-12-03 15:55:11,078][shinka.core.async_runner][INFO] - 💾 DB ADD: Adding program to database for ProcessWithLogging(PID: 2269200) (gen 5)...
+[2026-12-03 15:55:11,096][shinka.database.dbase][INFO] - Program 106663b0-808d-4c44-b8d3-27835815be85 added to DB - score: 0.04959632986710495.
+[2026-12-03 15:55:11,097][shinka.core.async_runner][INFO] - ✅ DB SUCCESS: Program 106663b0-808d-4c44-b8d3-27835815be85 successfully added to database for ProcessWithLogging(PID: 2269200) (gen 5)
+[2026-12-03 15:55:11,122][shinka.core.async_runner][INFO] - ✅ JOB COMPLETE: Finished processing ProcessWithLogging(PID: 2269200) - program 106663b0-808d-4c44-b8d3-27835815be85 added (gen 5)
+[2026-12-03 15:55:11,122][shinka.core.async_runner][INFO] - ✅ Successfully processed 1/1 jobs
+[2026-12-03 15:55:11,134][shinka.core.async_runner][INFO] - Proposal target=4 (sampling_ewma=58.77s, evaluation_ewma=862.72s, timing_samples=7, active_proposals=1, running_jobs=1)
+[2026-12-03 15:59:36,438][shinka.core.async_runner][INFO] - 🔄 SAFE PROCESSING: Starting job ProcessWithLogging(PID: 2269855) (gen 8)
+[2026-12-03 15:59:36,620][shinka.core.async_runner][INFO] - 📂 RESULTS: Got results for ProcessWithLogging(PID: 2269855): True
+[2026-12-03 15:59:36,620][shinka.core.async_runner][INFO] - ✅ VALID RESULTS: ProcessWithLogging(PID: 2269855) has valid results - correct=True, score=0.04904147135956418
+[2026-12-03 15:59:36,621][shinka.core.async_runner][INFO] - 💾 DB ADD: Adding program to database for ProcessWithLogging(PID: 2269855) (gen 8)...
+[2026-12-03 15:59:36,640][shinka.database.dbase][INFO] - Program 40c60863-e0c8-47c5-9267-d3ee4ae56f16 added to DB - score: 0.04904147135956418.
+[2026-12-03 15:59:36,642][shinka.core.async_runner][INFO] - ✅ DB SUCCESS: Program 40c60863-e0c8-47c5-9267-d3ee4ae56f16 successfully added to database for ProcessWithLogging(PID: 2269855) (gen 8)
+[2026-12-03 15:59:36,752][shinka.core.async_runner][INFO] - ✅ JOB COMPLETE: Finished processing ProcessWithLogging(PID: 2269855) - program 40c60863-e0c8-47c5-9267-d3ee4ae56f16 added (gen 8)
+[2026-12-03 15:59:36,752][shinka.core.async_runner][INFO] - ✅ Successfully processed 1/1 jobs
+[2026-12-03 15:59:36,774][shinka.core.async_runner][INFO] - Proposal target=4 (sampling_ewma=52.66s, evaluation_ewma=691.64s, timing_samples=8, active_proposals=1, running_jobs=0)
+[2026-12-03 16:02:07,280][shinka.llm.llm][INFO] - ==> QUERY: API cost: $0.0000
+[2026-12-03 16:02:11,024][httpx2][INFO] - HTTP Request: POST http://127.0.0.1:42446/v1/embeddings "HTTP/1.1 200 OK"
+[2026-12-03 16:02:11,026][shinka.embed.embedding][WARNING] - Embedding model 'local/embeddinggemma@http://127.0.0.1:42446/v1' has no pricing entry. Defaulting embedding cost to 0.
+[2026-12-03 16:02:11,030][shinka.core.async_novelty_judge][INFO] - Top-5 similarity scores: ['0.93', '0.93', '0.88']
+[2026-12-03 16:02:11,030][shinka.core.async_novelty_judge][INFO] - NOVELTY CHECK: Accepting program due to low similarity (0.934 <= 0.99)
+[2026-12-03 16:02:16,044][shinka.database.parents][INFO] - Island 0 => Probabilities: [3.0121192809356944e-47, 0.4999989866859147, 0.49974688356627583, 0.0002541297478094884]
+[2026-12-03 16:02:16,044][shinka.database.parents][INFO] - Island 0 => Scores: [0.0, 0.05295682719971469, 0.050778246197224354, 0.043939476707698336]
+[2026-12-03 16:02:16,044][shinka.database.parents][INFO] - Sampled parent 52f76a60-b947-44fb-b6ed-5c03ce5878db (Gen: 4, Score: 0.0530, Children: 0, Island: 0)
+[2026-12-03 16:02:16,048][shinka.database.inspirations][INFO] - Sampled 3 archive inspirations: ['158f9721-ad6f-424b-a813-f80df678f0f6 (Gen: 3, Score: 0.0508, Island: 0)', 'fa24591c-678b-4ce9-9b3a-9d3ef8e9b21e (Gen: 0, Score: 0.0000, Island: 0)', 'd14473dc-2383-470d-92b7-d722480b38e0 (Gen: 1, Score: 0.0439, Island: 0)']
+              Parent & Context Sampling Summary - Gen 10 | Total Cost: $0.00 (No
+┏━━━━━━━━━━━━━┳━━━━━━┳━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+┃ Role        ┃ Gen  ┃ Island  ┃  ✓/✗  ┃    Score ┃ Patch Name                  
+┡━━━━━━━━━━━━━╇━━━━━━╇━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+│ PARENT      │  4   │   I-0   │   ✓   │    0.053 │ bimanual_carry              
+│ Archive-1   │  3   │   I-0   │   ✓   │    0.051 │ two_hand_carry              
+│ Archive-2   │  0   │   I-0   │   ✓   │    0.000 │ initial_program             
+│ Archive-3   │  1   │   I-0   │   ✓   │    0.044 │ balanced_carry              
+└─────────────┴──────┴─────────┴───────┴──────────┴─────────────────────────────
+[2026-12-03 16:02:16,063][shinka.database.inspirations][INFO] - Built context: 3 programs (ascending, scores: ['0.0000', '0.0439', '0.0508'])
+[2026-12-03 16:02:16,064][shinka.llm.llm][INFO] - ==> SAMPLING:
+  headless/codex-exec@gpt-6.2-astra?effort=high   1.0000
+[2026-12-03 16:02:16,064][shinka.llm.llm][INFO] - ==> QUERYING: ['headless/codex-exec@gpt-6.2-astra?effort=high', '/ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_campaign/long_dist_pick_place/job_52363537_4_codex_astra']
+[2026-12-03 16:02:45,642][shinka.llm.llm][INFO] - ==> QUERY: API cost: $0.0000
+[2026-12-03 16:02:45,886][httpx2][INFO] - HTTP Request: POST http://127.0.0.1:42446/v1/embeddings "HTTP/1.1 200 OK"
+[2026-12-03 16:02:45,888][shinka.embed.embedding][WARNING] - Embedding model 'local/embeddinggemma@http://127.0.0.1:42446/v1' has no pricing entry. Defaulting embedding cost to 0.
+[2026-12-03 16:02:45,891][shinka.core.async_novelty_judge][INFO] - Top-5 similarity scores: ['0.97', '0.92', '0.90', '0.86']
+[2026-12-03 16:02:45,891][shinka.core.async_novelty_judge][INFO] - NOVELTY CHECK: Accepting program due to low similarity (0.969 <= 0.99)
+[2026-12-03 16:02:50,906][shinka.database.parents][INFO] - Island 0 => Probabilities: [3.0121192809356944e-47, 0.4999989866859147, 0.49974688356627583, 0.0002541297478094884]
+[2026-12-03 16:02:50,906][shinka.database.parents][INFO] - Island 0 => Scores: [0.0, 0.05295682719971469, 0.050778246197224354, 0.043939476707698336]
+[2026-12-03 16:02:50,906][shinka.database.parents][INFO] - Sampled parent 52f76a60-b947-44fb-b6ed-5c03ce5878db (Gen: 4, Score: 0.0530, Children: 0, Island: 0)
+[2026-12-03 16:02:50,910][shinka.database.inspirations][INFO] - Sampled 3 archive inspirations: ['158f9721-ad6f-424b-a813-f80df678f0f6 (Gen: 3, Score: 0.0508, Island: 0)', 'fa24591c-678b-4ce9-9b3a-9d3ef8e9b21e (Gen: 0, Score: 0.0000, Island: 0)', 'd14473dc-2383-470d-92b7-d722480b38e0 (Gen: 1, Score: 0.0439, Island: 0)']
+              Parent & Context Sampling Summary - Gen 11 | Total Cost: $0.00 (No
+┏━━━━━━━━━━━━━┳━━━━━━┳━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+┃ Role        ┃ Gen  ┃ Island  ┃  ✓/✗  ┃    Score ┃ Patch Name                  
+┡━━━━━━━━━━━━━╇━━━━━━╇━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+│ PARENT      │  4   │   I-0   │   ✓   │    0.053 │ bimanual_carry              
+│ Archive-1   │  3   │   I-0   │   ✓   │    0.051 │ two_hand_carry              
+│ Archive-2   │  0   │   I-0   │   ✓   │    0.000 │ initial_program             
+│ Archive-3   │  1   │   I-0   │   ✓   │    0.044 │ balanced_carry              
+└─────────────┴──────┴─────────┴───────┴──────────┴─────────────────────────────
+[2026-12-03 16:02:50,924][shinka.database.inspirations][INFO] - Built context: 3 programs (ascending, scores: ['0.0000', '0.0439', '0.0508'])
+[2026-12-03 16:02:50,924][shinka.llm.llm][INFO] - ==> SAMPLING:
+  headless/codex-exec@gpt-6.2-astra?effort=high   1.0000
+[2026-12-03 16:02:50,924][shinka.llm.llm][INFO] - ==> QUERYING: ['headless/codex-exec@gpt-6.2-astra?effort=high', '/ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_campaign/long_dist_pick_place/job_52363537_4_codex_astra']
+[2026-12-03 16:03:30,566][shinka.llm.llm][INFO] - ==> QUERY: API cost: $0.0000
+[2026-12-03 16:03:30,886][httpx2][INFO] - HTTP Request: POST http://127.0.0.1:42446/v1/embeddings "HTTP/1.1 200 OK"
+[2026-12-03 16:03:30,889][shinka.embed.embedding][WARNING] - Embedding model 'local/embeddinggemma@http://127.0.0.1:42446/v1' has no pricing entry. Defaulting embedding cost to 0.
+[2026-12-03 16:03:31,135][shinka.core.async_novelty_judge][INFO] - Top-5 similarity scores: ['0.96', '0.94', '0.91', '0.86']
+[2026-12-03 16:03:31,136][shinka.core.async_novelty_judge][INFO] - NOVELTY CHECK: Accepting program due to low similarity (0.955 <= 0.99)
+[2026-12-03 16:03:36,170][shinka.database.parents][INFO] - Island 2 => Probabilities: [0.3333333333333333, 0.6666666666666666]
+[2026-12-03 16:03:36,171][shinka.database.parents][INFO] - Island 2 => Scores: [0.0, 0.0]
+[2026-12-03 16:03:36,171][shinka.database.parents][INFO] - Sampled parent b7e0b5e9-5f6a-4370-a427-77eb2c2a3d61 (Gen: 7, Score: 0.0000, Children: 0, Island: 2)
+[2026-12-03 16:03:36,174][shinka.database.inspirations][INFO] - Sampled 1 archive inspirations: ['27d35c7a-6760-439f-9c57-2d1292729c6d (Gen: 0, Score: 0.0000, Island: 2)']
+              Parent & Context Sampling Summary - Gen 12 | Total Cost: $0.00 (No
+┏━━━━━━━━━━━━━┳━━━━━━┳━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+┃ Role        ┃ Gen  ┃ Island  ┃  ✓/✗  ┃    Score ┃ Patch Name                  
+┡━━━━━━━━━━━━━╇━━━━━━╇━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+│ PARENT      │  7   │   I-2   │   ✓   │    0.000 │ grasp_carry_place           
+│ Archive-1   │  0   │   I-2   │   ✓   │    0.000 │ initial_program             
+└─────────────┴──────┴─────────┴───────┴──────────┴─────────────────────────────
+[2026-12-03 16:03:36,184][shinka.database.inspirations][INFO] - Built context: 1 programs (ascending, scores: ['0.0000'])
+[2026-12-03 16:03:36,184][shinka.llm.llm][INFO] - ==> SAMPLING:
+  headless/codex-exec@gpt-6.2-astra?effort=high   1.0000
+[2026-12-03 16:03:36,184][shinka.llm.llm][INFO] - ==> QUERYING: ['headless/codex-exec@gpt-6.2-astra?effort=high', '/ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_campaign/long_dist_pick_place/job_52363537_4_codex_astra']
+[2026-12-03 16:03:49,164][shinka.llm.llm][INFO] - ==> QUERY: API cost: $0.0000
+[2026-12-03 16:03:49,722][httpx2][INFO] - HTTP Request: POST http://127.0.0.1:42446/v1/embeddings "HTTP/1.1 200 OK"
+[2026-12-03 16:03:49,724][shinka.embed.embedding][WARNING] - Embedding model 'local/embeddinggemma@http://127.0.0.1:42446/v1' has no pricing entry. Defaulting embedding cost to 0.
+[2026-12-03 16:03:49,727][shinka.core.async_novelty_judge][INFO] - Top-5 similarity scores: ['1.00', '0.96']
+[2026-12-03 16:03:49,731][shinka.llm.llm][INFO] - ==> QUERYING: ['headless/codex-exec@gpt-6.2-astra?effort=high', '/ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_campaign/long_dist_pick_place/job_52363537_4_codex_astra']
+[2026-12-03 16:03:57,262][shinka.llm.llm][INFO] - ==> QUERY: API cost: $0.0000
+[2026-12-03 16:03:57,262][shinka.core.async_novelty_judge][INFO] - NOVELTY CHECK: Accepting program despite high similarity (0.996 > 0.99) due to LLM novelty check (cost: 0.0000).
+[2026-12-03 16:04:02,119][shinka.core.async_runner][INFO] - 🔄 SAFE PROCESSING: Starting job ProcessWithLogging(PID: 2271862) (gen 12)
+[2026-12-03 16:04:02,130][shinka.core.async_runner][INFO] - 📂 RESULTS: Got results for ProcessWithLogging(PID: 2271862): True
+[2026-12-03 16:04:02,130][shinka.core.async_runner][INFO] - ✅ VALID RESULTS: ProcessWithLogging(PID: 2271862) has valid results - correct=True, score=0.0
+[2026-12-03 16:04:02,131][shinka.core.async_runner][INFO] - 💾 DB ADD: Adding program to database for ProcessWithLogging(PID: 2271862) (gen 12)...
+[2026-12-03 16:04:02,152][shinka.database.dbase][INFO] - Program 21bde939-b52e-4cca-ba73-f0521e4361c4 added to DB - score: 0.0.
+[2026-12-03 16:04:02,154][shinka.database.async_dbase][INFO] - Scheduled embedding recomputation after 10 program additions
+[2026-12-03 16:04:02,154][shinka.core.async_runner][INFO] - ✅ DB SUCCESS: Program 21bde939-b52e-4cca-ba73-f0521e4361c4 successfully added to database for ProcessWithLogging(PID: 2271862) (gen 12)
+[2026-12-03 16:04:02,181][shinka.core.async_runner][INFO] - ✅ JOB COMPLETE: Finished processing ProcessWithLogging(PID: 2271862) - program 21bde939-b52e-4cca-ba73-f0521e4361c4 added (gen 12)
+[2026-12-03 16:04:02,181][shinka.core.async_runner][INFO] - ✅ Successfully processed 1/1 jobs
+[2026-12-03 16:04:02,184][shinka.core.async_runner][INFO] - Proposal target=4 (sampling_ewma=43.21s, evaluation_ewma=485.60s, timing_samples=9, active_proposals=0, running_jobs=3)
+[2026-12-03 16:04:02,192][shinka.database.parents][INFO] - Island 3 => Probabilities: [0.1, 0.30000000000000004, 0.6000000000000001]
+[2026-12-03 16:04:02,192][shinka.database.parents][INFO] - Island 3 => Scores: [0.0, 0.0, 0.04904147135956418]
+[2026-12-03 16:04:02,192][shinka.database.parents][INFO] - Sampled parent 40c60863-e0c8-47c5-9267-d3ee4ae56f16 (Gen: 8, Score: 0.0490, Children: 0, Island: 3)
+[2026-12-03 16:04:02,196][shinka.database.inspirations][INFO] - Sampled 2 archive inspirations: ['ab4c3435-56c8-4ea0-9358-93b3e5977065 (Gen: 0, Score: 0.0000, Island: 3)', 'ca05d5f6-9ecd-44fe-9ac8-344ed4f38cb1 (Gen: 6, Score: 0.0000, Island: 3)']
+              Parent & Context Sampling Summary - Gen 13 | Total Cost: $0.00 (No
+┏━━━━━━━━━━━━━┳━━━━━━┳━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+┃ Role        ┃ Gen  ┃ Island  ┃  ✓/✗  ┃    Score ┃ Patch Name                  
+┡━━━━━━━━━━━━━╇━━━━━━╇━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+│ PARENT      │  8   │   I-3   │   ✓   │    0.049 │ staged_box_carry            
+│ Archive-1   │  0   │   I-3   │   ✓   │    0.000 │ initial_program             
+│ Archive-2   │  6   │   I-3   │   ✓   │    0.000 │ bilateral_carry             
+└─────────────┴──────┴─────────┴───────┴──────────┴─────────────────────────────
+[2026-12-03 16:04:02,208][shinka.database.inspirations][INFO] - Built context: 2 programs (ascending, scores: ['0.0000', '0.0000'])
+[2026-12-03 16:04:02,208][shinka.llm.llm][INFO] - ==> SAMPLING:
+  headless/codex-exec@gpt-6.2-astra?effort=high   1.0000
+[2026-12-03 16:04:02,208][shinka.llm.llm][INFO] - ==> QUERYING: ['headless/codex-exec@gpt-6.2-astra?effort=high', '/ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_campaign/long_dist_pick_place/job_52363537_4_codex_astra']
+[2026-12-03 16:04:02,268][shinka.database.dbase][INFO] - Recomputing PCA-reduced embedding features for 13 programs.
+[2026-12-03 16:04:02,269][shinka.database.dbase][INFO] - Computing 2D PCA reduction...
+[2026-12-03 16:04:03,813][shinka.database.dbase][INFO] - 2D PCA reduction completed
+[2026-12-03 16:04:03,813][shinka.database.dbase][INFO] - Computing 3D PCA reduction...
+[2026-12-03 16:04:03,816][shinka.database.dbase][INFO] - 3D PCA reduction completed
+[2026-12-03 16:04:03,816][shinka.database.dbase][INFO] - Computing GMM clustering with 4 clusters...
+[2026-12-03 16:04:04,343][shinka.database.dbase][INFO] - GMM clustering completed
+[2026-12-03 16:04:04,442][shinka.database.dbase][INFO] - Successfully updated embedding features for 13 programs.
+[2026-12-03 16:04:04,443][shinka.database.async_dbase][INFO] - Background embedding recomputation completed
+[2026-12-03 16:04:27,611][shinka.core.async_runner][INFO] - 🔄 SAFE PROCESSING: Starting job ProcessWithLogging(PID: 2270999) (gen 9)
+[2026-12-03 16:04:27,640][shinka.core.async_runner][INFO] - 📂 RESULTS: Got results for ProcessWithLogging(PID: 2270999): True
+[2026-12-03 16:04:27,640][shinka.core.async_runner][INFO] - ✅ VALID RESULTS: ProcessWithLogging(PID: 2270999) has valid results - correct=True, score=0.055313712831305234
+[2026-12-03 16:04:27,641][shinka.core.async_runner][INFO] - 💾 DB ADD: Adding program to database for ProcessWithLogging(PID: 2270999) (gen 9)...
+[2026-12-03 16:04:27,662][shinka.database.dbase][INFO] - Program bbf10c24-2e3a-408c-a795-d0cad1a81d68 added to DB - score: 0.055313712831305234.
+[2026-12-03 16:04:27,662][shinka.core.async_runner][INFO] - ✅ DB SUCCESS: Program bbf10c24-2e3a-408c-a795-d0cad1a81d68 successfully added to database for ProcessWithLogging(PID: 2270999) (gen 9)
+[2026-12-03 16:04:27,675][shinka.database.dbase][INFO] - New best program: bbf10c24-2e3a-408c-a795-d0cad1a81d68 (gen: 4 → 9, score: 0.0530 → 0.0553, island: 0 → 1)
+[2026-12-03 16:04:27,751][shinka.core.async_runner][INFO] - ✅ JOB COMPLETE: Finished processing ProcessWithLogging(PID: 2270999) - program bbf10c24-2e3a-408c-a795-d0cad1a81d68 added (gen 9)
+[2026-12-03 16:04:27,751][shinka.core.async_runner][INFO] - ✅ Successfully processed 1/1 jobs
+[2026-12-03 16:04:27,754][shinka.core.async_runner][INFO] - Proposal target=4 (sampling_ewma=162.80s, evaluation_ewma=380.91s, timing_samples=10, active_proposals=1, running_jobs=2)
+[2026-12-03 16:05:05,411][shinka.core.async_runner][INFO] - 🔄 SAFE PROCESSING: Starting job ProcessWithLogging(PID: 2271221) (gen 10)
+[2026-12-03 16:05:05,411][shinka.core.async_runner][INFO] - 📂 RESULTS: Got results for ProcessWithLogging(PID: 2271221): True
+[2026-12-03 16:05:05,412][shinka.core.async_runner][INFO] - ✅ VALID RESULTS: ProcessWithLogging(PID: 2271221) has valid results - correct=True, score=0.057256428756580754
+[2026-12-03 16:05:05,586][shinka.core.async_runner][INFO] - 💾 DB ADD: Adding program to database for ProcessWithLogging(PID: 2271221) (gen 10)...
+[2026-12-03 16:05:05,606][shinka.database.dbase][INFO] - Program 8f9e1623-afe0-4911-b7e4-4ffceaf7ae29 added to DB - score: 0.057256428756580754.
+[2026-12-03 16:05:05,606][shinka.core.async_runner][INFO] - ✅ DB SUCCESS: Program 8f9e1623-afe0-4911-b7e4-4ffceaf7ae29 successfully added to database for ProcessWithLogging(PID: 2271221) (gen 10)
+[2026-12-03 16:05:05,619][shinka.database.dbase][INFO] - New best program: 8f9e1623-afe0-4911-b7e4-4ffceaf7ae29 (gen: 9 → 10, score: 0.0553 → 0.0573, island: 1 → 0)
+[2026-12-03 16:05:05,791][shinka.core.async_runner][INFO] - ✅ JOB COMPLETE: Finished processing ProcessWithLogging(PID: 2271221) - program 8f9e1623-afe0-4911-b7e4-4ffceaf7ae29 added (gen 10)
+[2026-12-03 16:05:05,792][shinka.core.async_runner][INFO] - ✅ Successfully processed 1/1 jobs
+[2026-12-03 16:05:05,796][shinka.core.async_runner][INFO] - Proposal target=4 (sampling_ewma=122.92s, evaluation_ewma=308.49s, timing_samples=11, active_proposals=1, running_jobs=1)
+[2026-12-03 16:07:06,005][shinka.core.async_runner][INFO] - 🔄 SAFE PROCESSING: Starting job ProcessWithLogging(PID: 2271481) (gen 11)
+[2026-12-03 16:07:06,006][shinka.core.async_runner][INFO] - 📂 RESULTS: Got results for ProcessWithLogging(PID: 2271481): True
+[2026-12-03 16:07:06,006][shinka.core.async_runner][INFO] - ✅ VALID RESULTS: ProcessWithLogging(PID: 2271481) has valid results - correct=True, score=0.05769898894732728
+[2026-12-03 16:07:06,007][shinka.core.async_runner][INFO] - 💾 DB ADD: Adding program to database for ProcessWithLogging(PID: 2271481) (gen 11)...
+[2026-12-03 16:07:06,025][shinka.database.dbase][INFO] - Program 5215e7ad-5e00-4805-ba03-f9eb30bce1eb added to DB - score: 0.05769898894732728.
+[2026-12-03 16:07:06,025][shinka.core.async_runner][INFO] - ✅ DB SUCCESS: Program 5215e7ad-5e00-4805-ba03-f9eb30bce1eb successfully added to database for ProcessWithLogging(PID: 2271481) (gen 11)
+[2026-12-03 16:07:06,040][shinka.database.dbase][INFO] - New best program: 5215e7ad-5e00-4805-ba03-f9eb30bce1eb (gen: 10 → 11, score: 0.0573 → 0.0577, island: 0 → 0)
+[2026-12-03 16:07:06,088][shinka.core.async_runner][INFO] - ✅ JOB COMPLETE: Finished processing ProcessWithLogging(PID: 2271481) - program 5215e7ad-5e00-4805-ba03-f9eb30bce1eb added (gen 11)
+[2026-12-03 16:07:06,088][shinka.core.async_runner][INFO] - ✅ Successfully processed 1/1 jobs
+[2026-12-03 16:07:06,091][shinka.core.async_runner][INFO] - Proposal target=4 (sampling_ewma=98.12s, evaluation_ewma=280.40s, timing_samples=12, active_proposals=1, running_jobs=0)
+[2026-12-03 16:12:12,257][shinka.llm.llm][INFO] - ==> QUERY: API cost: $0.0000
+[2026-12-03 16:12:16,242][httpx2][INFO] - HTTP Request: POST http://127.0.0.1:42446/v1/embeddings "HTTP/1.1 200 OK"
+[2026-12-03 16:12:16,245][shinka.embed.embedding][WARNING] - Embedding model 'local/embeddinggemma@http://127.0.0.1:42446/v1' has no pricing entry. Defaulting embedding cost to 0.
+[2026-12-03 16:12:16,248][shinka.core.async_novelty_judge][INFO] - Top-5 similarity scores: ['0.95', '0.93', '0.89']
+[2026-12-03 16:12:16,248][shinka.core.async_novelty_judge][INFO] - NOVELTY CHECK: Accepting program due to low similarity (0.948 <= 0.99)
+[2026-12-03 16:12:21,297][shinka.database.parents][INFO] - Island 2 => Probabilities: [0.25, 0.25, 0.5]
+[2026-12-03 16:12:21,297][shinka.database.parents][INFO] - Island 2 => Scores: [0.0, 0.0, 0.0]
+[2026-12-03 16:12:21,297][shinka.database.parents][INFO] - Sampled parent 27d35c7a-6760-439f-9c57-2d1292729c6d (Gen: 0, Score: 0.0000, Children: 1, Island: 2)
+[2026-12-03 16:12:21,303][shinka.database.inspirations][INFO] - Sampled 2 archive inspirations: ['b7e0b5e9-5f6a-4370-a427-77eb2c2a3d61 (Gen: 7, Score: 0.0000, Island: 2)', '21bde939-b52e-4cca-ba73-f0521e4361c4 (Gen: 12, Score: 0.0000, Island: 2)']
+              Parent & Context Sampling Summary - Gen 14 | Total Cost: $0.00 (No
+┏━━━━━━━━━━━━━┳━━━━━━┳━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+┃ Role        ┃ Gen  ┃ Island  ┃  ✓/✗  ┃    Score ┃ Patch Name                  
+┡━━━━━━━━━━━━━╇━━━━━━╇━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+│ PARENT      │  0   │   I-2   │   ✓   │    0.000 │ initial_program             
+│ Archive-1   │  7   │   I-2   │   ✓   │    0.000 │ grasp_carry_place           
+│ Archive-2   │  12  │   I-2   │   ✓   │    0.000 │ split_carry_into_two_walks  
+└─────────────┴──────┴─────────┴───────┴──────────┴─────────────────────────────
+[2026-12-03 16:12:21,348][shinka.database.inspirations][INFO] - Built context: 2 programs (ascending, scores: ['0.0000', '0.0000'])
+[2026-12-03 16:12:21,348][shinka.llm.llm][INFO] - ==> SAMPLING:
+  headless/codex-exec@gpt-6.2-astra?effort=high   1.0000
+[2026-12-03 16:12:21,348][shinka.llm.llm][INFO] - ==> QUERYING: ['headless/codex-exec@gpt-6.2-astra?effort=high', '/ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_campaign/long_dist_pick_place/job_52363537_4_codex_astra']
+[2026-12-03 16:12:39,007][shinka.llm.llm][INFO] - ==> QUERY: API cost: $0.0000
+[2026-12-03 16:12:39,550][httpx2][INFO] - HTTP Request: POST http://127.0.0.1:42446/v1/embeddings "HTTP/1.1 200 OK"
+[2026-12-03 16:12:39,553][shinka.embed.embedding][WARNING] - Embedding model 'local/embeddinggemma@http://127.0.0.1:42446/v1' has no pricing entry. Defaulting embedding cost to 0.
+[2026-12-03 16:12:39,556][shinka.core.async_novelty_judge][INFO] - Top-5 similarity scores: ['0.99', '0.99', '0.96']
+[2026-12-03 16:12:39,560][shinka.llm.llm][INFO] - ==> QUERYING: ['headless/codex-exec@gpt-6.2-astra?effort=high', '/ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_campaign/long_dist_pick_place/job_52363537_4_codex_astra']
+[2026-12-03 16:12:49,411][shinka.llm.llm][INFO] - ==> QUERY: API cost: $0.0000
+[2026-12-03 16:12:49,411][shinka.core.async_novelty_judge][INFO] - NOVELTY CHECK: Accepting program despite high similarity (0.991 > 0.99) due to LLM novelty check (cost: 0.0000).
+[2026-12-03 16:12:54,429][shinka.database.parents][INFO] - Island 1 => Probabilities: [3.4374855486457784e-77, 0.1874635660907259, 0.12507287100424966, 0.6874635629050245]
+[2026-12-03 16:12:54,429][shinka.database.parents][INFO] - Island 1 => Scores: [0.0, 0.05045582419993136, 0.04959632986710495, 0.055313712831305234]
+[2026-12-03 16:12:54,429][shinka.database.parents][INFO] - Sampled parent bbf10c24-2e3a-408c-a795-d0cad1a81d68 (Gen: 9, Score: 0.0553, Children: 0, Island: 1)
+[2026-12-03 16:12:54,435][shinka.database.inspirations][INFO] - Sampled 3 archive inspirations: ['743b7aad-c54f-495a-b3c9-ee75635abe46 (Gen: 2, Score: 0.0505, Island: 1)', '106663b0-808d-4c44-b8d3-27835815be85 (Gen: 5, Score: 0.0496, Island: 1)', '4764048a-9f0f-4eba-8913-2b384b036edf (Gen: 0, Score: 0.0000, Island: 1)']
+              Parent & Context Sampling Summary - Gen 15 | Total Cost: $0.00 (No
+┏━━━━━━━━━━━━━┳━━━━━━┳━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+┃ Role        ┃ Gen  ┃ Island  ┃  ✓/✗  ┃    Score ┃ Patch Name                  
+┡━━━━━━━━━━━━━╇━━━━━━╇━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+│ PARENT      │  9   │   I-1   │   ✓   │    0.055 │ buffered_carry              
+│ Archive-1   │  2   │   I-1   │   ✓   │    0.050 │ grasp_carry_settle          
+│ Archive-2   │  5   │   I-1   │   ✓   │    0.050 │ shorter_carry_steps         
+│ Archive-3   │  0   │   I-1   │   ✓   │    0.000 │ initial_program             
+└─────────────┴──────┴─────────┴───────┴──────────┴─────────────────────────────
+[2026-12-03 16:12:54,452][shinka.database.inspirations][INFO] - Built context: 3 programs (ascending, scores: ['0.0000', '0.0496', '0.0505'])
+[2026-12-03 16:12:54,452][shinka.llm.llm][INFO] - ==> SAMPLING:
+  headless/codex-exec@gpt-6.2-astra?effort=high   1.0000
+[2026-12-03 16:12:54,452][shinka.llm.llm][INFO] - ==> QUERYING: ['headless/codex-exec@gpt-6.2-astra?effort=high', '/ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_campaign/long_dist_pick_place/job_52363537_4_codex_astra']
+[2026-12-03 16:13:10,459][shinka.llm.llm][INFO] - ==> QUERY: API cost: $0.0000
+[2026-12-03 16:13:10,713][httpx2][INFO] - HTTP Request: POST http://127.0.0.1:42446/v1/embeddings "HTTP/1.1 200 OK"
+[2026-12-03 16:13:10,716][shinka.embed.embedding][WARNING] - Embedding model 'local/embeddinggemma@http://127.0.0.1:42446/v1' has no pricing entry. Defaulting embedding cost to 0.
+[2026-12-03 16:13:10,719][shinka.core.async_novelty_judge][INFO] - Top-5 similarity scores: ['1.00', '0.93', '0.93', '0.88']
+[2026-12-03 16:13:10,723][shinka.llm.llm][INFO] - ==> QUERYING: ['headless/codex-exec@gpt-6.2-astra?effort=high', '/ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_campaign/long_dist_pick_place/job_52363537_4_codex_astra']
+[2026-12-03 16:13:18,436][shinka.llm.llm][INFO] - ==> QUERY: API cost: $0.0000
+[2026-12-03 16:13:18,436][shinka.core.async_novelty_judge][INFO] - NOVELTY CHECK: Accepting program despite high similarity (0.996 > 0.99) due to LLM novelty check (cost: 0.0000).
+[2026-12-03 16:13:23,451][shinka.database.parents][INFO] - Island 0 => Probabilities: [7.294614523450238e-42, 0.12061431959663374, 0.05191332945771754, 3.0163158765484913e-07, 0.4137284226846952, 0.4137436266293658]
+[2026-12-03 16:13:23,451][shinka.database.parents][INFO] - Island 0 => Scores: [0.0, 0.05295682719971469, 0.050778246197224354, 0.043939476707698336, 0.057256428756580754, 0.05769898894732728]
+[2026-12-03 16:13:23,451][shinka.database.parents][INFO] - Sampled parent 8f9e1623-afe0-4911-b7e4-4ffceaf7ae29 (Gen: 10, Score: 0.0573, Children: 0, Island: 0)
+[2026-12-03 16:13:23,458][shinka.database.inspirations][INFO] - Sampled 4 archive inspirations: ['5215e7ad-5e00-4805-ba03-f9eb30bce1eb (Gen: 11, Score: 0.0577, Island: 0)', '52f76a60-b947-44fb-b6ed-5c03ce5878db (Gen: 4, Score: 0.0530, Island: 0)', '158f9721-ad6f-424b-a813-f80df678f0f6 (Gen: 3, Score: 0.0508, Island: 0)', 'd14473dc-2383-470d-92b7-d722480b38e0 (Gen: 1, Score: 0.0439, Island: 0)']
+[2026-12-03 16:13:23,459][shinka.database.inspirations][INFO] - Selected 1 top-k inspirations from archive on island 0: ['fa24591c-678b-4ce9-9b3a-9d3ef8e9b21e (Gen: 0, Score: 0.0000, Island: 0)']
+              Parent & Context Sampling Summary - Gen 16 | Total Cost: $0.00 (No
+┏━━━━━━━━━━━━━┳━━━━━━┳━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+┃ Role        ┃ Gen  ┃ Island  ┃  ✓/✗  ┃    Score ┃ Patch Name                  
+┡━━━━━━━━━━━━━╇━━━━━━╇━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+│ PARENT      │  10  │   I-0   │   ✓   │    0.057 │ grasp_and_place_at_touchdown
+│ Archive-1   │  11  │   I-0   │   ✓   │    0.058 │ grasp_on_final_approach_step
+│ Archive-2   │  4   │   I-0   │   ✓   │    0.053 │ bimanual_carry              
+│ Archive-3   │  3   │   I-0   │   ✓   │    0.051 │ two_hand_carry              
+│ Archive-4   │  1   │   I-0   │   ✓   │    0.044 │ balanced_carry              
+│ TopK-1      │  0   │   I-0   │   ✓   │    0.000 │ initial_program             
+└─────────────┴──────┴─────────┴───────┴──────────┴─────────────────────────────
+[2026-12-03 16:13:23,478][shinka.database.inspirations][INFO] - Built context: 5 programs (ascending, scores: ['0.0000', '0.0439', '0.0508', '0.0530', '0.0577'])
+[2026-12-03 16:13:23,478][shinka.llm.llm][INFO] - ==> SAMPLING:
+  headless/codex-exec@gpt-6.2-astra?effort=high   1.0000
+[2026-12-03 16:13:23,479][shinka.llm.llm][INFO] - ==> QUERYING: ['headless/codex-exec@gpt-6.2-astra?effort=high', '/ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_campaign/long_dist_pick_place/job_52363537_4_codex_astra']
+[2026-12-03 16:17:26,165][shinka.core.async_runner][INFO] - 🔄 SAFE PROCESSING: Starting job ProcessWithLogging(PID: 2273070) (gen 13)
+[2026-12-03 16:17:26,168][shinka.core.async_runner][INFO] - 📂 RESULTS: Got results for ProcessWithLogging(PID: 2273070): True
+[2026-12-03 16:17:26,168][shinka.core.async_runner][INFO] - ✅ VALID RESULTS: ProcessWithLogging(PID: 2273070) has valid results - correct=True, score=0.056722117682379954
+[2026-12-03 16:17:26,169][shinka.core.async_runner][INFO] - 💾 DB ADD: Adding program to database for ProcessWithLogging(PID: 2273070) (gen 13)...
+[2026-12-03 16:17:26,189][shinka.database.dbase][INFO] - Program 9fa021b1-803a-474a-b716-9545ce75f7d8 added to DB - score: 0.056722117682379954.
+[2026-12-03 16:17:26,190][shinka.core.async_runner][INFO] - ✅ DB SUCCESS: Program 9fa021b1-803a-474a-b716-9545ce75f7d8 successfully added to database for ProcessWithLogging(PID: 2273070) (gen 13)
+[2026-12-03 16:17:26,220][shinka.core.async_runner][INFO] - ✅ JOB COMPLETE: Finished processing ProcessWithLogging(PID: 2273070) - program 9fa021b1-803a-474a-b716-9545ce75f7d8 added (gen 13)
+[2026-12-03 16:17:26,220][shinka.core.async_runner][INFO] - ✅ Successfully processed 1/1 jobs
+[2026-12-03 16:17:26,224][shinka.core.async_runner][INFO] - Proposal target=4 (sampling_ewma=216.90s, evaluation_ewma=289.26s, timing_samples=13, active_proposals=1, running_jobs=2)
+[2026-12-03 16:17:59,899][shinka.core.async_runner][INFO] - 🔄 SAFE PROCESSING: Starting job ProcessWithLogging(PID: 2273861) (gen 15)
+[2026-12-03 16:17:59,900][shinka.core.async_runner][INFO] - 📂 RESULTS: Got results for ProcessWithLogging(PID: 2273861): True
+[2026-12-03 16:17:59,900][shinka.core.async_runner][INFO] - ✅ VALID RESULTS: ProcessWithLogging(PID: 2273861) has valid results - correct=True, score=0.05013147771888467
+[2026-12-03 16:17:59,901][shinka.core.async_runner][INFO] - 💾 DB ADD: Adding program to database for ProcessWithLogging(PID: 2273861) (gen 15)...
+[2026-12-03 16:17:59,922][shinka.database.dbase][INFO] - Program c779cd85-5bab-42b1-9822-6ae32a70c51f added to DB - score: 0.05013147771888467.
+[2026-12-03 16:17:59,924][shinka.core.async_runner][INFO] - ✅ DB SUCCESS: Program c779cd85-5bab-42b1-9822-6ae32a70c51f successfully added to database for ProcessWithLogging(PID: 2273861) (gen 15)
+[2026-12-03 16:17:59,937][shinka.database.dbase][INFO] - Running scheduled migration operation
+[2026-12-03 16:17:59,937][shinka.database.islands][INFO] - Performing island migration at generation 15
+                                                Island Migration Summary        
+╭────────┬──────┬───────────────┬──────────┬─────────┬─────────────┬────────────
+│ Source │ Dest │ Program IDs   │   Gen.   │   Score │    Children │ Patch Name 
+├────────┼──────┼───────────────┼──────────┼─────────┼─────────────┼────────────
+│   I0   │  I2  │ 8f9e1623...   │    10    │   0.057 │           0 │ grasp_and_p
+│   I1   │  I3  │ 106663b0...   │    5     │   0.050 │           0 │ shorter_car
+│   I2   │  I1  │ 21bde939...   │    12    │   0.000 │           0 │ split_carry
+│   I3   │  I0  │ ca05d5f6...   │    6     │   0.000 │           0 │ bilateral_c
+╰────────┴──────┴───────────────┴──────────┴─────────┴─────────────┴────────────
+[2026-12-03 16:17:59,947][shinka.database.islands][INFO] - Migration complete. Migrated 4 programs.
+[2026-12-03 16:17:59,960][shinka.core.async_runner][INFO] - ✅ JOB COMPLETE: Finished processing ProcessWithLogging(PID: 2273861) - program c779cd85-5bab-42b1-9822-6ae32a70c51f added (gen 15)
+[2026-12-03 16:17:59,960][shinka.core.async_runner][INFO] - ✅ Successfully processed 1/1 jobs
+[2026-12-03 16:17:59,964][shinka.core.async_runner][INFO] - Proposal target=4 (sampling_ewma=159.04s, evaluation_ewma=286.92s, timing_samples=14, active_proposals=1, running_jobs=1)
+[2026-12-03 16:19:18,669][shinka.core.async_runner][INFO] - 🔄 SAFE PROCESSING: Starting job ProcessWithLogging(PID: 2273457) (gen 14)
+[2026-12-03 16:19:18,672][shinka.core.async_runner][INFO] - 📂 RESULTS: Got results for ProcessWithLogging(PID: 2273457): True
+[2026-12-03 16:19:18,672][shinka.core.async_runner][INFO] - ✅ VALID RESULTS: ProcessWithLogging(PID: 2273457) has valid results - correct=True, score=0.050839643923848474
+[2026-12-03 16:19:18,672][shinka.core.async_runner][INFO] - 💾 DB ADD: Adding program to database for ProcessWithLogging(PID: 2273457) (gen 14)...
+[2026-12-03 16:20:11,291][shinka.database.dbase][INFO] - Program 43d93995-8248-4009-b380-b75702974713 added to DB - score: 0.050839643923848474.
+[2026-12-03 16:20:11,292][shinka.core.async_runner][INFO] - ✅ DB SUCCESS: Program 43d93995-8248-4009-b380-b75702974713 successfully added to database for ProcessWithLogging(PID: 2273457) (gen 14)
+[2026-12-03 16:20:11,317][shinka.core.async_runner][INFO] - ✅ JOB COMPLETE: Finished processing ProcessWithLogging(PID: 2273457) - program 43d93995-8248-4009-b380-b75702974713 added (gen 14)
+[2026-12-03 16:20:11,318][shinka.core.async_runner][INFO] - ✅ Successfully processed 1/1 jobs
+[2026-12-03 16:20:11,321][shinka.core.async_runner][INFO] - Proposal target=4 (sampling_ewma=119.78s, evaluation_ewma=317.62s, timing_samples=15, active_proposals=1, running_jobs=0)
+[2026-12-03 16:22:02,791][shinka.llm.llm][INFO] - ==> QUERY: API cost: $0.0000
+[2026-12-03 16:22:06,596][httpx2][INFO] - HTTP Request: POST http://127.0.0.1:42446/v1/embeddings "HTTP/1.1 200 OK"
+[2026-12-03 16:22:06,598][shinka.embed.embedding][WARNING] - Embedding model 'local/embeddinggemma@http://127.0.0.1:42446/v1' has no pricing entry. Defaulting embedding cost to 0.
+[2026-12-03 16:22:06,602][shinka.core.async_novelty_judge][INFO] - Top-5 similarity scores: ['0.96', '0.93', '0.92', '0.91', '0.90']
+[2026-12-03 16:22:06,602][shinka.core.async_novelty_judge][INFO] - NOVELTY CHECK: Accepting program due to low similarity (0.961 <= 0.99)
+[2026-12-03 16:22:11,615][shinka.database.parents][INFO] - Island 2 => Probabilities: [7.566353834851787e-06, 1.1349530752277681e-05, 0.5000009823111102, 0.4999801018043026]
+[2026-12-03 16:22:11,616][shinka.database.parents][INFO] - Island 2 => Scores: [0.0, 0.0, 0.057256428756580754, 0.050839643923848474]
+[2026-12-03 16:22:11,616][shinka.database.parents][INFO] - Sampled parent 43d93995-8248-4009-b380-b75702974713 (Gen: 14, Score: 0.0508, Children: 0, Island: 2)
+[2026-12-03 16:22:11,620][shinka.database.inspirations][INFO] - Sampled 3 archive inspirations: ['8f9e1623-afe0-4911-b7e4-4ffceaf7ae29 (Gen: 10, Score: 0.0573, Island: 2)', 'b7e0b5e9-5f6a-4370-a427-77eb2c2a3d61 (Gen: 7, Score: 0.0000, Island: 2)', '27d35c7a-6760-439f-9c57-2d1292729c6d (Gen: 0, Score: 0.0000, Island: 2)']
+              Parent & Context Sampling Summary - Gen 17 | Total Cost: $0.00 (No
+┏━━━━━━━━━━━━━┳━━━━━━┳━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+┃ Role        ┃ Gen  ┃ Island  ┃  ✓/✗  ┃    Score ┃ Patch Name                  
+┡━━━━━━━━━━━━━╇━━━━━━╇━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+│ PARENT      │  14  │   I-2   │   ✓   │    0.051 │ double_support_carry        
+│ Archive-1   │  10  │   I-2   │   ✓   │    0.057 │ grasp_and_place_at_touchdown
+│ Archive-2   │  7   │   I-2   │   ✓   │    0.000 │ grasp_carry_place           
+│ Archive-3   │  0   │   I-2   │   ✓   │    0.000 │ initial_program             
+└─────────────┴──────┴─────────┴───────┴──────────┴─────────────────────────────
+[2026-12-03 16:22:11,650][shinka.database.inspirations][INFO] - Built context: 3 programs (ascending, scores: ['0.0000', '0.0000', '0.0573'])
+[2026-12-03 16:22:11,651][shinka.llm.llm][INFO] - ==> SAMPLING:
+  headless/codex-exec@gpt-6.2-astra?effort=high   1.0000
+[2026-12-03 16:22:11,651][shinka.llm.llm][INFO] - ==> QUERYING: ['headless/codex-exec@gpt-6.2-astra?effort=high', '/ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_campaign/long_dist_pick_place/job_52363537_4_codex_astra']
+[2026-12-03 16:25:20,688][shinka.llm.llm][INFO] - ==> QUERY: API cost: $0.0000
+[2026-12-03 16:25:20,939][httpx2][INFO] - HTTP Request: POST http://127.0.0.1:42446/v1/embeddings "HTTP/1.1 200 OK"
+[2026-12-03 16:25:20,941][shinka.embed.embedding][WARNING] - Embedding model 'local/embeddinggemma@http://127.0.0.1:42446/v1' has no pricing entry. Defaulting embedding cost to 0.
+[2026-12-03 16:25:20,982][shinka.core.async_novelty_judge][INFO] - Top-5 similarity scores: ['0.93', '0.91', '0.91', '0.86']
+[2026-12-03 16:25:20,982][shinka.core.async_novelty_judge][INFO] - NOVELTY CHECK: Accepting program due to low similarity (0.927 <= 0.99)
+[2026-12-03 16:25:25,580][shinka.core.async_runner][INFO] - 🔄 SAFE PROCESSING: Starting job ProcessWithLogging(PID: 2276244) (gen 17)
+[2026-12-03 16:25:25,581][shinka.core.async_runner][INFO] - 📂 RESULTS: Got results for ProcessWithLogging(PID: 2276244): True
+[2026-12-03 16:25:25,581][shinka.core.async_runner][INFO] - ✅ VALID RESULTS: ProcessWithLogging(PID: 2276244) has valid results - correct=True, score=0.0
+[2026-12-03 16:25:25,582][shinka.core.async_runner][INFO] - 💾 DB ADD: Adding program to database for ProcessWithLogging(PID: 2276244) (gen 17)...
+[2026-12-03 16:25:25,703][shinka.database.dbase][INFO] - Program d953ef97-40e7-4457-bca8-8692391af906 added to DB - score: 0.0.
+[2026-12-03 16:25:25,704][shinka.core.async_runner][INFO] - ✅ DB SUCCESS: Program d953ef97-40e7-4457-bca8-8692391af906 successfully added to database for ProcessWithLogging(PID: 2276244) (gen 17)
+[2026-12-03 16:25:25,770][shinka.core.async_runner][INFO] - ✅ JOB COMPLETE: Finished processing ProcessWithLogging(PID: 2276244) - program d953ef97-40e7-4457-bca8-8692391af906 added (gen 17)
+[2026-12-03 16:25:25,771][shinka.core.async_runner][INFO] - ✅ Successfully processed 1/1 jobs
+[2026-12-03 16:25:25,777][shinka.core.async_runner][INFO] - Proposal target=4 (sampling_ewma=140.66s, evaluation_ewma=223.71s, timing_samples=16, active_proposals=0, running_jobs=1)
+[2026-12-03 16:25:25,807][shinka.database.parents][INFO] - Island 2 => Probabilities: [0.06896551724137931, 0.10344827586206898, 0.4137931034482759, 0.20689655172413796, 0.20689655172413796]
+[2026-12-03 16:25:25,807][shinka.database.parents][INFO] - Island 2 => Scores: [0.0, 0.0, 0.057256428756580754, 0.050839643923848474, 0.0]
+[2026-12-03 16:25:25,807][shinka.database.parents][INFO] - Sampled parent d953ef97-40e7-4457-bca8-8692391af906 (Gen: 17, Score: 0.0000, Children: 0, Island: 2)
+[2026-12-03 16:25:25,825][shinka.database.inspirations][INFO] - Sampled 4 archive inspirations: ['8f9e1623-afe0-4911-b7e4-4ffceaf7ae29 (Gen: 10, Score: 0.0573, Island: 2)', '43d93995-8248-4009-b380-b75702974713 (Gen: 14, Score: 0.0508, Island: 2)', 'b7e0b5e9-5f6a-4370-a427-77eb2c2a3d61 (Gen: 7, Score: 0.0000, Island: 2)', '27d35c7a-6760-439f-9c57-2d1292729c6d (Gen: 0, Score: 0.0000, Island: 2)']
+              Parent & Context Sampling Summary - Gen 18 | Total Cost: $0.00 (No
+┏━━━━━━━━━━━━━┳━━━━━━┳━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+┃ Role        ┃ Gen  ┃ Island  ┃  ✓/✗  ┃    Score ┃ Patch Name                  
+┡━━━━━━━━━━━━━╇━━━━━━╇━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+│ PARENT      │  17  │   I-2   │   ✓   │    0.000 │ table_supported_finish      
+│ Archive-1   │  10  │   I-2   │   ✓   │    0.057 │ grasp_and_place_at_touchdown
+│ Archive-2   │  14  │   I-2   │   ✓   │    0.051 │ double_support_carry        
+│ Archive-3   │  7   │   I-2   │   ✓   │    0.000 │ grasp_carry_place           
+│ Archive-4   │  0   │   I-2   │   ✓   │    0.000 │ initial_program             
+└─────────────┴──────┴─────────┴───────┴──────────┴─────────────────────────────
+[2026-12-03 16:25:25,843][shinka.database.inspirations][INFO] - Built context: 4 programs (ascending, scores: ['0.0000', '0.0000', '0.0508', '0.0573'])
+[2026-12-03 16:25:25,843][shinka.llm.llm][INFO] - ==> SAMPLING:
+  headless/codex-exec@gpt-6.2-astra?effort=high   1.0000
+[2026-12-03 16:25:25,843][shinka.llm.llm][INFO] - ==> QUERYING: ['headless/codex-exec@gpt-6.2-astra?effort=high', '/ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_campaign/long_dist_pick_place/job_52363537_4_codex_astra']
+[2026-12-03 16:26:05,333][shinka.llm.llm][INFO] - ==> QUERY: API cost: $0.0000
+[2026-12-03 16:26:05,572][httpx2][INFO] - HTTP Request: POST http://127.0.0.1:42446/v1/embeddings "HTTP/1.1 200 OK"
+[2026-12-03 16:26:05,575][shinka.embed.embedding][WARNING] - Embedding model 'local/embeddinggemma@http://127.0.0.1:42446/v1' has no pricing entry. Defaulting embedding cost to 0.
+[2026-12-03 16:26:05,578][shinka.core.async_novelty_judge][INFO] - Top-5 similarity scores: ['0.97', '0.93', '0.91', '0.90', '0.86']
+[2026-12-03 16:26:05,578][shinka.core.async_novelty_judge][INFO] - NOVELTY CHECK: Accepting program due to low similarity (0.971 <= 0.99)
+[2026-12-03 16:26:10,594][shinka.database.parents][INFO] - Island 1 => Probabilities: [3.9920949743275084e-43, 0.17843553139272159, 7.984189948655017e-43, 0.4107729097730132, 0.4107915588342652]
+[2026-12-03 16:26:10,594][shinka.database.parents][INFO] - Island 1 => Scores: [0.0, 0.05045582419993136, 0.0, 0.055313712831305234, 0.05013147771888467]
+[2026-12-03 16:26:10,594][shinka.database.parents][INFO] - Sampled parent c779cd85-5bab-42b1-9822-6ae32a70c51f (Gen: 15, Score: 0.0501, Children: 0, Island: 1)
+[2026-12-03 16:26:10,599][shinka.database.inspirations][INFO] - Sampled 4 archive inspirations: ['bbf10c24-2e3a-408c-a795-d0cad1a81d68 (Gen: 9, Score: 0.0553, Island: 1)', '743b7aad-c54f-495a-b3c9-ee75635abe46 (Gen: 2, Score: 0.0505, Island: 1)', '21bde939-b52e-4cca-ba73-f0521e4361c4 (Gen: 12, Score: 0.0000, Island: 1)', '4764048a-9f0f-4eba-8913-2b384b036edf (Gen: 0, Score: 0.0000, Island: 1)']
+              Parent & Context Sampling Summary - Gen 19 | Total Cost: $0.00 (No
+┏━━━━━━━━━━━━━┳━━━━━━┳━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+┃ Role        ┃ Gen  ┃ Island  ┃  ✓/✗  ┃    Score ┃ Patch Name                  
+┡━━━━━━━━━━━━━╇━━━━━━╇━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+│ PARENT      │  15  │   I-1   │   ✓   │    0.050 │ coordinate_touchdown_and_pla
+│ Archive-1   │  9   │   I-1   │   ✓   │    0.055 │ buffered_carry              
+│ Archive-2   │  2   │   I-1   │   ✓   │    0.050 │ grasp_carry_settle          
+│ Archive-3   │  12  │   I-1   │   ✓   │    0.000 │ split_carry_into_two_walks  
+│ Archive-4   │  0   │   I-1   │   ✓   │    0.000 │ initial_program             
+└─────────────┴──────┴─────────┴───────┴──────────┴─────────────────────────────
+[2026-12-03 16:26:10,616][shinka.database.inspirations][INFO] - Built context: 4 programs (ascending, scores: ['0.0000', '0.0000', '0.0505', '0.0553'])
+[2026-12-03 16:26:10,616][shinka.llm.llm][INFO] - ==> SAMPLING:
+  headless/codex-exec@gpt-6.2-astra?effort=high   1.0000
+[2026-12-03 16:26:10,617][shinka.llm.llm][INFO] - ==> QUERYING: ['headless/codex-exec@gpt-6.2-astra?effort=high', '/ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_campaign/long_dist_pick_place/job_52363537_4_codex_astra']
+[2026-12-03 16:26:27,652][shinka.llm.llm][INFO] - ==> QUERY: API cost: $0.0000
+[2026-12-03 16:26:28,103][httpx2][INFO] - HTTP Request: POST http://127.0.0.1:42446/v1/embeddings "HTTP/1.1 200 OK"
+[2026-12-03 16:26:28,105][shinka.embed.embedding][WARNING] - Embedding model 'local/embeddinggemma@http://127.0.0.1:42446/v1' has no pricing entry. Defaulting embedding cost to 0.
+[2026-12-03 16:26:28,108][shinka.core.async_novelty_judge][INFO] - Top-5 similarity scores: ['1.00', '1.00', '0.94', '0.92', '0.88']
+[2026-12-03 16:26:28,112][shinka.llm.llm][INFO] - ==> QUERYING: ['headless/codex-exec@gpt-6.2-astra?effort=high', '/ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_campaign/long_dist_pick_place/job_52363537_4_codex_astra']
+[2026-12-03 16:26:35,024][shinka.llm.llm][INFO] - ==> QUERY: API cost: $0.0000
+[2026-12-03 16:26:35,025][shinka.core.async_novelty_judge][INFO] - NOVELTY CHECK: Accepting program despite high similarity (0.997 > 0.99) due to LLM novelty check (cost: 0.0000).
+[2026-12-03 16:26:40,014][shinka.core.async_runner][INFO] - 🔄 SAFE PROCESSING: Starting job ProcessWithLogging(PID: 2277056) (gen 19)
+[2026-12-03 16:26:40,015][shinka.core.async_runner][INFO] - 📂 RESULTS: Got results for ProcessWithLogging(PID: 2277056): True
+[2026-12-03 16:26:40,015][shinka.core.async_runner][INFO] - ✅ VALID RESULTS: ProcessWithLogging(PID: 2277056) has valid results - correct=True, score=0.0
+[2026-12-03 16:26:40,015][shinka.core.async_runner][INFO] - 💾 DB ADD: Adding program to database for ProcessWithLogging(PID: 2277056) (gen 19)...
+[2026-12-03 16:26:40,039][shinka.database.dbase][INFO] - Program 2e89d54f-29a8-421a-b8f1-17f2fba0ec32 added to DB - score: 0.0.
+[2026-12-03 16:26:40,041][shinka.core.async_runner][INFO] - ✅ DB SUCCESS: Program 2e89d54f-29a8-421a-b8f1-17f2fba0ec32 successfully added to database for ProcessWithLogging(PID: 2277056) (gen 19)
+[2026-12-03 16:26:40,062][shinka.database.dbase][INFO] - Program 2e89d54f-29a8-421a-b8f1-17f2fba0ec32 (score=0.0000) replaced fa24591c-678b-4ce9-9b3a-9d3ef8e9b21e (score=0.0000) in archive [fitness].
+[2026-12-03 16:26:40,082][shinka.core.async_runner][INFO] - ✅ JOB COMPLETE: Finished processing ProcessWithLogging(PID: 2277056) - program 2e89d54f-29a8-421a-b8f1-17f2fba0ec32 added (gen 19)
+[2026-12-03 16:26:40,082][shinka.core.async_runner][INFO] - ✅ Successfully processed 1/1 jobs
+[2026-12-03 16:26:40,085][shinka.core.async_runner][INFO] - Proposal target=4 (sampling_ewma=105.79s, evaluation_ewma=158.10s, timing_samples=17, active_proposals=0, running_jobs=2)
+[2026-12-03 16:30:51,050][shinka.core.async_runner][INFO] - 🔄 SAFE PROCESSING: Starting job ProcessWithLogging(PID: 2275528) (gen 16)
+[2026-12-03 16:30:51,053][shinka.core.async_runner][INFO] - 📂 RESULTS: Got results for ProcessWithLogging(PID: 2275528): True
+[2026-12-03 16:30:51,053][shinka.core.async_runner][INFO] - ✅ VALID RESULTS: ProcessWithLogging(PID: 2275528) has valid results - correct=True, score=0.06759253499217359
+[2026-12-03 16:30:51,054][shinka.core.async_runner][INFO] - 💾 DB ADD: Adding program to database for ProcessWithLogging(PID: 2275528) (gen 16)...
+[2026-12-03 16:30:51,077][shinka.database.dbase][INFO] - Program 911c3903-90cf-4cfe-969a-844ddee9184b added to DB - score: 0.06759253499217359.
+[2026-12-03 16:30:51,078][shinka.core.async_runner][INFO] - ✅ DB SUCCESS: Program 911c3903-90cf-4cfe-969a-844ddee9184b successfully added to database for ProcessWithLogging(PID: 2275528) (gen 16)
+[2026-12-03 16:30:51,101][shinka.database.dbase][INFO] - Program 911c3903-90cf-4cfe-969a-844ddee9184b (score=0.0676) replaced 4764048a-9f0f-4eba-8913-2b384b036edf (score=0.0000) in archive [fitness].
+[2026-12-03 16:30:51,112][shinka.database.dbase][INFO] - New best program: 911c3903-90cf-4cfe-969a-844ddee9184b (gen: 11 → 16, score: 0.0577 → 0.0676, island: 0 → 2)
+[2026-12-03 16:30:51,162][shinka.core.async_runner][INFO] - ✅ JOB COMPLETE: Finished processing ProcessWithLogging(PID: 2275528) - program 911c3903-90cf-4cfe-969a-844ddee9184b added (gen 16)
+[2026-12-03 16:30:51,163][shinka.core.async_runner][INFO] - ✅ Successfully processed 1/1 jobs
+[2026-12-03 16:30:51,166][shinka.core.async_runner][INFO] - Proposal target=4 (sampling_ewma=231.00s, evaluation_ewma=268.00s, timing_samples=18, active_proposals=0, running_jobs=1)
+[2026-12-03 16:31:02,932][shinka.core.async_runner][INFO] - 🔄 SAFE PROCESSING: Starting job ProcessWithLogging(PID: 2276529) (gen 18)
+[2026-12-03 16:31:02,934][shinka.core.async_runner][INFO] - 📂 RESULTS: Got results for ProcessWithLogging(PID: 2276529): True
+[2026-12-03 16:31:02,934][shinka.core.async_runner][INFO] - ✅ VALID RESULTS: ProcessWithLogging(PID: 2276529) has valid results - correct=True, score=0.04406616591812079
+[2026-12-03 16:31:02,935][shinka.core.async_runner][INFO] - 💾 DB ADD: Adding program to database for ProcessWithLogging(PID: 2276529) (gen 18)...
+[2026-12-03 16:31:02,950][shinka.database.dbase][INFO] - Program 068f17f5-4c63-468b-a4be-cf2c69fba77e added to DB - score: 0.04406616591812079.
+[2026-12-03 16:31:02,950][shinka.database.async_dbase][INFO] - Scheduled embedding recomputation after 10 program additions
+[2026-12-03 16:31:02,951][shinka.core.async_runner][INFO] - ✅ DB SUCCESS: Program 068f17f5-4c63-468b-a4be-cf2c69fba77e successfully added to database for ProcessWithLogging(PID: 2276529) (gen 18)
+[2026-12-03 16:31:02,968][shinka.database.dbase][INFO] - Program 068f17f5-4c63-468b-a4be-cf2c69fba77e (score=0.0441) replaced 27d35c7a-6760-439f-9c57-2d1292729c6d (score=0.0000) in archive [fitness].
+[2026-12-03 16:31:02,983][shinka.core.async_runner][INFO] - ✅ JOB COMPLETE: Finished processing ProcessWithLogging(PID: 2276529) - program 068f17f5-4c63-468b-a4be-cf2c69fba77e added (gen 18)
+[2026-12-03 16:31:02,983][shinka.core.async_runner][INFO] - ✅ Successfully processed 1/1 jobs
+[2026-12-03 16:31:02,986][shinka.core.async_runner][INFO] - 🛑 Job monitor setting should_stop signal
+[2026-12-03 16:31:02,986][shinka.core.async_runner][INFO] - 🏁 Job monitor setting finalization_complete signal
+[2026-12-03 16:31:02,986][shinka.core.async_runner][INFO] - Job monitor task exited
+[2026-12-03 16:31:02,986][shinka.database.async_dbase][INFO] - Forcing final embedding and cluster recomputation...
+[2026-12-03 16:31:02,986][shinka.database.async_dbase][INFO] - Scheduled embedding recomputation after 10 program additions
+[2026-12-03 16:31:02,986][shinka.database.async_dbase][INFO] - Embedding recomputation task was cancelled
+[2026-12-03 16:31:03,091][shinka.database.dbase][INFO] - Recomputing PCA-reduced embedding features for 23 programs.
+[2026-12-03 16:31:03,091][shinka.database.dbase][INFO] - Computing 2D PCA reduction...
+[2026-12-03 16:31:03,095][shinka.database.dbase][INFO] - 2D PCA reduction completed
+[2026-12-03 16:31:03,095][shinka.database.dbase][INFO] - Computing 3D PCA reduction...
+[2026-12-03 16:31:03,097][shinka.database.dbase][INFO] - 3D PCA reduction completed
+[2026-12-03 16:31:03,097][shinka.database.dbase][INFO] - Computing GMM clustering with 4 clusters...
+[2026-12-03 16:31:03,492][shinka.database.dbase][INFO] - GMM clustering completed
+[2026-12-03 16:31:03,670][shinka.database.dbase][INFO] - Successfully updated embedding features for 23 programs.
+[2026-12-03 16:31:03,671][shinka.database.async_dbase][INFO] - Background embedding recomputation completed
+[2026-12-03 16:31:03,671][shinka.database.async_dbase][INFO] - Final embedding and cluster recomputation complete.
+[2026-12-03 16:31:04,176][shinka.database.async_dbase][INFO] - 🔧 Closing async database with monitoring...
+[2026-12-03 16:31:04,177][shinka.database.async_dbase][INFO] - Async database closed

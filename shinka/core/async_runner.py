@@ -3139,6 +3139,13 @@ class ShinkaEvolveRunner:
             await write_file_async(str(response_file), response.content)
 
         response_kwargs = getattr(response, "kwargs", {}) if response else {}
+        summaries = response_kwargs.get("codex_reasoning_summary")
+        if summaries is not None:
+            await write_file_async(
+                str(attempt_dir / "codex_reasoning_summary.json"),
+                json.dumps({"status": "available" if summaries else "not_returned",
+                            "summaries": summaries}, ensure_ascii=False, indent=2),
+            )
         headless_prompt_path = response_kwargs.get("headless_prompt_path")
         if headless_prompt_path:
             prompt_source = Path(headless_prompt_path)
