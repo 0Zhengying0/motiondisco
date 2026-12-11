@@ -1,0 +1,42 @@
+<NAME>
+use_box_as_step_then_lift
+</NAME>
+
+<DESCRIPTION>
+Use the white box as a step. Its top divides the 0.73 m climb into rises of about 0.27 m and 0.46 m. Brace both hands on the table while placing the left foot on the box and the right foot on the tabletop. From that split stance, transfer one hand at a time to the box, then take the left foot off before lifting it. Two final steps give the solver room to position the base while holding the box.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    walk(plan, 2)
+    append_mode(plan, left_ee=(2, 1), right_ee=(2, 1))
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(8, 1))
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(2, 1))
+
+    # Keep the right hand braced until the left hand reaches the box.
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(9, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(11, 1))
+
+    append_mode(plan, left_sole=())
+    append_mode(plan, white_box=())
+    append_mode(plan, left_sole=(2, 1))
+    walk(plan, 2)
+    return plan
+>>>>>>> REPLACE
+</DIFF>

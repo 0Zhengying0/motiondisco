@@ -1,0 +1,30 @@
+<NAME>
+regrasp_at_tall_table_end
+</NAME>
+
+<DESCRIPTION>
+Keep solved modes 0–24. At mode 25, set the box on the floor so the robot can reposition both feet. Before lifting again, require the left hand to touch the tall table’s exposed +X face while the right hand reaches the box. This gives the solver a geometric reason to route the final approach around the short table, where the previous plan had a thigh collision. The proposed plan uses 41 modes and retains the sticking-contact check. IK and TO feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    walk(plan, 5)
+    append_mode(plan, white_box=(6, 8, 1))
+=======
+    walk(plan, 5)
+    append_mode(plan, white_box=(6, 1, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Reposition on the floor while the box supports its own weight.
+    walk(plan, 4)
+    append_mode(plan, left_ee=(10, 1))
+    append_mode(plan, right_ee=grasp["right_ee"])
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=grasp["left_ee"])
+
+    # Lift with both hands and approach from the exposed end.
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 8, 1))
+>>>>>>> REPLACE
+</DIFF>

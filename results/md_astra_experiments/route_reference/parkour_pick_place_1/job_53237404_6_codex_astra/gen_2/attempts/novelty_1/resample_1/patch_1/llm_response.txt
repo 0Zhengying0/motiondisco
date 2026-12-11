@@ -1,0 +1,64 @@
+<NAME>
+stage_box_before_descent
+</NAME>
+
+<DESCRIPTION>
+Carry the box onto the short table, take two steps on top, and set it down near the edge facing the tall table. This frees one hand to brace on the short table during the 0.73 m descent. Once both feet reach the far floor, turn back to regrasp the box from the opposite side. Give both feet room to turn and approach the target before the first sticking placement fixes the box’s position. The proposed sequence has 35 modes. Solver feasibility and score are unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Carry over the short table before approaching the high table.
+    for step in range(12):
+        surface = (1, 1) if step < 5 else (2, 1)
+        if step % 2:
+            append_mode(plan, left_sole=(), right_sole=surface)
+        else:
+            append_mode(plan, left_sole=surface, right_sole=())
+    append_mode(plan, left_sole=(2, 1), right_sole=(2, 1))
+    # Descend on the side facing the high table.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(1, 1), left_sole=())
+    append_mode(plan, left_sole=(1, 1), right_sole=())
+    append_mode(plan, right_sole=(1, 1), left_sole=())
+    append_mode(plan, left_sole=(1, 1))
+
+    # Guide the supported box into place while adjusting both footholds.
+    append_mode(plan, white_box=(6, 8, 2))
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+=======
+    floor = (1, 1)
+    short_top = (2, 1)
+    walk(plan, 2)
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=short_top)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=short_top)
+
+    # Move both feet on top before staging the box within reach of the far floor.
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Keep one foot planted throughout the descent and brace until both land.
+    append_mode(plan, right_sole=())
+    append_mode(plan, left_ee=short_top)
+    append_mode(plan, right_sole=floor)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=floor)
+    append_mode(plan, left_ee=())
+
+    # Face the staged box from the far floor, reversing the side grasp.
+    walk(plan, 2)
+    append_mode(plan, left_ee=(17, 1), right_ee=(15, 1))
+    append_mode(plan, white_box=())
+
+    # Finish turning and position both feet while the box can still move.
+    walk(plan, 5)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    assert all(not c or c[-1] == 1 for seq in plan.values() for c in seq)
+>>>>>>> REPLACE
+</DIFF>

@@ -1,0 +1,32 @@
+<NAME>
+shorten_floor_transfers
+</NAME>
+
+<DESCRIPTION>
+Reduce the plan from 18 modes to 14 while preserving both grasps and the stacking order. Two floor steps give the solver room to approach green and two more to reposition for white. During repositioning, the robot releases green as the right foot lifts and grasps white as the left foot replants. Both feet are planted for each lift and placement. Green stays supported by white while the robot places the pair on yellow. The shorter sequence targets the TO timeout. Its feasibility still needs solver verification.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Approach green and establish the left palm contact before closing the grasp.
+    walk(plan, 3)
+=======
+    # Take two approach steps before establishing the staged grasp.
+    walk(plan, 2)
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    append_mode(plan, green_box=(6, 14, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Reposition for a stance from which both white and yellow are reachable.
+    walk(plan, 3)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+=======
+    append_mode(plan, green_box=(6, 14, 1))
+
+    # Release the supported box on the first step and grasp white on landing.
+    append_mode(plan, left_ee=(), right_ee=(), right_sole=())
+    append_mode(plan, right_sole=(1, 1), left_sole=())
+    append_mode(plan, left_sole=(1, 1), left_ee=(15, 1), right_ee=(17, 1))
+>>>>>>> REPLACE
+</DIFF>

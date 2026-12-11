@@ -1,0 +1,35 @@
+<NAME>
+retrieve_from_table_side
+</NAME>
+
+<DESCRIPTION>
+Keep the solved prefix through mode 19. From the +Y side, a robot facing the box has its left hand toward +X and its right hand toward −X. Use that orientation to grasp the box’s front and back faces. The left hand contacts the box before the right hand leaves the table, giving the side approach a reachable target. The tabletop then supports the box during the transfer toward the far edge. Six floor steps after liftoff give the robot room to carry the box clear of the corner and lower it.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, right_ee=())
+    walk(plan, 4)
+    append_mode(plan, right_ee=(4, 1))
+    append_mode(plan, right_ee=())
+
+    # Facing back toward the box reverses which hand meets each lateral face.
+    append_mode(plan, left_ee=(11, 1), right_ee=(9, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+=======
+    # Reach from the +Y side while the right hand still follows the table.
+    append_mode(plan, left_ee=(10, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(12, 1))
+
+    # Guide the box toward the far edge with its weight on the tabletop.
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 2, 1))
+
+    # Lift in double support and carry the box clear of the table.
+    append_mode(plan, white_box=())
+    walk(plan, 6)
+>>>>>>> REPLACE
+</DIFF>

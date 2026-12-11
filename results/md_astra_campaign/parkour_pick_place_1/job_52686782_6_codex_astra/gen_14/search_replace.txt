@@ -1,0 +1,35 @@
+<NAME>
+guide_walk_around_short_table
+</NAME>
+
+<DESCRIPTION>
+Stage the box on the short table and keep it stationary while the robot walks around it. A sliding right-hand contact on the +Y face guides the approach to the corner. After rounding the corner, a contact on the +X face gives the solver a waypoint on the side nearest the tall table. The robot then re-grasps the box with both feet planted and gets six walking steps for the final carry. This targets the reported hand gaps and foot contact errors. Solver feasibility remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, left_ee=(14, 1), right_ee=(3, 2))
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 2, 1), right_ee=())
+    append_mode(plan, left_ee=())
+
+    walk(plan, 2)
+=======
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 4)
+    append_mode(plan, right_ee=())
+    walk(plan, 2)
+    append_mode(plan, right_ee=(4, 2))
+    walk(plan, 2)
+    append_mode(plan, right_ee=())
+
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 8, 1))
+=======
+    walk(plan, 6)
+    append_mode(plan, white_box=(6, 8, 1))
+>>>>>>> REPLACE
+</DIFF>

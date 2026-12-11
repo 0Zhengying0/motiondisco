@@ -1,0 +1,55 @@
+<NAME>
+braced_climb_to_banana
+</NAME>
+
+<DESCRIPTION>
+Use the crate as the final foothold. With the crate on the table, its top is about 1.03 m high, putting the nominal standing base at 1.80 m, within 2 cm of the target height. The plan carries the crate with both hands, releases it after placement, and braces both hands on the table for the higher climb. The right foot leads onto the table and the left foot leads onto the crate with one hand still braced. Both feet are planted before the banana grasp. The plan uses 29 modes. IK feasibility and trajectory convergence remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Place the crate on the table and climb it to grasp the banana."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+    table_top = (2, 1)
+    crate_top = (14, 1)
+
+    # Approach in double support at grasp time, then carry to the table edge.
+    walk(plan, 2)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, crate=())
+    walk(plan, 3)
+    append_mode(plan, crate=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Brace through the high step until both soles are on the table.
+    append_mode(plan, left_ee=table_top, right_ee=table_top)
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=table_top)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=table_top)
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Reposition beside the crate and brace through the first footfall.
+    walk(plan, 3)
+    append_mode(plan, right_ee=table_top)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=crate_top)
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=crate_top)
+
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    assert all(contact[-1] == 1 for seq in plan.values() for contact in seq if contact)
+    return plan
+>>>>>>> REPLACE
+</DIFF>

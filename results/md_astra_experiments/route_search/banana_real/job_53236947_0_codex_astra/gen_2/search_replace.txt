@@ -1,0 +1,53 @@
+<NAME>
+brace_and_climb_to_banana
+</NAME>
+
+<DESCRIPTION>
+Carry the crate to the table with a two-handed side grasp and set it down before releasing it. Brace both hands on the table for the higher climb, leading with the left foot. Reposition on the tabletop, then lead with the right foot onto the crate while the left hand braces. With both feet on the crate, the nominal base height is 1.80 m, close to the 1.82 m target. The final mode grasps banana faces 9 and 11. IK feasibility and trajectory convergence remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Place the crate on the table and climb it to grasp the banana."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+    table_top = (2, 1)
+    crate_top = (14, 1)
+
+    walk(plan, 2)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, crate=())
+    walk(plan, 3)
+    append_mode(plan, crate=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Keep both hands braced until both soles have reached the table.
+    append_mode(plan, left_ee=table_top, right_ee=table_top)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=table_top)
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=table_top)
+    append_mode(plan, left_ee=(), right_ee=())
+
+    walk(plan, 3)
+    append_mode(plan, left_ee=table_top)
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=crate_top)
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=crate_top)
+
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    assert all(contact[-1] == 1 for seq in plan.values() for contact in seq if contact)
+    return plan
+>>>>>>> REPLACE
+</DIFF>

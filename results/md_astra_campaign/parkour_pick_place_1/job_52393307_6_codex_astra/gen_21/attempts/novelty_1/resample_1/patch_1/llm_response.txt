@@ -1,0 +1,50 @@
+<NAME>
+floor_waypoint_carry
+</NAME>
+
+<DESCRIPTION>
+Split the carry into two legs with a floor set-down beside the short table. While the box rests, the left hand keeps its grasp and the right hand briefly touches the table’s +Y face. That contact gives the solver a lateral waypoint for routing around the obstacle. Each leg has seven steps, and the box has support during every hand change. The 27-mode plan reaches the required discrete goal. IK feasibility and trajectory cost remain unverified.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    # Carry toward the +Y side with both hands on opposing box faces.
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 7)
+    append_mode(plan, white_box=(6, 1, 1))
+
+    # Both feet stay planted throughout this exchange. The table touch
+    # constrains where the preceding carry ends and the next one starts.
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(3, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(17, 1))
+
+    # Lift from the waypoint, round the far corner, and set the box down.
+    append_mode(plan, white_box=())
+    walk(plan, 7)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    return plan
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

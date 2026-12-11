@@ -1,0 +1,46 @@
+<NAME>
+regrasp_before_trailing_step
+</NAME>
+
+<DESCRIPTION>
+Keep the box on the short table while the right foot steps down. The right hand stays on the box, and the left hand braces on the tabletop. With the left foot still on top, return the left hand to its original box face and lift before bringing the trailing foot down. This gives the solver a forward-facing route through the descent and removes the reversed grasp that repeatedly penetrated the box at mode 24. Five steps on the far floor still let both feet reposition before the final sticking placement.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Keep one foot planted throughout the descent and brace until both land.
+    append_mode(plan, right_sole=())
+    append_mode(plan, left_ee=short_top)
+    append_mode(plan, right_sole=floor)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=floor)
+    append_mode(plan, left_ee=())
+
+    # Face the staged box from the far floor, reversing the side grasp.
+    walk(plan, 2)
+    append_mode(plan, left_ee=(17, 1), right_ee=(15, 1))
+    append_mode(plan, white_box=())
+
+    # Finish turning and position both feet while the box can still move.
+=======
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=short_top)
+
+    # The table supports the box while the lead foot finds the far floor.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=floor)
+
+    # Restore the forward grasp while the trailing foot is still on top.
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=grasp["left_ee"])
+    append_mode(plan, white_box=())
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=floor)
+
+    # Position both feet on the far floor before fixing the box in place.
+>>>>>>> REPLACE
+</DIFF>

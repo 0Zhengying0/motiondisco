@@ -1,0 +1,40 @@
+<NAME>
+stack_white_then_green
+</NAME>
+
+<DESCRIPTION>
+Use yellow, the widest box, as the base. Place white on yellow, then green on white for a nominal stack height of 0.87 m above the tabletop. For each lift, grasp opposing side faces before breaking table contact and keep both hands attached until the box rests on its new support. Walking modes give the solver room to position the feet for each grasp and placement. Solver feasibility is unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Stack white on yellow, then green on white."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    walk(plan, 2)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 20, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    walk(plan, 3)
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    append_mode(plan, green_box=())
+    walk(plan, 3)
+    append_mode(plan, green_box=(6, 14, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    return plan
+>>>>>>> REPLACE
+</DIFF>

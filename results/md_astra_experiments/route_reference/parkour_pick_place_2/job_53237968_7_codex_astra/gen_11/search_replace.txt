@@ -1,0 +1,21 @@
+<NAME>
+delay_right_palm_release
+</NAME>
+
+<DESCRIPTION>
+Keep the right palm on the low table through mode 27, where the right foot lands and the left foot lifts. The palm can then share the load during the single-foot transfer that produced the dynamics residual. Release it when the left foot lands in mode 28. This preserves the 37-mode route and the two-handed regrasp. The effect on TO cost and residual is unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Keep the right palm braced until the right sole lands.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=short_top, right_ee=(), left_sole=())
+    append_mode(plan, left_sole=short_top)
+=======
+    # Keep the right palm braced through the left-foot swing.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=short_top, left_sole=())
+    append_mode(plan, left_sole=short_top, right_ee=())
+>>>>>>> REPLACE
+</DIFF>

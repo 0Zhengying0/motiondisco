@@ -1,0 +1,28 @@
+<NAME>
+stage_box_on_table
+</NAME>
+
+<DESCRIPTION>
+Keep the existing climb through the point where both feet reach the tabletop. Then set the box on the table and release it. This forces the box across the table’s near edge and gives the robot four steps to position its feet for a fresh grasp. The final lift starts with the box already on the destination surface.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, white_box=())
+    append_mode(plan, left_sole=table_top)
+
+    walk(plan, 2)
+    return plan
+=======
+    append_mode(plan, white_box=())
+    append_mode(plan, left_sole=table_top)
+
+    # Set the box down before repositioning the feet for the final lift.
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 4)
+    append_mode(plan, left_ee=box_left, right_ee=box_right)
+    append_mode(plan, white_box=())
+    return plan
+>>>>>>> REPLACE
+</DIFF>

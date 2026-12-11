@@ -1,0 +1,40 @@
+<NAME>
+park_box_at_far_edge
+</NAME>
+
+<DESCRIPTION>
+Keep the initial pickup and placement on the short table. Use the right palm on the box’s back face to push it toward the far edge while the tabletop supports its weight. Park the box there and release it so the robot can round the corner with both hands free. A touch on the short table’s +X face gives the solver a waypoint on the side facing the destination. Regrasp the box on its left and right faces for the final carry, then release it before adjusting the final stance. This 49-mode plan keeps every planted sole on the floor and ends with the required box contact. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, left_ee=(16, 1), right_ee=())
+    append_mode(plan, right_ee=(18, 1))
+
+    # From this side, the +X and -X faces give opposing grips for the slide.
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 3)
+    append_mode(plan, white_box=())
+
+    # Carry around the corner, set down, then adjust the final stance.
+    walk(plan, 8)
+=======
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(18, 1))
+
+    # Push from the back while the short table supports the box.
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 2, 1), right_ee=())
+
+    # Walk around the parked box to the edge facing the tall table.
+    walk(plan, 4)
+    append_mode(plan, right_ee=(4, 1))
+    append_mode(plan, right_ee=(), left_ee=(15, 1))
+    append_mode(plan, right_ee=(17, 1))
+
+    # Lift from the far edge and cross the gap with a two-handed grasp.
+    append_mode(plan, white_box=())
+    walk(plan, 5)
+>>>>>>> REPLACE
+</DIFF>

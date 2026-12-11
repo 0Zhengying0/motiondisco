@@ -1,0 +1,23 @@
+<NAME>
+guide_box_along_short_table_edge
+</NAME>
+
+<DESCRIPTION>
+Keep the grasp, lift, and 12-step prefix that previously passed the kinematic check. Rest the box on the short table, then use the robot’s right hand to trace the table’s +Y edge while its left hand guides the box across the top. This gives the solver a lateral waypoint around the obstacle. Stop the box before restoring the two-handed grasp, then carry it to the tall table. The plan uses 35 modes. Its IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 6)
+    append_mode(plan, white_box=())
+=======
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(3, 2), white_box=(6, 2, 2))
+    walk(plan, 3)
+    append_mode(plan, right_ee=(), white_box=(6, 2, 1))
+    append_mode(plan, right_ee=(17, 1))
+    append_mode(plan, white_box=())
+>>>>>>> REPLACE
+</DIFF>

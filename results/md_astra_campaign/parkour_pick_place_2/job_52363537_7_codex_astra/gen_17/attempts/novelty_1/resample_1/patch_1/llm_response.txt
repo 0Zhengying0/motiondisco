@@ -1,0 +1,44 @@
+<NAME>
+hand_braced_step_up
+</NAME>
+
+<DESCRIPTION>
+Keep the initial carry to the short table. Once the box is staged, brace both hands on the tabletop and plant the right foot there as the left foot leaves the floor. This gives every mode at least one sole contact and puts the robot on the short table for the final placement. Retain the two extra walking steps before set-down that made the earlier elevated approach KSO-feasible in one repair probe. The revised climb still needs solver validation.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Reach the +Y side, then walk alongside it with the table on the right.
+    walk(plan, 5)
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 3)
+    append_mode(plan, right_ee=())
+
+    # Carry the box past the short table's corner to the tall table.
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+    walk(plan, 4)
+
+    # Let the table take the weight while both hands guide the box into place.
+    append_mode(plan, white_box=(6, 8, 2))
+    append_mode(plan, white_box=(6, 8, 1))
+=======
+    # Brace on the short table throughout the transfer of foot support.
+    short_top = (2, 1)
+    append_mode(plan, left_ee=short_top, right_ee=short_top)
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=short_top, left_sole=())
+    append_mode(plan, left_sole=short_top)
+    append_mode(plan, **release)
+
+    # Reposition on the tabletop before picking the box back up.
+    walk(plan, 2)
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+
+    # Take the two placement steps from the preceding double-support stance.
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 8, 1))
+>>>>>>> REPLACE
+</DIFF>

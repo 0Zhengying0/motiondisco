@@ -1,0 +1,52 @@
+<NAME>
+position_feet_before_lifting
+</NAME>
+
+<DESCRIPTION>
+The initial grasp solved on its own, while both wrists tilted during the loaded steps. Move the floor steps before pickup so the solver can choose a stance within reach of both the box and the near edge of the low table. Stage the box from double support, then approach the climb empty-handed.
+
+Brace with both hands for the first step up. As the left foot lands, lift the trailing foot so it can leave the floor immediately. On the tabletop, give the robot three steps to position itself before regrasping and two loaded steps toward the tall table. Both feet are planted on the low table for the final placement. Solver feasibility remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, left_ee=box_left, right_ee=box_right)
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    append_mode(plan, left_ee=low_top, right_ee=low_top)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=low_top)
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=low_top)
+    append_mode(plan, left_ee=(), right_ee=())
+=======
+    # Choose floor footholds that serve both pickup and staging.
+    walk(plan, 2)
+    append_mode(plan, left_ee=box_left, right_ee=box_right)
+    append_mode(plan, white_box=())
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Approach the edge with the box already supported.
+    walk(plan, 2)
+    append_mode(plan, left_ee=low_top, right_ee=low_top)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=low_top, right_sole=())
+    append_mode(plan, right_sole=low_top, left_ee=())
+    append_mode(plan, right_ee=())
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    append_mode(plan, right_ee=box_right)
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 8, 1))
+=======
+    append_mode(plan, right_ee=box_right)
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 8, 1))
+>>>>>>> REPLACE
+</DIFF>

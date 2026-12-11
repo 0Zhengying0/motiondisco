@@ -1,0 +1,45 @@
+<NAME>
+stage_box_and_walk_around
+</NAME>
+
+<DESCRIPTION>
+Stage the box on the short table, then walk around its positive-y edge. A right-hand contact on that edge gives the solver a waypoint for the approach. Regrasp the box with both hands, carry it to the tall table, and set it down. Releasing the far hand lets the near hand slide the supported box inward to the target. The plan ends with the required sticking contact and leaves both feet on the floor throughout locomotion’s support phases.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Stage the box on the short table and carry it around the side."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Approach the positive-y side while the short table supports the box.
+    walk(plan, 5)
+    append_mode(plan, right_ee=(3, 1))
+    append_mode(plan, left_ee=(15, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(17, 1))
+    append_mode(plan, white_box=())
+
+    walk(plan, 5)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, right_ee=(), white_box=(6, 8, 2))
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=())
+    return plan
+>>>>>>> REPLACE
+</DIFF>

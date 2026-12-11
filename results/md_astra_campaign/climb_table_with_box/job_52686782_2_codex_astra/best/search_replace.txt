@@ -1,0 +1,60 @@
+<NAME>
+stage_box_and_stagger_palm_release
+</NAME>
+
+<DESCRIPTION>
+Place the box on the tabletop before climbing. This reuses the lowest-cost evaluated approach and lets the table carry the box while both palms support the ascent. That plan’s dynamics residual occurred at mode 17, when both palms released together. Release the palms one at a time with both feet planted, giving the optimizer an extra mode to transfer weight to the feet. Then adjust the stance, grasp the box, and lift. The resulting 24-mode plan meets the discrete goal. Its solver cost is unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """Climb using the box as a step, then lift it from the table edge."""
+=======
+    """Place the box on the table, climb with palm support, then lift it."""
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    # Bring the right foot forward on the floor and brace at the table edge.
+    walk(plan, 1)
+    append_mode(plan, left_ee=(2, 1), right_ee=(2, 1))
+
+    # Step onto the box with the left foot and onto the table with the right.
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(8, 1))
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(2, 1))
+
+    # Keep one hand braced until the other has reached the box.
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(9, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(11, 1))
+
+    # Clear the box before lifting it, then finish the climb with it in hand.
+    append_mode(plan, left_sole=())
+    append_mode(plan, white_box=())
+    append_mode(plan, left_sole=(2, 1))
+=======
+    tabletop = (2, 1)
+    grasp = {"left_ee": (9, 1), "right_ee": (11, 1)}
+
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    walk(plan, 2)
+    append_mode(plan, left_ee=tabletop, right_ee=tabletop)
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=tabletop)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=tabletop)
+
+    # Keep the right palm available as weight shifts onto both feet.
+    append_mode(plan, left_ee=())
+    append_mode(plan, right_ee=())
+    walk(plan, 2)
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+>>>>>>> REPLACE
+</DIFF>

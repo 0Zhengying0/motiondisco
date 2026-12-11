@@ -1,0 +1,45 @@
+"""Parkour 1 route that repositions the supported box with a single palm."""
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {key: list(seq) for key, seq in get_initial_mode().items()}
+    floor, low_top = (1, 1), (2, 1)
+    append_mode(plan, left_ee=(15, 1))
+    append_mode(plan, right_ee=(17, 1))
+    append_mode(plan, white_box=())
+
+    # Carry the box over the low table and step down on its far side.
+    for i in range(12):
+        support = floor if i < 5 else low_top
+        if i % 2:
+            append_mode(plan, left_sole=(), right_sole=support)
+        else:
+            append_mode(plan, left_sole=support, right_sole=())
+    append_mode(plan, left_sole=low_top, right_sole=low_top)
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=floor, left_sole=())
+    append_mode(plan, left_sole=floor, right_sole=())
+    append_mode(plan, right_sole=floor, left_sole=())
+    append_mode(plan, left_sole=floor)
+
+    # Approach the high table before placing the box. Keep the left hand on
+    # its outer face while it slides towards the goal, then release and settle.
+    walk(plan, 4)
+    append_mode(plan, white_box=(6, 8, 2))
+    append_mode(plan, right_ee=())
+    walk(plan, 4)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=())
+    walk(plan, 2)
+    return plan
+# EVOLVE-BLOCK-END
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    scene = get_default_scene()
+    return generate_contact_plan(scene), scene

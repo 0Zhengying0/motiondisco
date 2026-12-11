@@ -1,0 +1,34 @@
+<NAME>
+grasp_on_final_approach_step
+</NAME>
+
+<DESCRIPTION>
+Close both hands on the box as the second approach step lands. The floor still supports the box during grasp acquisition, and both feet are planted before liftoff. This removes one mode while preserving the two approach steps and six carry steps from the current feasible plan. The 14-mode proposal targets a smoother transition into pickup. Its score has not been measured.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Each entry pairs the steps before a contact change with that change.
+    phases = (
+        (2, {"left_ee": (9, 1), "right_ee": (11, 1)}),
+        (0, {"yellow_box": ()}),
+        (6, {"yellow_box": (6, 2, 1)}),
+        (0, {"left_ee": (), "right_ee": ()}),
+    )
+
+    for steps_before, contact_updates in phases:
+        if steps_before:
+            walk(plan, steps_before)
+        append_mode(plan, **contact_updates)
+=======
+    walk(plan, 2)
+    # Acquire the grip in the double-support mode that ends the approach.
+    plan["left_ee"][-1] = (9, 1)
+    plan["right_ee"][-1] = (11, 1)
+
+    append_mode(plan, yellow_box=())
+    walk(plan, 6)
+    append_mode(plan, yellow_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+>>>>>>> REPLACE
+</DIFF>

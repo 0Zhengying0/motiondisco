@@ -1,0 +1,36 @@
+<NAME>
+double_support_tabletop_push
+</NAME>
+
+<DESCRIPTION>
+Keep modes 0–20 and replace the infeasible reach to the table’s front face with a left-palm contact on the box lid. Use a short tabletop slide with both feet planted, then stop the box before forming the two-handed side grasp. This targets the sliding-friction error reported during a walking step in the best prior plan. Six carrying steps give the robot room to clear the far edge before setting the box down. The proposed sequence has 37 modes and satisfies the final contact requirements. Its solver score is unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Round the negative-y edge, then reach the far (+x) face.
+=======
+    # Round the negative-y edge to approach the box from the side.
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    append_mode(plan, left_ee=(4, 1))
+    append_mode(plan, left_ee=())
+
+    # Facing back toward the box reverses which face each palm meets.
+    append_mode(plan, left_ee=(11, 1), right_ee=(9, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 4)
+=======
+    # Push from the lid with both soles planted, then stop the box.
+    append_mode(plan, left_ee=(8, 1))
+    append_mode(plan, white_box=(6, 2, 2))
+    append_mode(plan, white_box=(6, 2, 1))
+
+    # Keep the box supported while transferring the left palm to its side.
+    append_mode(plan, right_ee=(11, 1))
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(9, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 6)
+>>>>>>> REPLACE
+</DIFF>

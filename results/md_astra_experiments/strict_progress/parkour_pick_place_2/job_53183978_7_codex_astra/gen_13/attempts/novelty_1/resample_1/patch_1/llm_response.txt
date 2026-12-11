@@ -1,0 +1,39 @@
+<NAME>
+brace_and_climb_short_table
+</NAME>
+
+<DESCRIPTION>
+Stage the box on the short table, then use both hands on the tabletop to support the 0.73 m climb. Move one sole at a time so the other keeps its support. Once both feet are on the short table, regrasp the box and carry it toward the positive-x edge facing the tall table. This addresses the reported foot gaps and thigh collision by giving the robot an elevated stance for the final placement. The hand-assisted climb is the main unverified feasibility assumption.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """Stage the box on the short table and carry it around to the tall table."""
+=======
+    """Stage the box, climb the short table, and transfer it to the tall table."""
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    # Approach the positive-y edge while the short table supports the box.
+    walk(plan, 4)
+    append_mode(plan, right_ee=(3, 1))
+    append_mode(plan, right_ee=(), left_ee=(15, 1))
+    append_mode(plan, right_ee=(17, 1))
+
+    append_mode(plan, white_box=())
+    walk(plan, 5)
+=======
+    # The box rests on the short table while both hands brace the climb.
+    walk(plan, 2)
+    append_mode(plan, left_ee=(2, 1), right_ee=(2, 1))
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(2, 1))
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(2, 1))
+
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 2)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+>>>>>>> REPLACE
+</DIFF>

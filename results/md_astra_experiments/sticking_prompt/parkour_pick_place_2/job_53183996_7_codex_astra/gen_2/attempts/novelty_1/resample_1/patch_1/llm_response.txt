@@ -1,0 +1,46 @@
+<NAME>
+stage_box_and_approach_from_side
+</NAME>
+
+<DESCRIPTION>
+Stage the box on the short table so the robot can walk around its positive-y edge with both hands free. A brief right-hand contact on that edge gives the solver a waypoint. From there, grasp the box on its front and back faces, carry it alongside the tables, and release it after its bottom contacts the tall tabletop. This gives the solver a floor-level route around the 0.73 m step.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Stage the box on the short table and transfer it from the side."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    # Pick up the box from the floor and set it on the short table.
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Walk around to the positive-y side while the table supports the box.
+    walk(plan, 5)
+    append_mode(plan, right_ee=(3, 1))
+    append_mode(plan, right_ee=())
+
+    # Facing the table from positive y, the robot's left is toward +x.
+    append_mode(plan, left_ee=(16, 1), right_ee=(18, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 5)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    assert all(c[-1] == 1 for seq in plan.values() for c in seq if c)
+    return plan
+>>>>>>> REPLACE
+</DIFF>

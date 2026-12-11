@@ -1,0 +1,46 @@
+<NAME>
+grasp_low_and_slide_crate_into_place
+</NAME>
+
+<DESCRIPTION>
+Take both crate grips from the floor, where the side faces are within reach. Use the crate as the right foot’s intermediate step to the near edge of the table. As the left foot lands on the table, unload the right foot and lift the crate with both hands. Keep the crate mobile until the right foot lands, then lower it onto the tabletop. A sliding bottom contact lets the solver adjust the crate’s position under the banana before the robot releases it and climbs. The final crate top is about 1.03 m high, giving a nominal base height of 1.80 m against the 1.82 m target. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Use the crate as a step to reach the near edge of the table.
+    append_mode(plan, left_ee=(2, 1))
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(14, 1))
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(2, 1))
+
+    # Secure the crate while one foot is still on the lower support.
+    append_mode(plan, right_ee=(17, 1), left_ee=())
+    append_mode(plan, left_ee=(15, 1))
+    # Lift from the split stance as the right foot unloads the crate.
+    append_mode(plan, right_sole=(), crate=())
+    append_mode(plan, crate=(6, 2, 1))
+
+    # Keep both grips until the right foot has landed beside the crate.
+    append_mode(plan, right_sole=(2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 2)
+=======
+    # Grasp the floor-supported crate before climbing.
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(14, 1))
+    append_mode(plan, left_sole=())
+
+    # Transfer support from the right foot on the crate to the left on the table.
+    append_mode(plan, left_sole=(2, 1), right_sole=(), crate=())
+    append_mode(plan, right_sole=(2, 1))
+
+    # Lower the crate, then guide it along the tabletop with both hands.
+    append_mode(plan, crate=(6, 2, 2))
+    walk(plan, 2)
+    append_mode(plan, crate=(6, 2, 1), left_ee=(), right_ee=())
+    walk(plan, 2)
+>>>>>>> REPLACE
+</DIFF>

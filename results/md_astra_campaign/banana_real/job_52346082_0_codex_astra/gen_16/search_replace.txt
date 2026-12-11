@@ -1,0 +1,22 @@
+<NAME>
+slide_crate_after_touchdown
+</NAME>
+
+<DESCRIPTION>
+Keep modes 0–7 intact. Before placing the crate, let the left hand slide up its side so the wrist can clear the bottom edge while the right hand maintains its grip. Set the crate down in sliding contact so it can land near the table edge. Two steps on the tabletop then let the robot guide the crate beneath the banana before securing it for the climb.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, right_sole=table_top)
+    append_mode(plan, crate=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+=======
+    append_mode(plan, right_sole=table_top)
+    append_mode(plan, left_ee=(15, 2))
+    append_mode(plan, crate=(6, 2, 2))
+    walk(plan, 2)
+    append_mode(plan, crate=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+>>>>>>> REPLACE
+</DIFF>

@@ -1,0 +1,47 @@
+<NAME>
+cross_short_table_with_braced_ascent
+</NAME>
+
+<DESCRIPTION>
+At the failed placement, both soles were 0.72 m above the floor, within a centimeter of the short tabletop height. This edit keeps the initial pickup and staging, then uses the tabletop as an explicit foot support. The box rests on the table while the robot braces with both hands and climbs one foot at a time. After regrasping, the robot takes three steps on top to approach the +X edge, descends with the box held, and completes the carry on the floor. Two steps after release let the base reach its target independently of the grasp. The plan uses 45 modes. The 0.73 m descent under load remains the main unverified feasibility risk.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Use the +Y side as a waypoint while the short table supports the box.
+    walk(plan, 5)
+    append_mode(plan, right_ee=(3, 1))
+    append_mode(plan, right_ee=())
+    walk(plan, 5)
+
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 5)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+=======
+    # Brace on the tabletop while the box rests there and each sole steps up.
+    walk(plan, 2)
+    append_mode(plan, left_ee=(2, 1), right_ee=(2, 1))
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(2, 1))
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    walk(plan, 2)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+
+    # Keep the grasp through the descent from the edge facing the tall table.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(1, 1))
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(1, 1))
+    walk(plan, 5)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 2)
+>>>>>>> REPLACE
+</DIFF>

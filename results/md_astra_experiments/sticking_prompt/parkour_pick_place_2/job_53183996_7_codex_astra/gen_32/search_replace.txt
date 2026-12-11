@@ -1,0 +1,46 @@
+<NAME>
+floor_approach_from_negative_y
+</NAME>
+
+<DESCRIPTION>
+Keep modes 0–12, then release the right hand while the short table supports the box. This lets the robot turn without twisting the sticking contact that slipped in modes 14–15. Use the short table’s negative-y face as a waypoint. From that side, a robot facing the box has its left hand toward −x and its right hand toward +x, matching the box’s back and front faces. Seven floor steps give the solver room to carry the box around the corner and approach the tall table from its exposed side. The revised plan has 35 modes. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, left_ee=(5, 1))
+    append_mode(plan, left_ee=())
+    walk(plan, 2)
+    append_mode(plan, left_ee=(15, 1))
+
+    append_mode(plan, white_box=())
+    walk(plan, 6)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    append_mode(plan, left_ee=(2, 1), right_ee=(2, 1))
+
+    # Keep both hands braced until both feet have reached the short table.
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(2, 1))
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    walk(plan, 2)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+=======
+    # Leave the box supported while turning around the negative-y corner.
+    append_mode(plan, right_ee=())
+    walk(plan, 3)
+    append_mode(plan, left_ee=(5, 1))
+    append_mode(plan, left_ee=())
+    walk(plan, 2)
+
+    # Facing +y, grasp the -x face with the left hand and +x with the right.
+    append_mode(plan, left_ee=(18, 1), right_ee=(16, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 7)
+>>>>>>> REPLACE
+</DIFF>

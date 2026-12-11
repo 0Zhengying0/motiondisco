@@ -1,0 +1,47 @@
+<NAME>
+bimanual_carry
+</NAME>
+
+<DESCRIPTION>
+The program defines four contact changes in order: grasp, lift, place, and release. Each change specifies how many walking steps precede it. Two steps let the robot adjust its pickup stance, and six steps cover the roughly 2 m carry with both hands gripping opposite faces. The 15-mode plan ends with the box on the table and both hands free.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    # Each entry pairs the steps before a contact change with that change.
+    phases = (
+        (2, {"left_ee": (9, 1), "right_ee": (11, 1)}),
+        (0, {"yellow_box": ()}),
+        (6, {"yellow_box": (6, 2, 1)}),
+        (0, {"left_ee": (), "right_ee": ()}),
+    )
+
+    for steps_before, contact_updates in phases:
+        if steps_before:
+            walk(plan, steps_before)
+        append_mode(plan, **contact_updates)
+
+    return plan
+
+
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Run the contact-mode-sequence generator. Returns (contact_plan, scene)."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

@@ -1,0 +1,25 @@
+<NAME>
+stage_box_at_short_table_edge
+</NAME>
+
+<DESCRIPTION>
+Keep modes 0–23 exactly as evaluated. After the fifth step of the second carry, plant both feet and set the box on the short table. Give the robot five steps with its hands free, then use a right-hand contact on the short table’s +X face to guide the approach toward the edge nearest the tall table. Regrasp the supported box and allow six floor steps for the final carry. This gives the solver a waypoint around the corner where the current plan loses floor contact. The proposal uses 49 modes and preserves the required final box contact. Solver feasibility remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+        (grip_box, 0),
+        (lift_box, 7),
+        ({"white_box": (6, 8, 1)}, 0),
+=======
+        (grip_box, 0),
+        (lift_box, 5),
+        ({"white_box": (6, 2, 1)}, 0),
+        (release_box, 5),
+        ({"right_ee": (4, 1)}, 0),
+        ({"right_ee": ()}, 0),
+        (grip_box, 0),
+        (lift_box, 6),
+        ({"white_box": (6, 8, 1)}, 0),
+>>>>>>> REPLACE
+</DIFF>

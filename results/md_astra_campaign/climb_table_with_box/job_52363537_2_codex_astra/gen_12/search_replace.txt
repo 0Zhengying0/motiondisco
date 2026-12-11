@@ -1,0 +1,64 @@
+<NAME>
+stage_box_before_climb
+</NAME>
+
+<DESCRIPTION>
+Place the box on the tabletop while both feet are on the floor. This moves the difficult low grasp to the start, where the robot can crouch, and leaves both hands free to brace during the climb. Use the table’s near vertical face as an intermediate left-foot contact, then bring both feet onto the top before picking the box up again. The main feasibility uncertainty is whether the braced foot can maintain enough friction while the right foot steps up.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    box_top = (8, 1)
+=======
+    table_near_face = (6, 1)
+    box_on_table = (6, 2, 1)
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    # Approach in double support before reaching for the table edge.
+    walk(plan, 2)
+    append_mode(plan, right_ee=table_top)
+
+    # Use the box under the left foot to divide the climb into two rises.
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=box_top)
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=table_top)
+
+    # Establish the low grasp while both feet still have support.
+    append_mode(plan, left_ee=box_left)
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=box_right)
+
+    # Unload the lid before breaking the box's floor contact.
+    append_mode(plan, left_sole=())
+    append_mode(plan, white_box=())
+    append_mode(plan, left_sole=table_top)
+
+    # Let the leading foot settle into the final carrying stance.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=table_top)
+=======
+    # Lift from the floor and carry the box within reach of the tabletop.
+    walk(plan, 2)
+    append_mode(plan, left_ee=box_left, right_ee=box_right)
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+    append_mode(plan, white_box=box_on_table)
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Brace both hands and use the near face for an intermediate foothold.
+    append_mode(plan, left_ee=table_top, right_ee=table_top)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=table_near_face)
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=table_top)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=table_top)
+
+    # Reposition on top before taking the box's weight again.
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 2)
+    append_mode(plan, left_ee=box_left, right_ee=box_right)
+    append_mode(plan, white_box=())
+>>>>>>> REPLACE
+</DIFF>

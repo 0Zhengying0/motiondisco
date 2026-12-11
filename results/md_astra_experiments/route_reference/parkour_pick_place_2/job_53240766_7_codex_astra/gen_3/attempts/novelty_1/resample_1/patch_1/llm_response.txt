@@ -1,0 +1,22 @@
+<NAME>
+staged_right_palm_brace
+</NAME>
+
+<DESCRIPTION>
+After the box rests on the low table, release the right hand and plant it on the tabletop while the left hand steadies the box. Then move the left hand to the tabletop. This gives the solver a planted palm before the second hand releases and may reduce the dynamics residual at the original mode 8. The two-palm climb and final carrying steps stay intact. The proposed plan has 31 modes and uses sticking contacts throughout. Its score is unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, **release)
+
+    append_mode(plan, left_ee=short_top, right_ee=short_top)
+=======
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=short_top)
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=short_top)
+>>>>>>> REPLACE
+</DIFF>

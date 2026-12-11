@@ -1,0 +1,30 @@
+<NAME>
+advance_crate_and_support_step
+</NAME>
+
+<DESCRIPTION>
+Add a third walking step while carrying the crate. The final base pose was about 4 cm short in x, and crate placement determines where both feet can stand for the grasp. The extra step gives the solver room to place the crate farther onto the table. During the climb, land the right foot as the left foot lifts so every mode retains sole support. Both changes appeared in the earlier plan whose climb passed IK. The exact final pose still needs solver verification.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, crate=free)
+    walk(plan, 2)
+    append_mode(plan, crate=(6, 2, 1))
+=======
+    append_mode(plan, crate=free)
+    walk(plan, 3)
+    append_mode(plan, crate=(6, 2, 1))
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    # Both palms bear weight during the high step. Releasing the trailing
+    # foot before landing lets the pelvis rise past the table edge.
+    append_mode(plan, right_sole=free)
+    append_mode(plan, left_sole=free)
+    append_mode(plan, right_sole=table_top)
+=======
+    # Keep both palms planted as support transfers to the right foot.
+    append_mode(plan, right_sole=free)
+    append_mode(plan, right_sole=table_top, left_sole=free)
+>>>>>>> REPLACE
+</DIFF>

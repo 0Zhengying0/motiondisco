@@ -1,0 +1,54 @@
+<NAME>
+tabletop_regrasp
+</NAME>
+
+<DESCRIPTION>
+The short table serves as a temporary rest for the box. The robot lifts the box with a two-handed side grasp, sets it down, then walks around the table’s positive-y edge with its hands free. A hand contact on that edge gives the solver a waypoint. From there, the robot regrasps the box on its front and back faces and carries it to the tall table. The plan uses 29 modes and keeps both feet on floor-level supports throughout. IK feasibility and trajectory cost remain unverified.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    # Pick up the box from its initial position just ahead of the robot.
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+
+    # Approach the near edge and set the box on the short tabletop.
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Round the positive-y corner while the short table supports the box.
+    walk(plan, 5)
+    append_mode(plan, right_ee=(3, 1))
+    append_mode(plan, right_ee=())
+
+    # Facing inward from positive y, the robot's left is toward positive x.
+    append_mode(plan, left_ee=(16, 1), right_ee=(18, 1))
+    append_mode(plan, white_box=())
+
+    # Carry the box along the flank to the tall table, then unload the grasp.
+    walk(plan, 7)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Return the contact plan and the scene it was generated for."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

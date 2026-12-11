@@ -1,0 +1,22 @@
+<NAME>
+stagger_pickup_grasp
+</NAME>
+
+<DESCRIPTION>
+Engage the left hand as the approach ends in double support, then close the right hand while the floor still supports the box. The box starts 0.10 m to the robot’s left, making the left hand a natural first contact. Staging the grasp gives the solver a mode to align the second palm before lift-off and may reduce the force imbalance reported at mode 5. The plan stays at 29 modes. The effect on TO cost is unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Establish the grasp in double support and lift before advancing.
+    walk(plan, 2)
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+=======
+    # Set the left palm at landing, then close the opposing grasp before lifting.
+    walk(plan, 2)
+    plan["left_ee"][-1] = grasp["left_ee"]
+    append_mode(plan, right_ee=grasp["right_ee"])
+    append_mode(plan, white_box=())
+>>>>>>> REPLACE
+</DIFF>

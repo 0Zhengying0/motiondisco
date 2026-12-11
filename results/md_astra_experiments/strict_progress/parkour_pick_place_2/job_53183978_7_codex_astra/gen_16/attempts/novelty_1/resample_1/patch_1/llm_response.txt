@@ -1,0 +1,42 @@
+<NAME>
+braced_climb_to_short_table
+</NAME>
+
+<DESCRIPTION>
+Keep the initial pickup and stage the box on the short table. With the box supported, plant both palms on the tabletop and move one sole at a time from the floor onto it. This gives the robot hand support during the 0.73 m climb. From the tabletop, reuse the original left/right grasp and take three steps toward the edge facing the tall table. The final lift spans a 0.40 m height difference and avoids the front-face regrasp implicated in the current failure. The braced climb is the main unverified feasibility assumption.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """Stage the box on the short table and complete the transfer from the aisle."""
+=======
+    """Stage the box, climb onto the short table, and transfer it to the tall table."""
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    # Round the positive-Y corner while the short table carries the box.
+    walk(plan, 4)
+    append_mode(plan, right_ee=(3, 1))
+    append_mode(plan, right_ee=())
+    walk(plan, 3)
+
+    # Facing inward from positive Y, the robot's left is toward positive X.
+    append_mode(plan, left_ee=(16, 1), right_ee=(18, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 5)
+=======
+    # Approach the near edge with both hands free, then brace for the climb.
+    walk(plan, 2)
+    append_mode(plan, left_ee=(2, 1), right_ee=(2, 1))
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(2, 1))
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Adjust the stance around the staged box before taking its weight.
+    walk(plan, 2)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+>>>>>>> REPLACE
+</DIFF>

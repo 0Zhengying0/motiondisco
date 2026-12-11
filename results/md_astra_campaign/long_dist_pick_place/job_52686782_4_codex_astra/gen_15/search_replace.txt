@@ -1,0 +1,23 @@
+<NAME>
+double_support_load_transfer
+</NAME>
+
+<DESCRIPTION>
+Keep the opposing side grasp and insert a double-support phase after every carrying step. This gives the robot time to transfer weight before lifting the other foot, including at the early support switch where the solver reported a box torque imbalance. Six alternating steps cover the roughly 2 m approach. The change targets smoother load transfer, though its effect on TO cost still needs evaluation.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """Carry the yellow box to the table with double support between walking bouts."""
+=======
+    """Carry the yellow box to the table with double support after each step."""
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    walk(plan, 4)
+    walk(plan, 3)
+=======
+    for swing_sole in ("right_sole", "left_sole") * 3:
+        append_mode(plan, **{swing_sole: ()})
+        append_mode(plan, **{swing_sole: (1, 1)})
+>>>>>>> REPLACE
+</DIFF>

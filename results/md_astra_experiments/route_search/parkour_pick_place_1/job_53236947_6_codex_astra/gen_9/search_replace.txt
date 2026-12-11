@@ -1,0 +1,39 @@
+<NAME>
+regrasp_from_far_floor
+</NAME>
+
+<DESCRIPTION>
+Leave the box on the low table while the robot crosses and steps down. The initial placement and the later regrasp must both reach the same stationary box, which gives the solver a reason to stage it within reach of the far floor. A fresh left-hand brace supports the descent. Once both feet reach the floor, two adjustment steps let the robot align its torso before grasping the box again. This removes the sticking side grasp during the 0.73 m descent, where the previous plan had little freedom to adjust the hands. The revised plan uses 38 modes and retains four loaded walking steps before the final placement. Solver feasibility remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Approach the staged box, lift it, and position the feet for descent.
+    walk(plan, 2)
+    append_mode(plan, **side_grasp)
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+
+    # Keep the grasp through the descent and the final floor approach.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=floor)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=floor)
+    walk(plan, 4)
+=======
+    # Cross the tabletop with empty hands and brace at the descent edge.
+    walk(plan, 2)
+    append_mode(plan, left_ee=low_top)
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=floor)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=floor)
+    append_mode(plan, left_ee=())
+
+    # Adjust both feet on the far floor before taking the box's weight.
+    walk(plan, 2)
+    append_mode(plan, **side_grasp)
+    append_mode(plan, white_box=())
+    walk(plan, 4)
+>>>>>>> REPLACE
+</DIFF>

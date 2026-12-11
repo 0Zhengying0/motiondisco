@@ -1,0 +1,28 @@
+<NAME>
+staggered_tabletop_regrasp
+</NAME>
+
+<DESCRIPTION>
+Keep modes 0–22 intact. With the right foot already on the short table, release the left palm before landing the left foot. This gives the torso room to turn while the right palm still braces the robot. Once both feet are planted, grasp the box one hand at a time, keeping it supported by the table throughout the hand transfer. This removes the two steps that previously required the robot to find footholds around the parked box. The three carrying steps and final placement stay intact. Solver feasibility remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(2, 1))
+
+    # Adjust the stance on the short table before picking the box back up.
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 2)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+=======
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_sole=(2, 1))
+
+    # Keep the right palm planted until the left hand reaches the box.
+    append_mode(plan, left_ee=(15, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(17, 1))
+>>>>>>> REPLACE
+</DIFF>

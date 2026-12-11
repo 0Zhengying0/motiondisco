@@ -1,0 +1,20 @@
+<NAME>
+double_support_each_step
+</NAME>
+
+<DESCRIPTION>
+Keep the two-handed grasp and eight-step carry, but plant both feet between successive swing steps. The solver can then shift the robot’s weight while both feet support the load. Give the final foot landing and the box placement separate modes, so the robot can finish the carry before transferring the box’s weight to the table. The resulting 21-mode plan targets lower jerk and contact-force error. Its score remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+        if step in (1, steps - 1):
+            append_mode(plan, left_sole=floor, right_sole=floor)
+
+    append_mode(plan, left_sole=floor, right_sole=floor, yellow_box=(6, 2, 1))
+=======
+        append_mode(plan, left_sole=floor, right_sole=floor)
+
+    append_mode(plan, yellow_box=(6, 2, 1))
+>>>>>>> REPLACE
+</DIFF>

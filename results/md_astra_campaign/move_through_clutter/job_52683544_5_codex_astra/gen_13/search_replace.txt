@@ -1,0 +1,28 @@
+<NAME>
+continuous_outer_table_walk
+</NAME>
+
+<DESCRIPTION>
+Keep the route around the positive-y end of table_short1 and use one continuous 14-step walk. The right hand slides along face 3 during modes 6 through 9, so it engages and releases during walking. This cuts the plan from 23 modes to 16 while preserving final double support on the floor. The shorter horizon targets the trajectory optimization timeout. Solver feasibility for this timing is unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Approach the positive-y end of table_short1 with both hands free.
+    walk(plan, 7)
+
+    # Face 3 is the outer vertical face at y = 1.50 m.
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 3)
+    append_mode(plan, right_ee=())
+
+    # Return toward the centerline and finish with both feet on the floor.
+    walk(plan, 7)
+=======
+    walk(plan, 14)
+
+    # Guide the middle four steps along the table's outer face at y = 1.50 m.
+    for mode in range(6, 10):
+        plan["right_ee"][mode] = (3, 2)
+>>>>>>> REPLACE
+</DIFF>

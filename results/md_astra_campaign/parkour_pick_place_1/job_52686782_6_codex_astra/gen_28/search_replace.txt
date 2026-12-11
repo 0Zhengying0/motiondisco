@@ -1,0 +1,27 @@
+<NAME>
+slide_then_plant_right_foot
+</NAME>
+
+<DESCRIPTION>
+Keep modes 0–30 intact. At the reported slip, land the right foot in sliding contact while the left foot stays planted. This lets the solver adjust the right foothold before transferring weight onto it. Give each foot one more swing to clear the short table and settle into double support. Release the right hand at touchdown to remove the reported palm tilt constraint, then release the left hand once the tall table supports the box. The revised plan has 38 modes. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    walk(plan, 6)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+=======
+    walk(plan, 4)
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(1, 2))
+
+    # Plant the adjusted right foot before transferring weight onto it.
+    append_mode(plan, right_sole=(1, 1), left_sole=())
+    append_mode(plan, left_sole=(1, 1), right_sole=())
+    append_mode(plan, right_sole=(1, 1))
+
+    append_mode(plan, white_box=(6, 8, 1), right_ee=())
+    append_mode(plan, left_ee=())
+>>>>>>> REPLACE
+</DIFF>

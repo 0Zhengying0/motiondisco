@@ -1,0 +1,57 @@
+<NAME>
+tabletop_relay
+</NAME>
+
+<DESCRIPTION>
+The plan preserves modes 0–15, which passed the prior kinematic check. At mode 16, the robot sets the box on the nearby short table and frees its hands. A sliding right-hand contact on the table’s left face gives the solver a waypoint around the obstacle. The robot then re-grasps the box, slides it toward the departure edge, and lifts it for the final carry. The 47-mode plan reaches the required discrete contact. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+    grasp = {"left_ee": (15, 1), "right_ee": (17, 1)}
+
+    # Retain the previously solved prefix through mode 15.
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+    walk(plan, 12)
+
+    # Park the box while the robot moves around the short table.
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 4)
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 3)
+    append_mode(plan, right_ee=())
+
+    # Reposition the box with its weight still supported by the tabletop.
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 3)
+
+    # Lift from the short table and carry to the tall table.
+    append_mode(plan, white_box=())
+    walk(plan, 8)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+
+
+# EVOLVE-BLOCK-END
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

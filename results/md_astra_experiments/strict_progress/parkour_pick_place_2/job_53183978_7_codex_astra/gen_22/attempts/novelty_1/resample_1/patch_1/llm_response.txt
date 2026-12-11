@@ -1,0 +1,32 @@
+<NAME>
+reposition_before_both_grasps
+</NAME>
+
+<DESCRIPTION>
+Add two floor steps before the first grasp so the solver can choose a stance with clearance between the right arm and torso. Increase both approaches to three steps, one while the box rests on the short table before the climb, and one after both feet reach the tabletop before the second grasp. This reproduces the 34-mode sequence that passed a full KSO repair probe once. Trajectory convergence remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # The box starts 0.30 m ahead of the base. Secure it before lifting.
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+=======
+    # Adjust the floor stance while the box rests, then grasp its sides.
+    walk(plan, 2)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    # Approach the near edge with both hands free, then brace for the climb.
+    walk(plan, 2)
+=======
+    # Approach the near edge with both hands free, then brace for the climb.
+    walk(plan, 3)
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    # Adjust the stance around the staged box before taking its weight.
+    walk(plan, 2)
+=======
+    # Adjust the stance around the staged box before taking its weight.
+    walk(plan, 3)
+>>>>>>> REPLACE
+</DIFF>

@@ -1,0 +1,47 @@
+<NAME>guide_box_around_short_table</NAME>
+
+<DESCRIPTION>
+Use the short tabletop to support the box during the detour. The right hand guides the box across the top while the left hand contacts the table’s right face to guide the robot around that side. Once both hands regain their grasp, the robot lifts the box and carries it to the tall table. Two final steps let it adjust its stance after releasing the box. This reduces the plan from 41 modes to 33. Solver feasibility remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    walk(plan, 12)
+
+    # Keep the box supported while the robot rounds the short table.
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 4)
+    append_mode(plan, left_ee=(5, 2))
+    walk(plan, 4)
+    append_mode(plan, left_ee=())
+
+    # Regrasp before lifting, and keep both hands on until set-down.
+    append_mode(plan, **box_grasp)
+=======
+    walk(plan, 2)
+
+    # Set the box down, then guide it with the right hand as the feet move.
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), white_box=(6, 2, 2))
+    walk(plan, 4)
+    append_mode(plan, left_ee=(5, 2))
+    walk(plan, 4)
+
+    # Stop the box on the tabletop before restoring the two-handed grasp.
+    append_mode(plan, left_ee=(), white_box=(6, 2, 1))
+    append_mode(plan, **box_grasp)
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    return plan
+=======
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 2)
+
+    return plan
+>>>>>>> REPLACE
+</DIFF>

@@ -1,0 +1,36 @@
+<NAME>
+brace_and_hoist
+</NAME>
+
+<DESCRIPTION>
+Add two floor steps before the right hand braces on the table, reproducing the approach that passed the full kinematic check in one repair probe. Keep that brace through the climb until the left hand grips the crate. Then transfer the right hand to the opposite face, unload the crate, and lift it as the right foot lands on the table. This avoids having to reach the floor-supported crate with both feet already on the tabletop. Trajectory feasibility remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    walk(plan, 2)
+    append_mode(plan, right_sole=())
+=======
+    walk(plan, 2)
+    walk(plan, 2)
+    append_mode(plan, right_ee=table_top)
+    append_mode(plan, right_sole=())
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=table_top)
+
+    # Lift the unloaded crate and make room for it on the tabletop.
+    append_mode(plan, crate=())
+    walk(plan, 3)
+=======
+    append_mode(plan, left_ee=(15, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(17, 1))
+
+    # Unload the crate before lifting it past the table edge.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=table_top, crate=())
+>>>>>>> REPLACE
+</DIFF>

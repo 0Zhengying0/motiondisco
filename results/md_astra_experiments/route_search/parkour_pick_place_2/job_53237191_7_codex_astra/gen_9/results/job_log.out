@@ -1,0 +1,33 @@
+/scratch/slurm/53237191/md-astra.GWp6Nr/src
+Launching evaluation of function:
+_target_: examples.loco_manipulation.evaluate.main
+program_path: /ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_experiments/route_search/parkour_pick_place_2/job_53237191_7_codex_astra/gen_9/main.py
+results_dir: /ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_experiments/route_search/parkour_pick_place_2/job_53237191_7_codex_astra/gen_9/results
+scene: ${task.scene}
+initial_condition: ${task.initial_condition}
+description: ${task.description}
+score_mode: ${task.score_mode}
+diversity: ${task.diversity}
+
+Evaluating program: /ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_experiments/route_search/parkour_pick_place_2/job_53237191_7_codex_astra/gen_9/main.py
+Saving results to: /ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_experiments/route_search/parkour_pick_place_2/job_53237191_7_codex_astra/gen_9/results
+==========Running program evaluation 1/1...==========
+==========Run 1/1 completed in 0.32 seconds==========
+[ik_eval] hard-mode KSO failed; trying soft KSO on full plan
+Plan details saved to /ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_experiments/route_search/parkour_pick_place_2/job_53237191_7_codex_astra/gen_9/results/extra.json
+[ik_eval] full-plan KSO failed; locating the break (bisect walk)
+[ik_eval] infeasibility diagnosis: kind=prefix, last_feasible=32, first_infeasible=33, total_modes=33
+Plan details saved to /ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_experiments/route_search/parkour_pick_place_2/job_53237191_7_codex_astra/gen_9/results/extra.json
+Correctness and error status saved to /ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_experiments/route_search/parkour_pick_place_2/job_53237191_7_codex_astra/gen_9/results/correct.json
+Metrics saved to /ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_experiments/route_search/parkour_pick_place_2/job_53237191_7_codex_astra/gen_9/results/metrics.json
+Evaluation completed successfully.
+Metrics:
+  combined_score: 0.08307692307692309
+  public: {'num_modes': 33, 'goal_match': True, 'ik_feasible': False, 'to_converged': None, 'to_valid': None, 'to_cost': None, 'violations': ['KSO infeasible: first break at mode 32 of 33 (left_ee released, right_ee released); modes 0–31 solve on their own.', 'mode 0: left shin penetrates right shin by 0.04 m (in all 2 solves)'], 'kso_goal_mode': 'soft (hard target missed)', 'kso_feasible_through_mode': 31, 'kso_first_infeasible_mode': 32, 'kso_break_event': 'left_ee released, right_ee released'}
+  private: {'well_formed_fraction': 1.0, 'equal_length_bool': 1.0, 'at_least_one_sole_fraction': 1.0, 'no_noop_fraction': 1.0, 'object_passive_fraction': 1.0, 'structure_score': 1.0, 'efficiency': 0.0, 'ik_mode': 'soft', 'ik_hard_failed': True, 'ik_diagnosis': {'kind': 'prefix', 'last_feasible_modes': 32, 'first_infeasible_modes': 33, 'total_modes': 33, 'solver_error': None, 'prefix_attempts': 4, 'prefix_trials': [{'modes': 2, 'feasible': True, 'tries': 1}, {'modes': 17, 'feasible': True, 'tries': 1}, {'modes': 25, 'feasible': True, 'tries': 1}, {'modes': 29, 'feasible': True, 'tries': 1}, {'modes': 31, 'feasible': True, 'tries': 1}, {'modes': 32, 'feasible': True, 'tries': 1}], 'kso_attempts': 3, 'best_max_violation': 0.3880910428119986, 'ik_hard_failed': True, 'prefix_violation_details': [{'solver': 'kso', 'mode': 0, 'subject': 'left shin', 'family': 'collision', 'value': 0.042997435621998224, 'unit': 'm', 'sign': 1.0, 'other': 'right shin', 'raw': 'k=6:path:n_7f68e5d925dadc456c82af44481193575fee5f61c3ca63921df5629c8d32e483_distance[0]', 'attempts': 2}, {'solver': 'kso', 'mode': 0, 'subject': 'left shin', 'family': 'collision', 'value': 0.042997435621998224, 'unit': 'm', 'sign': 1.0, 'other': 'right shin', 'raw': 'k=6:path:n_7f68e5d925dadc456c82af44481193575fee5f61c3ca63921df5629c8d32e483_distance[0]', 'attempts': 2}], 'prefix_tries': 2, 'break_event': 'left_ee released, right_ee released', 'probe': {'fixed_by': None, 'tried': [{'before_mode': 32, 'n_steps': 2, 'event': 'left_ee released, right_ee released', 'modes': 36, 'result': 'still infeasible'}, {'before_mode': 4, 'n_steps': 2, 'event': 'left_ee -> white_box left, right_ee -> white_box right', 'modes': 36, 'result': 'still infeasible'}], 'skipped': None}, 'diagnosis_seconds': 1054.5, 'events_total': 13, 'events_feasible': 12}}
+  text_feedback: <string_too_long_to_display>
+  execution_time_mean: 0.31743405712768435
+  execution_time_std: 0.0
+  num_valid_runs: 1
+  num_invalid_runs: 0
+  all_validation_errors: []

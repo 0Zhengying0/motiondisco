@@ -1,0 +1,71 @@
+<NAME>
+two_palm_step_down
+</NAME>
+
+<DESCRIPTION>
+Carry the box onto the short table and stage it within reach of the far floor. With the box supported, move both feet toward the edge and brace both palms on the tabletop. Keep both palms planted until the right foot lands, then release the right palm and retain the left brace while lowering the left foot. This gives the first landing an extra support contact and leaves the torso more freedom for the second. Regrasp from the floor and take four steps before fixing the box on the tall table. The plan uses 37 modes. Dynamic feasibility remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Carry the box across the short table, staging it for the descent."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+    floor = (1, 1)
+    tabletop = (2, 1)
+    box_left = (15, 1)
+    box_right = (17, 1)
+
+    append_mode(plan, left_ee=box_left, right_ee=box_right)
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+
+    # Carry the box up, establishing each foothold before lifting the other.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=tabletop)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=tabletop)
+
+    # Advance the load before its sticking contact fixes the staging position.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=tabletop)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=tabletop)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Adjust both footholds independently of the staged box.
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=tabletop)
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=tabletop)
+
+    # Brace the first drop with both palms, then transfer onto the far floor.
+    append_mode(plan, left_ee=tabletop)
+    append_mode(plan, right_ee=tabletop)
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=floor)
+    append_mode(plan, right_ee=())
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=floor)
+    append_mode(plan, left_ee=())
+
+    append_mode(plan, left_ee=box_left, right_ee=box_right)
+    append_mode(plan, white_box=())
+    walk(plan, 4)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    assert all(contact[-1] == 1 for seq in plan.values() for contact in seq if contact)
+    return plan
+>>>>>>> REPLACE
+</DIFF>

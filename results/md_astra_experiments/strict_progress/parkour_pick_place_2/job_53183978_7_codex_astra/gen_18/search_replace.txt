@@ -1,0 +1,50 @@
+<NAME>
+hand_assisted_short_table_climb
+</NAME>
+
+<DESCRIPTION>
+Stage the box on the short table, then plant both palms on the tabletop to support the 0.73 m climb. The right sole leaves the floor first. The left sole then leaves while both palms carry the robot, allowing each foot to land on the tabletop in turn. Regrasp the box on its left and right faces and approach the short table’s +X edge, which faces the destination. This puts both feet on elevated support for the final placement and leaves the box’s leading face clear. The hand-supported climb is the main unverified feasibility assumption.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """Stage the box on the short table and transfer it from the side aisle."""
+=======
+    """Stage the box, climb onto the short table, and place it on the tall table."""
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    # Leave the box supported while rounding the negative-y corner.
+    walk(plan, 5)
+    append_mode(plan, left_ee=(5, 1))
+    append_mode(plan, left_ee=())
+    walk(plan, 2)
+
+    # From negative y, the box's -x face is on the robot's left.
+    append_mode(plan, left_ee=(18, 1), right_ee=(16, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 5)
+
+    # Keep both hands on the box while the tall tabletop takes its weight.
+    append_mode(plan, white_box=(6, 8, 2))
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 8, 1))
+=======
+    # The box rests on the short table while both palms support the climb.
+    walk(plan, 2)
+    append_mode(plan, left_ee=(2, 1), right_ee=(2, 1))
+    append_mode(plan, right_sole=())
+    append_mode(plan, left_sole=())
+    append_mode(plan, right_sole=(2, 1))
+    append_mode(plan, left_sole=(2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Reposition on the tabletop before taking the box's weight again.
+    walk(plan, 2)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+
+    # Approach the +X edge and set the box down with both soles planted.
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 8, 1))
+>>>>>>> REPLACE
+</DIFF>

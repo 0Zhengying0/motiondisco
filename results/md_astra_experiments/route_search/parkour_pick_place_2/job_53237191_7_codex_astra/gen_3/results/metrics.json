@@ -1,0 +1,91 @@
+{
+    "combined_score": 0.0,
+    "public": {
+        "num_modes": 30,
+        "goal_match": true,
+        "ik_feasible": false,
+        "to_converged": null,
+        "to_valid": null,
+        "to_cost": null,
+        "violations": [
+            "KSO infeasible: the first break lies between modes 2 and 29 of 30 (the break-point search was cut off by the time budget); modes 0\u20131 solve on their own.",
+            "mode 10: right_ee is pushed 0.33 m into white_box right (in all 2 solves)"
+        ],
+        "kso_goal_mode": "soft (hard target missed)",
+        "kso_feasible_through_mode": 1,
+        "kso_first_infeasible_mode": 29,
+        "kso_break_event": "left_ee released, right_ee released"
+    },
+    "private": {
+        "well_formed_fraction": 1.0,
+        "equal_length_bool": 1.0,
+        "at_least_one_sole_fraction": 1.0,
+        "no_noop_fraction": 1.0,
+        "object_passive_fraction": 1.0,
+        "structure_score": 1.0,
+        "efficiency": 0.0,
+        "ik_mode": "soft",
+        "ik_hard_failed": true,
+        "ik_diagnosis": {
+            "kind": "prefix",
+            "last_feasible_modes": 2,
+            "first_infeasible_modes": 30,
+            "total_modes": 30,
+            "solver_error": null,
+            "prefix_attempts": 4,
+            "prefix_trials": [
+                {
+                    "modes": 2,
+                    "feasible": true,
+                    "tries": 1
+                }
+            ],
+            "timed_out": true,
+            "kso_attempts": 3,
+            "best_max_violation": 0.33684648408731943,
+            "ik_hard_failed": true,
+            "prefix_violation_details": [
+                {
+                    "solver": "kso",
+                    "mode": 10,
+                    "subject": "right_ee",
+                    "family": "gap",
+                    "value": 0.32957313745949113,
+                    "unit": "m",
+                    "sign": -1.0,
+                    "other": "white_box right",
+                    "raw": "k=10:path:Stage_n_6565_726f626f74_72696768745f6565_kin_eqs[0]",
+                    "attempts": 2
+                },
+                {
+                    "solver": "kso",
+                    "mode": 10,
+                    "subject": "right_ee",
+                    "family": "gap",
+                    "value": 0.32957313745949113,
+                    "unit": "m",
+                    "sign": -1.0,
+                    "other": "white_box right",
+                    "raw": "k=10:path:Stage_n_6565_726f626f74_72696768745f6565_kin_eqs[0]",
+                    "attempts": 2
+                }
+            ],
+            "prefix_tries": 2,
+            "break_event": "left_ee released, right_ee released",
+            "probe": {
+                "fixed_by": null,
+                "tried": [],
+                "skipped": "time budget"
+            },
+            "diagnosis_seconds": 1576.0,
+            "events_total": 13,
+            "events_feasible": 0
+        }
+    },
+    "text_feedback": "Solver feedback:\nKSO infeasible: the first break lies between modes 2 and 29 of 30 (the break-point search was cut off by the time budget); modes 0\u20131 solve on their own.\nThe 30-mode prefix failed 2 of 2 tries. Its violations:\n- mode 10: right_ee is pushed 0.33 m into white_box right (in all 2 solves)\nHint (gap): a contact that cannot be reached usually means the body is in the wrong place (walk closer, or put the object down somewhere it can rest)\nFull-plan solves additionally report (later modes; these may follow from the break above):\n- mode 5: right_ee is pushed 0.34 m into white_box right (in all 3 solves)\n- modes 8, 26: left_ee is pushed 0.33 m into white_box left (in all 3 solves)\n- mode 26: right_ee is tilted 5\u00b0 against white_box right (cannot lie flat on it) (in all 3 solves)\n... and 7 smaller problems\nRepair probe skipped (evaluation time budget).",
+    "execution_time_mean": 0.35396270896308124,
+    "execution_time_std": 0.0,
+    "num_valid_runs": 1,
+    "num_invalid_runs": 0,
+    "all_validation_errors": []
+}

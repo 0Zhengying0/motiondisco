@@ -1,0 +1,58 @@
+<NAME>
+side_pickup_carry
+</NAME>
+
+<DESCRIPTION>
+The plan pushes the box along the floor to a pickup point beside the short table. A brief right-hand contact with the table’s +Y face guides the detour. The box stops there while the robot repositions for a two-handed lift. Eight carrying steps give the solver room to round the corner and approach the tall table. Both soles use the floor throughout.
+
+Each phase specifies a contact change and the number of walking steps that follow it. This makes the approach and carry distances independently adjustable. The plan has 28 modes and ends with the required box contact. IK and trajectory convergence are unverified.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    hands_free = {"left_ee": (), "right_ee": ()}
+    side_grasp = {"left_ee": (15, 1), "right_ee": (17, 1)}
+
+    # Each row changes contacts in double support, then optionally walks.
+    phases = [
+        ({"left_ee": (14, 1)}, 0),
+        ({"white_box": (6, 1, 2)}, 5),
+
+        # Park the box while the right palm locates the +Y side of the table.
+        ({"white_box": (6, 1, 1), "right_ee": (3, 1)}, 0),
+        (hands_free, 2),
+
+        # Establish the grip before lifting, and keep it through touchdown.
+        (side_grasp, 0),
+        ({"white_box": ()}, 8),
+        ({"white_box": (6, 8, 1)}, 0),
+        (hands_free, 2),
+    ]
+
+    for changes, steps in phases:
+        append_mode(plan, **changes)
+        if steps:
+            walk(plan, steps)
+
+    return plan
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Run the contact-mode-sequence generator. Returns (contact_plan, scene)."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

@@ -1,0 +1,42 @@
+<NAME>
+slide_box_to_far_corner
+</NAME>
+
+<DESCRIPTION>
+The current plan touches the short table’s −Y face and immediately re-grasps the box, so that contact gives the solver little guidance for the carry. Keep the left hand on that face while the right hand guides the box across the tabletop. A subsequent left-hand contact on the +X face selects the corner nearest the destination. The short table supports the box throughout this maneuver, and both hands re-grasp it before lifting. The feet use the floor throughout. Two steps after release let the robot reach its final base position independently of the placement grasp. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # The tabletop bears the weight while the left hand locates its side.
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(5, 1))
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(15, 1))
+=======
+    # Walk beside the -Y edge while the tabletop supports the sliding box.
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(5, 2))
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 4)
+    append_mode(plan, white_box=(6, 2, 1))
+
+    # Keep the right hand on the parked box while locating the +X end.
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(4, 1))
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(15, 1))
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    walk(plan, 9)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+=======
+    walk(plan, 6)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 2)
+    return plan
+>>>>>>> REPLACE
+</DIFF>

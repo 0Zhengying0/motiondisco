@@ -1,0 +1,44 @@
+<NAME>
+lift_crate_during_weight_transfer
+</NAME>
+
+<DESCRIPTION>
+Keep modes 0–5 of the previous attempt, which solved as a prefix. At mode 6, release the right sole and the crate’s floor contact together. With the left foot on the table and both hands gripping the crate, the crate can rise as the robot shifts its weight. Plant the right foot on the table, set the crate down, then step onto it for the grasp. The stacked support height is about 1.03 m, giving a nominal base height of 1.80 m against the 1.82 m target.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+    table_top = (2, 1)
+    crate_top = (14, 1)
+
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=crate_top)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=table_top)
+
+    # Lift the crate as the right foot leaves it.
+    append_mode(plan, right_sole=(), crate=())
+    append_mode(plan, right_sole=table_top)
+    append_mode(plan, crate=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=crate_top)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=crate_top)
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    return plan
+>>>>>>> REPLACE
+</DIFF>

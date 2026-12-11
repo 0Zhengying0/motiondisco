@@ -1,0 +1,30 @@
+<NAME>
+walk_around_table_end
+</NAME>
+
+<DESCRIPTION>
+Use the outer face of `table_short1` at y = 1.50 as a waypoint. Give the robot seven floor steps to approach it, then keep the right hand in sliding contact for four steps so it can move along the face. Release the hand and allow seven steps to reach the base goal at (2, 0). Both feet use the floor throughout, and both boxes stay on their original supports. The expanded plan has 24 modes and ends in double support.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Walk around the positive-y end of table_short1 to the far side."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+    walk(plan, 7)
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 4)
+    append_mode(plan, right_ee=())
+    walk(plan, 7)
+    return plan
+>>>>>>> REPLACE
+</DIFF>

@@ -1,0 +1,44 @@
+<NAME>
+continuous_exit_gait
+</NAME>
+
+<DESCRIPTION>
+Use six floor steps to approach the positive-y end of the first table, then take three steps with the right hand braced against its outer face. The last braced step lands the right foot. Release the hand as the left foot lifts so the exit continues the alternating gait. This removes one transition from the previous route while preserving all six exit steps and finishing with both feet planted on the floor.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Walk around the positive-y end of the table to the far side."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+    floor = (1, 1)
+
+    walk(plan, 6)
+    append_mode(plan, right_ee=(3, 1))
+    walk(plan, 3)
+
+    append_mode(plan, right_ee=(), left_sole=())
+    for step in range(1, 6):
+        if step % 2:
+            append_mode(plan, left_sole=floor, right_sole=())
+        else:
+            append_mode(plan, right_sole=floor, left_sole=())
+    append_mode(plan, right_sole=floor)
+
+    assert all(
+        contact == () or contact[-1] == 1
+        for seq in plan.values()
+        for contact in seq
+    )
+    return plan
+>>>>>>> REPLACE
+</DIFF>

@@ -1,0 +1,93 @@
+{
+    "combined_score": 0.0,
+    "public": {
+        "num_modes": 27,
+        "goal_match": true,
+        "ik_feasible": false,
+        "to_converged": null,
+        "to_valid": null,
+        "to_cost": null,
+        "violations": [
+            "KSO infeasible: first break at mode 26 of 27 (left_ee released, right_ee released); modes 0\u201325 solve on their own.",
+            "modes 25\u201326: white_box is pushed 0.20 m into yellow_box top (in all 3 solves)"
+        ],
+        "kso_feasible_through_mode": 25,
+        "kso_first_infeasible_mode": 26,
+        "kso_break_event": "left_ee released, right_ee released"
+    },
+    "private": {
+        "well_formed_fraction": 1.0,
+        "equal_length_bool": 1.0,
+        "at_least_one_sole_fraction": 1.0,
+        "no_noop_fraction": 1.0,
+        "object_passive_fraction": 1.0,
+        "structure_score": 1.0,
+        "efficiency": 0.0,
+        "ik_mode": "soft",
+        "ik_diagnosis": {
+            "kind": "prefix",
+            "last_feasible_modes": 26,
+            "first_infeasible_modes": 27,
+            "total_modes": 27,
+            "solver_error": null,
+            "prefix_attempts": 4,
+            "prefix_trials": [
+                {
+                    "modes": 2,
+                    "feasible": true,
+                    "tries": 1
+                },
+                {
+                    "modes": 14,
+                    "feasible": true,
+                    "tries": 1
+                },
+                {
+                    "modes": 20,
+                    "feasible": true,
+                    "tries": 1
+                },
+                {
+                    "modes": 23,
+                    "feasible": true,
+                    "tries": 1
+                },
+                {
+                    "modes": 25,
+                    "feasible": true,
+                    "tries": 2
+                },
+                {
+                    "modes": 26,
+                    "feasible": true,
+                    "tries": 1
+                }
+            ],
+            "kso_attempts": 3,
+            "best_max_violation": 0.20201895678300108,
+            "break_event": "left_ee released, right_ee released",
+            "probe": {
+                "fixed_by": "walk(plan, 2) inserted right before mode 26 (left_ee released, right_ee released)",
+                "tried": [
+                    {
+                        "before_mode": 26,
+                        "n_steps": 2,
+                        "event": "left_ee released, right_ee released",
+                        "modes": 30,
+                        "result": "feasible"
+                    }
+                ],
+                "skipped": null
+            },
+            "diagnosis_seconds": 691.6,
+            "events_total": 12,
+            "events_feasible": 11
+        }
+    },
+    "text_feedback": "Solver feedback:\nKSO infeasible: first break at mode 26 of 27 (left_ee released, right_ee released); modes 0\u201325 solve on their own.\nFull-plan solves additionally report (later modes; these may follow from the break above):\n- modes 25\u201326: white_box is pushed 0.20 m into yellow_box top (in all 3 solves)\n- mode 26: left upper arm penetrates torso by 0.11 m (in all 3 solves)\n- mode 26: left forearm penetrates torso by 0.08 m (in all 3 solves)\n... and 4 smaller problems\nHint (gap): a contact that cannot be reached usually means the body is in the wrong place (walk closer, or put the object down somewhere it can rest)\nHint (collision): move the robot or the object so the bodies are clear of each other before making the contact\nRepair probe: walk(plan, 2) inserted right before mode 26 (left_ee released, right_ee released) made the whole plan KSO-feasible in one solve; try that edit.",
+    "execution_time_mean": 0.42283223499543965,
+    "execution_time_std": 0.0,
+    "num_valid_runs": 1,
+    "num_invalid_runs": 0,
+    "all_validation_errors": []
+}

@@ -1,0 +1,44 @@
+<NAME>
+brace_and_climb
+</NAME>
+
+<DESCRIPTION>
+Keep the initial pickup and stage the box on the short table. With the box supported, plant both palms on the tabletop and step up one foot at a time. This gives the robot hand support during the 0.73 m climb. Once both soles are on the short table, regrasp the box and carry it toward the edge facing the tall table. The final lift spans only the 0.40 m height difference between the tabletops. The proposal uses 29 modes. The hand-assisted climb still needs solver verification.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """Stage the box on the short table and complete the transfer from the side."""
+=======
+    """Stage the box on the short table, climb up, and transfer it to the tall table."""
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    # Round the short table on the floor, using its negative-y face as a guide.
+    walk(plan, 4)
+    append_mode(plan, left_ee=(5, 2))
+    walk(plan, 3)
+    append_mode(plan, left_ee=())
+
+    # Re-grasp from the side and keep both hands on the box through placement.
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 5)
+=======
+    # Approach the climb with the box resting on the short table.
+    walk(plan, 2)
+    append_mode(plan, left_ee=(2, 1), right_ee=(2, 1))
+
+    # Keep both palms planted until both soles have reached the tabletop.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(2, 1))
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Reposition on the short table for the grasp and the carry to its +x edge.
+    walk(plan, 2)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+>>>>>>> REPLACE
+</DIFF>

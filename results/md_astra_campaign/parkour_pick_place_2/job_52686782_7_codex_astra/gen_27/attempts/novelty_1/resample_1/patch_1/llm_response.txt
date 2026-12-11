@@ -1,0 +1,62 @@
+<NAME>
+tabletop_push_finish
+</NAME>
+
+<DESCRIPTION>
+The earlier one-hand-at-a-time climb produced a plan in which every contact was feasible, but the box landed 0.11 m short of its target. This version preserves that climb and gives the robot a second chance to position the box after set-down. With the tall table supporting the load, the robot moves its right palm to the box’s rear face, releases its left hand, and takes two steps on the short table while pushing. The rear face is 0.133 m closer to the robot than the box center, which gives the solver more reach for the final adjustment. The resulting 42-mode plan satisfies the discrete goal. Its IK and trajectory scores remain unverified.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    walk(plan, 2)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 10)
+
+    # Stage the box and brace both palms for the climb.
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    append_mode(plan, left_ee=(2, 1), right_ee=(2, 1))
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(2, 1))
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_sole=(2, 1))
+
+    # Keep the right palm planted until the left hand reaches the box.
+    append_mode(plan, left_ee=(15, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 8, 1))
+
+    # Regrasp the supported box from behind before allowing it to slide.
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(18, 1))
+    append_mode(plan, left_ee=(), white_box=(6, 8, 2))
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, right_ee=())
+    return plan
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Run the contact-mode-sequence generator. Returns (contact_plan, scene)."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

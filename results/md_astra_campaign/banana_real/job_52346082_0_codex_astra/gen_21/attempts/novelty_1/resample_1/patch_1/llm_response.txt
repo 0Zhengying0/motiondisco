@@ -1,0 +1,59 @@
+<NAME>
+table_braced_crate_relay
+</NAME>
+
+<DESCRIPTION>
+The robot uses the crate twice. It first plants both feet on the floor-supported crate and braces one hand on the table. This splits the initial 0.73 m climb into rises of 0.30 m and 0.43 m. Once the left foot reaches the table, the robot unloads the crate and lifts it onto the tabletop. The 19-mode schedule overlaps compatible hand and foot changes while keeping the crate lift separate from the step off it. It preserves the support sequence of the kinematically feasible 23-mode plan and gives trajectory optimization four fewer modes to solve. Solver performance remains unverified.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+    table = (2, 1)
+    crate_top = (14, 1)
+    free = ()
+
+    walk(plan, 2)
+
+    # Establish the table brace as the first foot lands on the crate.
+    append_mode(plan, right_sole=free)
+    append_mode(plan, right_sole=crate_top, left_ee=table)
+    append_mode(plan, left_sole=free)
+    append_mode(plan, left_sole=crate_top)
+
+    # Keep the brace until the left foot reaches the tabletop.
+    append_mode(plan, left_sole=free)
+    append_mode(plan, left_sole=table)
+    append_mode(plan, left_ee=free, right_ee=(17, 1))
+    append_mode(plan, left_ee=(15, 1), right_sole=free)
+
+    # Lift with both hands, then establish double support before placement.
+    append_mode(plan, crate=free)
+    append_mode(plan, right_sole=table)
+    append_mode(plan, crate=(6, 2, 1))
+
+    # Mount the resting crate and complete the grasp one hand at a time.
+    append_mode(plan, left_ee=free, right_ee=free, right_sole=free)
+    append_mode(plan, right_sole=crate_top, left_sole=free)
+    append_mode(plan, left_sole=crate_top, left_ee=(9, 1))
+    append_mode(plan, right_ee=(11, 1))
+    return plan
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Return the contact plan and its scene."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

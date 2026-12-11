@@ -1,0 +1,20 @@
+<NAME>
+shorter_carry_steps
+</NAME>
+
+<DESCRIPTION>
+Add two floor steps before the grasp so the robot can adjust its pickup stance while the floor supports the box. This change lowered TO cost from 18.82 to 17.88 in a prior converged plan. Then give the solver eight steps for the roughly 2 m carry, targeting shorter strides under load. Both hands hold opposite side faces from lift through touchdown. The feet finish in double support on the floor before the table takes the load and the hands release. The eight-step carry has not been evaluated.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    append_mode(plan, yellow_box=())
+    walk(plan, 6)
+=======
+    walk(plan, 2)
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    append_mode(plan, yellow_box=())
+    walk(plan, 8)
+>>>>>>> REPLACE
+</DIFF>

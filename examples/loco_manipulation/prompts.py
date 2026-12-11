@@ -202,11 +202,7 @@ solvers decide what is feasible, and plans near these values may still work.
   surface is the most common cause of infeasibility.
 - The fully expanded plan may have at most {max_modes} modes; longer plans are
   not evaluated.
-- Long plans are evaluated window by window from the start. The feedback
-  names the first window that fails and the modes before it that are
-  solved; those modes are cached, so keep them exactly as they are and
-  change the plan from the failing window on. A plan that gets further
-  before failing scores higher than one that fails earlier.
+{horizon_guidance}
 
 # Helpers available in scope
 
@@ -473,10 +469,32 @@ def build_task_sys_msg(
         diverse = os.environ.get(DIVERSITY_ENV) == "1"
     else:
         diverse = str(diversity).strip().lower() in ("1", "true", "yes", "on")
+    horizon_guidance = """- Long plans are evaluated window by window from the start. The feedback
+  names the first window that fails and the modes before it that are
+  solved; those modes are cached, so keep them exactly as they are and
+  change the plan from the failing window on. A plan that gets further
+  before failing scores higher than one that fails earlier."""
     scoring_section = (
         _format_scoring_section(ctx) if mode == "legacy"
         else _format_quality_scoring_section(ctx)
     )
+    if mode == "strict_progress":
+        horizon_guidance = """- The benchmark evaluates a whole plan. A feasible prefix can end at a
+  pose from which the next contact is out of reach. If needed, revise the
+  approach before the first reported break. A timeout leaves the break unknown."""
+        scoring_section = """# Parent selection
+Fully KSO-feasible plans with converged TO rank highest. KSO-feasible plans
+without converged TO rank below them. Within each of these groups a lower TO
+cost is preferred. A failed KSO can earn credit for contact events reached
+before the break. Repeated walking steps alone need not add contact events.
+
+Before editing the contact sequence, trace the support surface under each
+foot and the support or grasp that carries each object at each change of
+height. When a foot constrained to the floor ends up near the height of a
+table, explicitly consider a step onto that table, a temporary placement,
+and which edge faces the destination. walk() cannot change support surfaces
+or encode travel direction. Check both the approach to first contact and
+whether the grasp leaves room to reach the original final position."""
     if diverse:
         scoring_section += "\n\n" + _DIVERSITY_SECTION
 
@@ -488,7 +506,8 @@ def build_task_sys_msg(
     cont = _format_terminal_goal(ctx.terminal_goal, ctx.terminal_goal_name)
     goal_section = disc + ("\n\n" + cont if cont else "")
 
-    return PROMPT_TEMPLATE.format(
+    prompt = PROMPT_TEMPLATE.format(
+        horizon_guidance=horizon_guidance,
         task_name=task_name,
         task_description=ctx.description,
         goal_section=goal_section,
@@ -502,6 +521,102 @@ def build_task_sys_msg(
         scoring_section=scoring_section,
         max_modes=os.environ.get("SHINKA_IK_MAX_NUM_NODES", "50"),
     )
+    if os.environ.get("SHINKA_PROMPT_STICKING_ONLY") == "1":
+        prompt += ("\n# Allowed contact types for this experiment\n"
+                   "Use sticking contact (type 1) for every active hand, foot, and object contact. "
+                   "For a free channel use (). Sliding contact (type 2) is outside the experiment. "
+                   "Check the last element of every nonempty contact tuple before returning the plan.\n")
+    if os.environ.get("MOTIONDISCO_ROUTE_SEARCH") == "1":
+        if os.environ.get("MOTIONDISCO_REUSE_COMPLETED") == "1":
+            prompt += ("\nUse the parent's successful contact transfers as motion primitives. "
+                       "Change one functional transition, such as a staged palm release or "
+                       "a regrasp. If both palms are securely braced on the low table, retain "
+                       "a proven hand-supported weight transfer while the feet change levels. "
+                       "Allow enough carrying steps to align the box with the requested world "
+                       "target before locking its position on the final support.\n")
+        if os.environ.get("MOTIONDISCO_SUPPORTED_SLIDE") == "1":
+            prompt += ("\nUse sticking for every foot and hand. A box supported by the high table can "
+                       "slide tangentially while a palm pushes its side. Place before pushing, "
+                       "keep contact through the push, then switch the box to sticking at the "
+                       "required goal and release. Preserve the proven approach while trying "
+                       "a different grasp sequence or support transfer.\n")
+        routes = {
+            "motiondisco.parkour_pick_place_1": (
+                "The low table spans the width of the floor. Explicitly cross its top. "
+                "Encode each sole's release and landing on the new face. Keep a supporting foot "
+                "while carrying the box. If the box is staged and both palms are firmly planted "
+                "on the short table, the hands can support a brief phase with both feet free. "
+                "The far floor and tall table are separated from the start by that low table. "
+                "Try staging the box on the low table before climbing: after the placement free "
+                "the hands to brace, climb, reposition both feet on top, and pick it up again. "
+                "Alternatively carry it on the ascent, stage it at the far edge while stepping "
+                "down, then regrasp from the floor. Compare where both feet and the box are "
+                "when stepping off. Allow each foot to reposition on the far floor BEFORE locking "
+                "the box onto the tall table. First sticking placement fixes its horizontal position. "
+                "Approach straight along the table centreline, keeping the load in front; if a "
+                "side grasp forces the torso into the box, change the approach or release and "
+                "regrasp from the far side. Do not spend most modes on ordinary floor walking."
+            ),
+            "motiondisco.parkour_pick_place_2": (
+                "The tall table is by the low table. Start by placing the box on the low table. "
+                "Let go, brace on the low table and explicitly step both feet onto it one at a "
+                "time. Adjust the stance on the low tabletop BEFORE regrasping the staged box, "
+                "then carry it along the tabletop and place it on the tall table while both feet "
+                "are still on the low table. Use sticking contacts for hands, feet and object. "
+                "For a new plan vary a meaningful transfer, for example which hand braces the "
+                "approach, the leading foot, the order of regrasp or where a supported release "
+                "occurs. When a parent solves, preserve its load-bearing route and useful "
+                "transitions. Unchanged expanded sequences or idle duplicate modes add nothing."
+            ),
+            "motiondisco.banana_real": (
+                "The top of the low table is 0.73 m; the top of the crate on it is 1.03 m. "
+                "Use the crate as the last foothold directly below the banana. Grasp the crate "
+                "on its opposite side faces while both feet are supported, then free its floor "
+                "contact, move it onto the table, and release the hands only after it is supported. "
+                "Climb the table with hands braced and one foot grounded at a time; reposition on "
+                "the table and then step onto the supported crate. Reach for the banana only after "
+                "the stance is established. Try alternating which foot leads and using a hand "
+                "brace during the first step onto the crate. Keep contact changes short and "
+                "separate load transfer from releasing the last support. Avoid simultaneous "
+                "two-foot flight and moving the crate under a planted foot. Once on the table, "
+                "use append_mode to change each sole from the table to the crate. walk() "
+                "retains each foot's previous support surface. To unload the first "
+                "foot stepping onto the crate, try leaving one palm on the table or crate "
+                "until that foot takes weight. Keep the two hand contacts with the banana "
+                "for the final grasp after both soles have landed."
+            ),
+        }
+        route = routes.get(ctx.scene_name)
+        if route:
+            prompt += "\n# Route guidance\n" + route
+        if (ctx.scene_name == "motiondisco.parkour_pick_place_1"
+                and os.environ.get("MOTIONDISCO_KNOWN_CROSSING") == "1"):
+            prompt += (
+                "\nA measured route satisfied both hard kinematic endpoints. It carried the box "
+                "onto the short table, set it down near the far edge, and released BOTH hands. "
+                "While the box stayed fixed on that table the robot changed stance, braced its "
+                "left palm on the table, and lowered the right foot onto the far floor. It "
+                "transferred weight, lowered the left foot, released the brace, and regrasped "
+                "the box from the far floor before walking to the tall table. The hardest "
+                "dynamic step was clearing the far edge. Give the swinging leg and each new "
+                "support a distinct phase, and keep the load off the arms during that descent. "
+                "Use append_mode to switch each foot from the tabletop to the floor. walk() "
+                "retains the current support of each foot, even on a table. The short table spans "
+                "the available floor width. Propose a changed physical transfer such as a second palm "
+                "brace, a different regrasp order or staging the box from the near floor. "
+                "The typed contacts and robot/object terminal goals are the same as before."
+            )
+            prompt += (
+                "\nA seven-phase descent on the far edge passed full forward dynamics over the "
+                "entire descent and physical replay. The box stayed fixed on the short table "
+                "throughout. From two soles on the tabletop and free hands: brace both palms "
+                "on the table, lift the left sole, lift the right sole with both palms still "
+                "bearing weight, land the left sole on the far floor, land the right sole, "
+                "then release both palms. Both feet went from 0.73 m to floor height. Preserve "
+                "the hand supports if reusing the airborne phase. Match the stance leading into "
+                "it and the subsequent regrasp. The whole-task endpoints still apply."
+            )
+    return prompt
 
 
 # ---------------------------------------------------------------------------

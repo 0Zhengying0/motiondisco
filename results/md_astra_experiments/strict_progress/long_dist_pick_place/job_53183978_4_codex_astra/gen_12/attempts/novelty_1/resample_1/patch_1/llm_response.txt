@@ -1,0 +1,18 @@
+<NAME>
+slide_box_into_place
+</NAME>
+
+<DESCRIPTION>
+Keep the two-step pickup approach and six-step carry. Each planted foot stays on the floor, and both hands hold opposite box faces from pickup through placement. After the final foot lands, let the box bottom contact the tabletop in sliding mode. This lets the table carry the weight while the hands guide the box from the near edge toward the target at x = 2.50 m. Switch to sticking contact before releasing the grasp. The added mode gives the solver room to finish the horizontal motion with the box supported.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Transfer the load to the tabletop before opening the grasp.
+    append_mode(plan, yellow_box=(6, 2, 1))
+=======
+    # Let the tabletop support the box during its final horizontal motion.
+    append_mode(plan, yellow_box=(6, 2, 2))
+    append_mode(plan, yellow_box=(6, 2, 1))
+>>>>>>> REPLACE
+</DIFF>

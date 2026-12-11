@@ -1,0 +1,33 @@
+<NAME>
+walk_around_table_end
+</NAME>
+
+<DESCRIPTION>
+Use the right hand’s contact with the outer face of `table_short1` (surface 3 at y = 1.50 m) to guide the robot around the clutter. Six floor steps allow for the diagonal approach. Two more steps while the hand stays planted let the feet advance past the table end. After release, six steps allow the robot to reach the goal in double support. The sequence uses 21 modes.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Walk around the outer end of table_short1 to the far-side goal."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    walk(plan, 6)
+    append_mode(plan, right_ee=(3, 1))
+    walk(plan, 2)
+    append_mode(plan, right_ee=())
+    walk(plan, 6)
+
+    assert all(contact[-1] == 1 for seq in plan.values() for contact in seq if contact)
+    return plan
+>>>>>>> REPLACE
+</DIFF>

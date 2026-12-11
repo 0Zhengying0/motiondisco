@@ -1,0 +1,48 @@
+<NAME>
+braced_ascent_paired_grasp
+</NAME>
+
+<DESCRIPTION>
+Carry the crate into position before planting it on the table. Three carrying steps give the solver room to choose a placement below the banana while both hands control the crate. Lead with the right foot onto the table, then lead with the left foot onto the crate. Keep the right hand braced on the table until the left foot lands. Once both feet are planted on the crate, engage both banana faces in the same mode so the solver can coordinate the final reach that previously left the right hand 3 cm short.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Carry the crate to the table, then slide it into climbing position.
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, crate=free)
+    walk(plan, 2)
+    append_mode(plan, crate=(6, 2, 2))
+    walk(plan, 2)
+    append_mode(plan, crate=(6, 2, 1), left_ee=free)
+=======
+    # Carry the crate to its final foothold position before setting it down.
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, crate=free)
+    walk(plan, 3)
+    append_mode(plan, crate=(6, 2, 1))
+    append_mode(plan, left_ee=free)
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    walk(plan, 2)
+    step_onto(crate_top)
+
+    # Keep both soles planted as each hand closes on its banana face.
+    append_mode(plan, right_ee=(11, 1))
+    append_mode(plan, left_ee=(9, 1))
+    return plan
+=======
+    walk(plan, 2)
+    append_mode(plan, right_ee=table_top)
+    append_mode(plan, left_sole=free)
+    append_mode(plan, left_sole=crate_top)
+    append_mode(plan, right_ee=free)
+    append_mode(plan, right_sole=free)
+    append_mode(plan, right_sole=crate_top)
+
+    # Close both hands after establishing double support below the banana.
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    assert all(contact[-1] == 1 for seq in plan.values() for contact in seq if contact)
+    return plan
+>>>>>>> REPLACE
+</DIFF>

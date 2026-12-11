@@ -53,7 +53,7 @@ import os
 from typing import Any, Dict, Optional
 
 SCORE_MODE_ENV = "SHINKA_SCORE_MODE"
-SCORE_MODES = ("legacy", "quality")
+SCORE_MODES = ("legacy", "quality", "strict_progress")
 
 # Outcome scorers whose value should be maximized. Everything else is a
 # residual / cost (lower is better).
@@ -123,6 +123,31 @@ def task_quality(task: Any, results: Optional[Dict[str, Any]]) -> Optional[float
     return 1.0 / (1.0 + max(value, 0.0))
 
 
+def _kso_progress(diagnosis: Optional[Dict[str, Any]]) -> float:
+    diag = diagnosis or {}
+    if diag.get("kind") == "goal_missed":
+        residuals = diag.get("goal_residuals") or {}
+        miss = max((float(r.get("distance") or 0.0) for r in residuals.values()), default=0.0)
+        return PARTIAL_BAND * (0.9 + 0.1 / (1.0 + miss))
+    ev_total, ev_ok = diag.get("events_total"), diag.get("events_feasible")
+    if ev_total:
+        progress = float(ev_ok or 0) / float(ev_total)
+    else:
+        last, total = diag.get("last_feasible_modes"), diag.get("total_modes")
+        progress = (last / total) if last and total else 0.0
+    return PARTIAL_BAND * 0.9 * min(1.0, progress)
+
+
+def strict_progress_score(goal_match, n_modes, kso_feasible, diagnosis, to_converged, to_cost):
+    """Rank search parents using the observed KSO prefix and strict TO status."""
+    if not goal_match or n_modes < 2:
+        return 0.0
+    if kso_feasible is not True:
+        return _kso_progress(diagnosis)
+    base = 1.0 if to_converged else 0.5
+    return base + 0.25 * legacy_score(to_cost)
+
+
 def quality_score(
     *,
     goal_match: bool,
@@ -144,18 +169,7 @@ def quality_score(
     if not goal_match or n_modes < 2:
         return 0.0
     if not kso_feasible:
-        diag = kso_diagnosis or {}
-        if diag.get("kind") == "goal_missed":
-            residuals = diag.get("goal_residuals") or {}
-            miss = max((float(r.get("distance") or 0.0) for r in residuals.values()), default=0.0)
-            return PARTIAL_BAND * (0.9 + 0.1 / (1.0 + miss))
-        ev_total, ev_ok = diag.get("events_total"), diag.get("events_feasible")
-        if ev_total:
-            progress = float(ev_ok or 0) / float(ev_total)
-        else:
-            last, total = diag.get("last_feasible_modes"), diag.get("total_modes")
-            progress = (last / total) if last and total else 0.0
-        return PARTIAL_BAND * 0.9 * min(1.0, progress)
+        return _kso_progress(kso_diagnosis)
     if to_disabled:
         return PARTIAL_BAND + (1 - PARTIAL_BAND) * (kso_task_quality or 0.0)
     if (

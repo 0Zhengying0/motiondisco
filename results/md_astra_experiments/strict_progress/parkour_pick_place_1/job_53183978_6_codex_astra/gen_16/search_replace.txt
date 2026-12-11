@@ -1,0 +1,44 @@
+<NAME>
+carry_via_floor_waypoint
+</NAME>
+
+<DESCRIPTION>
+Carry the box around the +Y side of the short table. Set it on the floor midway and keep the left hand on it while the right hand touches the table’s +Y face. That simultaneous contact gives the solver a waypoint tied to both the box and the obstacle. Re-establish the original side grasp before lifting. Both feet use the floor throughout, with five steps available before the waypoint and seven for the carry to the tall table. Two steps after release let the base reach its target independently of the placement grasp. The expanded plan has 30 modes. IK and TO feasibility are unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Stage the box on the short table before freeing the hands.
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Reach the +Y side of the short table, then round the corner.
+    walk(plan, 5)
+    append_mode(plan, right_ee=(3, 1))
+    append_mode(plan, right_ee=())
+    walk(plan, 5)
+
+    # Regrasp from the destination side and carry to the tall table.
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 4)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+=======
+    # Set the box down within arm's reach of the table's +Y side.
+    walk(plan, 5)
+    append_mode(plan, white_box=(6, 1, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(3, 1))
+    append_mode(plan, right_ee=())
+
+    # Restore the two-handed grasp while the floor still supports the box.
+    append_mode(plan, right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 7)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 2)
+>>>>>>> REPLACE
+</DIFF>

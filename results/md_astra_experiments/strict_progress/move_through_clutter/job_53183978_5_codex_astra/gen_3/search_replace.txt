@@ -1,0 +1,32 @@
+<NAME>
+walk_around_positive_y_end
+</NAME>
+
+<DESCRIPTION>
+Use the right hand on the outer face of `table_short1` at y = 1.50 m as a waypoint. This gives the solver a direction for the detour. Allow seven floor steps to approach, two steps while the hand is planted to round the table end, and seven steps after release to reach the goal. Each lifted foot returns to the floor, and both boxes stay on their original floor supports. The plan has 22 modes and ends with both soles sticking to the floor. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Walk around the positive-y end of table_short1 to the far side."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    walk(plan, 7)
+    append_mode(plan, right_ee=(3, 1))
+    walk(plan, 2)
+    append_mode(plan, right_ee=())
+    walk(plan, 7)
+
+    return plan
+>>>>>>> REPLACE
+</DIFF>

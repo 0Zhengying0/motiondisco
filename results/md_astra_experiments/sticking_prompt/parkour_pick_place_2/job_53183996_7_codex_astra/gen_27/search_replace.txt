@@ -1,0 +1,22 @@
+<NAME>
+palm_supported_step_up
+</NAME>
+
+<DESCRIPTION>
+Keep the solved prefix through mode 32. Release the left foot one mode before planting the right foot on the short table. Both palms then support the robot during the 0.73 m climb, giving it a mode to raise its hips and tuck its legs. Once the right foot lands, release one palm so the torso can rise as the left foot joins it. The revised plan uses 44 modes and retains the final box contact `(6, 8, 1)`. IK feasibility and trajectory cost still require evaluation.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=short_top, left_sole=())
+    append_mode(plan, left_sole=short_top)
+    append_mode(plan, left_ee=(), right_ee=())
+=======
+    append_mode(plan, right_sole=())
+    append_mode(plan, left_sole=())
+    append_mode(plan, right_sole=short_top)
+    append_mode(plan, right_ee=())
+    append_mode(plan, left_sole=short_top, left_ee=())
+>>>>>>> REPLACE
+</DIFF>

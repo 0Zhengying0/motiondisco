@@ -1,0 +1,24 @@
+<NAME>
+pause_carry_then_slide_into_place
+</NAME>
+
+<DESCRIPTION>
+Keep modes 0–29 exactly as evaluated. At mode 30, plant the right foot while keeping the left foot planted. This gives the robot double support at the first failing transition. Four more steps allow it to adjust its approach while carrying the box. On touchdown, allow the box to slide on the tall table while both hands guide it through two positioning steps. Then switch the box to sticking contact before releasing it. The proposal uses 45 modes and preserves the required final contact. Solver feasibility remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    walk(plan, 7)
+
+    # Transfer the load in double support, then settle into the goal stance.
+    append_mode(plan, white_box=(6, 8, 1))
+=======
+    walk(plan, 5)
+    walk(plan, 4)
+
+    # Guide the box into position while the tall table supports its weight.
+    append_mode(plan, white_box=(6, 8, 2))
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 8, 1))
+>>>>>>> REPLACE
+</DIFF>

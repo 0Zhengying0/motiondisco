@@ -1,0 +1,62 @@
+<NAME>
+table_edge_transfer
+</NAME>
+
+<DESCRIPTION>
+The plan uses the short table to support the box while the robot changes stance. After a two-handed pickup, the robot sets the box down, frees both hands, and walks around the table’s positive-Y edge. A sliding right-hand contact guides that approach. The robot then re-grasps the box, slides it toward the tall table, and lifts it across the height difference. Both feet use the floor throughout. The 32-mode sequence ends with the requested box contact. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    grasp = {"left_ee": (15, 1), "right_ee": (17, 1)}
+    short_table = (6, 2, 1)
+    tall_table = (6, 8, 1)
+
+    # The box starts within reach. Secure it before lifting it off the floor.
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+    append_mode(plan, white_box=short_table)
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Leave the box supported while rounding the near corner. The +Y side
+    # contact gives the solver a waypoint outside the short table's footprint.
+    walk(plan, 4)
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 2)
+    append_mode(plan, right_ee=())
+
+    # Move the box along the tabletop under a two-handed grasp. Stop the
+    # slide in double support before lifting across the 0.40 m height change.
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 3)
+    append_mode(plan, white_box=short_table)
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+    append_mode(plan, white_box=tall_table)
+    append_mode(plan, left_ee=(), right_ee=())
+
+    return plan
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Return the contact plan and the scene used to generate it."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

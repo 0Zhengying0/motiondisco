@@ -1,0 +1,56 @@
+<NAME>
+table_climb_with_crate_foothold
+</NAME>
+
+<DESCRIPTION>
+Grasp the crate with both feet on the floor, then walk it toward the table and set it down before releasing either hand. Brace both hands on the tabletop for the 0.73 m climb, leading with the left foot. Reposition on the table and brace the left hand on the crate while the right foot steps up. Bringing the left foot alongside it puts both soles at 1.03 m, giving a nominal base height of 1.80 m for the two-handed banana grasp.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Use the crate as the final foothold beneath the banana."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+    table_top = (2, 1)
+    crate_top = (14, 1)
+
+    # Approach in double support before lifting the crate by its sides.
+    walk(plan, 2)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, crate=())
+    walk(plan, 3)
+    append_mode(plan, crate=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Keep both hands braced until both soles have reached the table.
+    append_mode(plan, left_ee=table_top, right_ee=table_top)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=table_top)
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=table_top)
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Approach the crate and retain the hand brace through right-foot landing.
+    walk(plan, 3)
+    append_mode(plan, left_ee=crate_top)
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=crate_top)
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=crate_top)
+
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    assert all(not contact or contact[-1] == 1
+               for seq in plan.values() for contact in seq)
+    return plan
+>>>>>>> REPLACE
+</DIFF>

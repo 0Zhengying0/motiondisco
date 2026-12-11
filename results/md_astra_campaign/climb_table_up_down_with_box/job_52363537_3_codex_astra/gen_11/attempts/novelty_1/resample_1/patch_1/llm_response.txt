@@ -1,0 +1,39 @@
+<NAME>
+push_box_toward_far_edge
+</NAME>
+
+<DESCRIPTION>
+Preserve modes 0–21. At mode 22, contact the box’s back face with the right hand and push it toward the far edge while the tabletop supports its weight. This removes the table-front reach that caused the repeated wrist and waist collisions. Once the box stops, grasp its front face with the left hand, lift it, and take five steps to place it on the floor. The plan uses 39 modes and satisfies the final contact requirements. IK and trajectory feasibility still require evaluation.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Round the +Y edge, then reach the +X face from the far side.
+    walk(plan, 5)
+    append_mode(plan, right_ee=(3, 1))
+    append_mode(plan, right_ee=())
+    walk(plan, 5)
+    append_mode(plan, right_ee=(4, 1))
+    append_mode(plan, right_ee=())
+
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+=======
+    # Approach along the +Y side of the table.
+    walk(plan, 5)
+    append_mode(plan, right_ee=(3, 1))
+    append_mode(plan, right_ee=())
+    walk(plan, 5)
+
+    # Push in +X through the box's back face while its bottom slides.
+    append_mode(plan, right_ee=(12, 1))
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 4)
+
+    # Stop the box and close the opposing grasp before lifting.
+    append_mode(plan, white_box=(6, 2, 1), left_ee=(10, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 5)
+>>>>>>> REPLACE
+</DIFF>

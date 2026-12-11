@@ -1,0 +1,44 @@
+<NAME>
+outer_edge_traverse
+</NAME>
+
+<DESCRIPTION>
+The two tables leave a 0.20 m central gap, and both boxes protrude into it. This plan takes the positive-y route around `table_short1`. It uses the alternating floor steps from `walk` and adds a sliding right-hand contact on the table’s outer face. That contact gives the solver a waypoint on the chosen side while letting it select hand and foot positions. Six approach steps, four edge-following steps, and six departure steps produce 22 modes and finish with both soles planted on the floor.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    walk(plan, 6)
+
+    # Face 3 is the outer face at y = 1.50. It is on the robot's
+    # right when the robot passes the table heading toward positive x.
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 4)
+    append_mode(plan, right_ee=())
+
+    walk(plan, 6)
+    return plan
+
+
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Run the contact-mode-sequence generator. Returns (contact_plan, scene)."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

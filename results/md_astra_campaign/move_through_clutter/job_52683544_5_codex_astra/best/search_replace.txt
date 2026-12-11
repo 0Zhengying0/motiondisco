@@ -1,0 +1,30 @@
+<NAME>
+round_south_table
+</NAME>
+
+<DESCRIPTION>
+Route around the outer face of `table_short2` at y = −1.50. Give the robot seven steps to approach, then keep the left hand planted on face 11 for three steps. The solver can choose a hand position along the 0.70 m face that stays within reach as the feet pass the table. Release the hand and take seven steps toward the goal, ending with both soles planted on the floor.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    walk(plan, 6)
+
+    # Face 3 is the outer face at y = 1.50. It is on the robot's
+    # right when the robot passes the table heading toward positive x.
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 4)
+    append_mode(plan, right_ee=())
+
+    walk(plan, 6)
+=======
+    walk(plan, 7)
+
+    # The table is on the robot's left as it passes along the south side.
+    append_mode(plan, left_ee=(11, 1))
+    walk(plan, 3)
+    append_mode(plan, left_ee=())
+
+    walk(plan, 7)
+>>>>>>> REPLACE
+</DIFF>

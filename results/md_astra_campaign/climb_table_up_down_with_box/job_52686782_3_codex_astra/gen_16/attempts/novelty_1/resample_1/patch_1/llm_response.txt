@@ -1,0 +1,15 @@
+<NAME>
+brief_sticking_brace
+</NAME>
+
+<DESCRIPTION>
+Use a sticking right-hand contact only on crossing step 6, when the right foot is planted and the left foot swings. This keeps the +Y table face as a waypoint and removes the sliding contact responsible for the reported friction violation. The walking sequence and box transfers stay the same. The resulting score requires a solver run.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+        plan["right_ee"][mode] = (3, 2) if 5 <= step <= 8 else ()
+=======
+        plan["right_ee"][mode] = (3, 1) if step == 6 else ()
+>>>>>>> REPLACE
+</DIFF>

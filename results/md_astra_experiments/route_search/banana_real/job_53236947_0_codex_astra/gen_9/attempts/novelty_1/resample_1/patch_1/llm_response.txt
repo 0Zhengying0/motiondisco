@@ -1,0 +1,33 @@
+<NAME>
+shorten_supported_transfers
+</NAME>
+
+<DESCRIPTION>
+Reduce the plan from 29 to 25 modes to give trajectory optimization a better chance of finishing within the time limit. Use two carrying steps before placing the crate. Once both feet reach the table, use two repositioning steps and coordinate the hand changes with those steps. The left hand is braced and both feet are planted before the right foot lifts toward the crate. The final stance and banana grasp are preserved. The shorter sequence still needs IK and TO evaluation.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, crate=())
+    walk(plan, 3)
+    append_mode(plan, crate=(6, 2, 1))
+=======
+    append_mode(plan, crate=())
+    walk(plan, 2)
+    append_mode(plan, crate=(6, 2, 1))
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    append_mode(plan, right_sole=table_top)
+    append_mode(plan, left_ee=(), right_ee=())
+
+    walk(plan, 3)
+    append_mode(plan, left_ee=table_top)
+=======
+    append_mode(plan, right_sole=table_top)
+
+    # Reposition both feet on the table and establish the brace for the crate step.
+    append_mode(plan, left_ee=(), right_ee=(), right_sole=())
+    append_mode(plan, right_sole=table_top, left_sole=())
+    append_mode(plan, left_sole=table_top, left_ee=table_top)
+>>>>>>> REPLACE
+</DIFF>

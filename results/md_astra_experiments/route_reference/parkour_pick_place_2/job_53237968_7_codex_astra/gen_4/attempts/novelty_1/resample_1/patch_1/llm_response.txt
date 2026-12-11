@@ -1,0 +1,20 @@
+<NAME>
+paired_tabletop_regrasp
+</NAME>
+
+<DESCRIPTION>
+After both feet finish adjusting on the low table, close both hands on the staged box in the same mode. The table still supports the box until the next mode, when the two-handed lift begins. This preserves the converged climb and final placement while removing one single-hand contact mode, bringing the plan from 37 modes to 36. The effect on trajectory cost requires evaluation.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Adjust the stance before closing the two-handed grasp.
+    walk(plan, 2)
+    append_mode(plan, left_ee=left_face)
+    append_mode(plan, right_ee=right_face)
+=======
+    # Finish the stance adjustment, then grasp both sides while the box rests.
+    walk(plan, 2)
+    append_mode(plan, left_ee=left_face, right_ee=right_face)
+>>>>>>> REPLACE
+</DIFF>

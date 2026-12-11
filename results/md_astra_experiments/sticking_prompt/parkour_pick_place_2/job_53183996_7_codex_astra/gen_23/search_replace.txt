@@ -1,0 +1,59 @@
+<NAME>
+brace_and_step_before_release
+</NAME>
+
+<DESCRIPTION>
+Regrasp the box on its left and right faces to avoid the reported front-face penetration. Stage it on the short table, brace both hands on the tabletop, and climb before the final carry. Once both feet are on top, take two steps while keeping both hands planted. This reproduces the repair that passed whole-plan IK in one probe. The 46-mode plan ends with the box on surface 8. Trajectory optimization remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    walk(plan, 5)
+    append_mode(plan, right_ee=(3, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, left_ee=(16, 1), right_ee=(18, 1))
+    append_mode(plan, white_box=())
+
+    # Preserve the three solved carrying steps through mode 21.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(1, 1), left_sole=())
+    append_mode(plan, left_sole=(1, 1), right_sole=())
+
+    # End the carry in double support so both hands can release the box.
+    append_mode(plan, right_sole=(1, 1), white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 4)
+    append_mode(plan, right_ee=(9, 1))
+    append_mode(plan, right_ee=())
+
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 6)
+=======
+    walk(plan, 4)
+    append_mode(plan, right_ee=(3, 1))
+    append_mode(plan, right_ee=(), left_ee=(15, 1))
+    append_mode(plan, right_ee=(17, 1))
+    append_mode(plan, white_box=())
+
+    # Set the box down to free both hands for the climb.
+    walk(plan, 5)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    append_mode(plan, left_ee=(2, 1), right_ee=(2, 1))
+
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(2, 1))
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(2, 1))
+
+    # Adjust the stance on the tabletop while both hands still brace it.
+    walk(plan, 2)
+    append_mode(plan, left_ee=(), right_ee=())
+
+    walk(plan, 2)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+>>>>>>> REPLACE
+</DIFF>

@@ -1,0 +1,28 @@
+<NAME>
+lift_crate_on_unload
+</NAME>
+
+<DESCRIPTION>
+Lift the crate as the right sole leaves it, with the left sole planted on the table and both hands already gripping the crate. This removes the mode that required the robot to balance on the table while holding the crate against the floor, where the solver reported a 0.46 m gap. Set the crate on the tabletop before landing the right foot so the solver can choose a foothold clear of the crate. Both feet then start the final climb from the table. The crate top is about 1.03 m high, giving a nominal standing base height of 1.80 m near the 1.82 m target.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, right_sole=())
+    append_mode(plan, crate=(), right_sole=(2, 1))
+
+    # Carry the crate into position and set its bottom on the tabletop.
+    walk(plan, 2)
+    append_mode(plan, crate=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+=======
+    # Lift from the split stance as the right foot unloads the crate.
+    append_mode(plan, right_sole=(), crate=())
+    append_mode(plan, crate=(6, 2, 1))
+
+    # Keep both grips until the right foot has landed beside the crate.
+    append_mode(plan, right_sole=(2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 2)
+>>>>>>> REPLACE
+</DIFF>

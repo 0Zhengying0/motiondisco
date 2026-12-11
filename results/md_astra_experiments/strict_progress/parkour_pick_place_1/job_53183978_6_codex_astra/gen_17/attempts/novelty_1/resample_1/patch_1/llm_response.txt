@@ -1,0 +1,50 @@
+<NAME>
+push_box_along_short_table
+</NAME>
+
+<DESCRIPTION>
+Use the short table to support the box while the robot rounds its −Y side. After staging the box, the robot approaches that side with both hands free. Its left hand then follows the table edge while its right palm pushes the box’s −X face toward the destination-facing +X edge. Both feet step on the floor throughout. The robot restores the opposing-hand grasp before lifting and gets six carrying steps to reach the tall table. Two steps after release let it settle at the base target independently of the box. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, white_box=())
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    walk(plan, 4)
+    append_mode(plan, right_ee=(3, 1))
+    append_mode(plan, right_ee=())
+    walk(plan, 4)
+
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 4)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+=======
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Approach the -Y side while the box rests on the short table.
+    walk(plan, 5)
+    append_mode(plan, left_ee=(5, 2))
+    append_mode(plan, right_ee=(18, 1))
+
+    # Push toward +X with the table carrying the box's weight.
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 2, 1), left_ee=(), right_ee=())
+
+    # Adjust the stance at the corner before taking the box's weight.
+    walk(plan, 2)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 6)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 2)
+>>>>>>> REPLACE
+</DIFF>

@@ -1,0 +1,50 @@
+<NAME>
+climb_and_reposition_crate
+</NAME>
+
+<DESCRIPTION>
+Use the crate twice. First, plant the right foot on the floor-supported crate and use the tabletop for hand support while stepping the left foot onto the table. Grasp the crate in this split stance, unload the right foot, and lift the crate while bringing that foot onto the table. Two tabletop steps give the solver room to place the crate below the banana. With both feet on the relocated crate, the nominal base height is 0.73 + 0.30 + 0.77 = 1.80 m, close to the 1.82 m target for the final grasp.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+    walk(plan, 2)
+
+    # Use the crate as a step to reach the near edge of the table.
+    append_mode(plan, left_ee=(2, 1))
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(14, 1))
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(2, 1))
+
+    # Secure the crate while one foot is still on the lower support.
+    append_mode(plan, right_ee=(17, 1), left_ee=())
+    append_mode(plan, left_ee=(15, 1))
+    append_mode(plan, right_sole=())
+    append_mode(plan, crate=(), right_sole=(2, 1))
+
+    # Carry the crate into position and set its bottom on the tabletop.
+    walk(plan, 2)
+    append_mode(plan, crate=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Step up one foot at a time, then grasp the two banana faces.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(14, 1))
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(14, 1))
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    return plan
+>>>>>>> REPLACE
+</DIFF>

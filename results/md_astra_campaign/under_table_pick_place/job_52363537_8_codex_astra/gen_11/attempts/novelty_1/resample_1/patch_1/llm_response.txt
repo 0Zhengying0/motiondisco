@@ -1,0 +1,41 @@
+<NAME>
+slide_box_clear_before_lift
+</NAME>
+
+<DESCRIPTION>
+Grasp the box on its left and right faces and slide it toward the open front of the table. The box needs about 0.39 m of travel to clear the tabletop edge. Two steps during the slide let the robot shift its stance while the floor supports the load. After lifting, two more steps let the robot approach the tabletop, set the box down, and slide it to the target before releasing it. The plan uses 18 modes and ends with the required sticking contact.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Pull the box clear of the table opening, then lift and place it."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    walk(plan, 2)
+    append_mode(plan, left_ee=(27, 1), right_ee=(29, 1))
+
+    # Keep both hands on the box while drawing it out along the floor.
+    append_mode(plan, white_box=(6, 1, 2))
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 1, 1))
+
+    # Lift in double support, then reposition for the tabletop reach.
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, white_box=(6, 2, 2))
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+>>>>>>> REPLACE
+</DIFF>

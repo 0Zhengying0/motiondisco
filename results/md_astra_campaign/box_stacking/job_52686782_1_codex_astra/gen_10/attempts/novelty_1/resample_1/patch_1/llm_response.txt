@@ -1,0 +1,48 @@
+<NAME>
+upper_pair_first
+</NAME>
+
+<DESCRIPTION>
+Place green on white at tabletop height, then grasp white and lift both boxes onto yellow. Green stays supported by white throughout the second transfer. This reaches the full stack height while lowering the highest required hand contact by about 0.25 m. Both lifts use double support, and the robot can reposition its feet between grasps. The remaining uncertainty is whether the trajectory optimizer can lift the pair without green slipping or tipping.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    # Approach the two neighboring boxes and assemble the upper pair.
+    walk(plan, 2)
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    append_mode(plan, green_box=())
+    append_mode(plan, green_box=(6, 14, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Choose a stance that serves both the white grasp and the yellow landing.
+    walk(plan, 2)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+
+    # Only white leaves its support. Green rides on white's top face.
+    append_mode(plan, white_box=())
+    append_mode(plan, white_box=(6, 20, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    return plan
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Return the contact plan and its scene."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

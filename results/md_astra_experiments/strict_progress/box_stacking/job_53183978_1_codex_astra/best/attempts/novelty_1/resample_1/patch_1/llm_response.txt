@@ -1,0 +1,26 @@
+<NAME>
+planted_green_transfer
+</NAME>
+
+<DESCRIPTION>
+Use two approach steps to reach a stance near both green and white. Their centers are only 0.31 m apart, so the robot can attempt the first transfer with both feet planted while its hands carry green onto white. Keep the two walking steps for the heavier transfer, with both hands gripping white and green supported on top. This reduces the plan from 19 modes to 15 to give trajectory optimization a better chance of finishing. Feasibility of the shorter plan is unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Approach green and grasp its opposing side faces before lifting.
+    walk(plan, 3)
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    append_mode(plan, green_box=())
+    walk(plan, 2)
+    append_mode(plan, green_box=(6, 14, 1))
+=======
+    # Approach a stance from which both green and white are reachable.
+    walk(plan, 2)
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+
+    # Keep both feet planted while lifting green and placing it on white.
+    append_mode(plan, green_box=())
+    append_mode(plan, green_box=(6, 14, 1))
+>>>>>>> REPLACE
+</DIFF>

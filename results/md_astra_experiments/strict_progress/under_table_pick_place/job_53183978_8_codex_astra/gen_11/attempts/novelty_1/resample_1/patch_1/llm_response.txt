@@ -1,0 +1,51 @@
+<NAME>
+floor_draw_rim_slide
+</NAME>
+
+<DESCRIPTION>
+The starting program identifies the floor as the box’s initial support. This plan uses that support to draw the box out through the table’s open, negative-x side. Both hands grip opposing faces while the feet reposition on the floor. The hands then carry the box through the change in height. Once the box reaches the tabletop, a supported slide lets it reach the center without requiring the robot to hold it aloft at full reach.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    # Approach the opening and grip the box on its opposing y faces.
+    walk(plan, 3)
+    append_mode(plan, left_ee=(27, 1), right_ee=(29, 1))
+
+    # Keep the weight on the floor while drawing the box clear of the lip.
+    append_mode(plan, white_box=(6, 1, 2))
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 1, 1))
+
+    # Lift from double support, retaining both grips during the approach
+    # to the tabletop. Every footfall remains on the floor.
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 2, 1))
+
+    # Transfer the weight to the tabletop before pushing toward the center.
+    append_mode(plan, white_box=(6, 2, 2))
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

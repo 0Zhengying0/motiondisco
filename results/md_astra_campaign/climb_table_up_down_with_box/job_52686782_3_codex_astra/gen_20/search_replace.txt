@@ -1,0 +1,31 @@
+<NAME>
+shift_two_steps_to_tabletop
+</NAME>
+
+<DESCRIPTION>
+Take two steps while the left palm guides the box across the tabletop, then stop in double support before grasping the box from both sides. Use five steps for the carry to the far-side floor. This tests a shorter slide than the three-step version that scored 0.08 and showed a sliding-friction residual. The table supports the box for more of the transfer, while the robot retains one more carrying step than in that trial. The score for this variant is unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Push from the lid with both soles planted, then stop the box.
+    append_mode(plan, left_ee=(8, 1))
+    append_mode(plan, white_box=(6, 2, 2))
+    append_mode(plan, white_box=(6, 2, 1))
+=======
+    # Guide the box along the tabletop and stop it in double support.
+    append_mode(plan, left_ee=(8, 1))
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 2, 1))
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    append_mode(plan, white_box=())
+    walk(plan, 6)
+    append_mode(plan, white_box=(6, 1, 1))
+=======
+    append_mode(plan, white_box=())
+    walk(plan, 5)
+    append_mode(plan, white_box=(6, 1, 1))
+>>>>>>> REPLACE
+</DIFF>

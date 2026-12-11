@@ -1,0 +1,33 @@
+<NAME>
+table_end_detour
+</NAME>
+
+<DESCRIPTION>
+Route the robot around the positive-y end of `table_short1`. A brief right-hand contact on its outer face gives the solver a waypoint beyond the cluttered center gap. Seven floor steps on each side of the waypoint allow room for the lateral detour. Two steps during hand contact carry the robot past the table end. The plan has 22 modes and finishes with both soles planted on the floor.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Walk around the positive-y end of table_short1 to the far side."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    walk(plan, 7)
+    append_mode(plan, right_ee=(3, 1))
+    walk(plan, 2)
+    append_mode(plan, right_ee=())
+    walk(plan, 7)
+
+    return plan
+>>>>>>> REPLACE
+
+</DIFF>

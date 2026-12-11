@@ -1,0 +1,41 @@
+<NAME>
+stage_crate_at_table_edge
+</NAME>
+
+<DESCRIPTION>
+Keep the left hand braced on the table until the right hand contacts the crate. Then take the left grip, lift the crate as the right foot unloads, and set it on the near edge of the tabletop. Release both grips before the right foot lands. This gives the solver freedom to position the arms during the transition that failed at mode 13. Once both feet are on the table, push the crate from its back face toward the banana and let it settle before stepping onto it.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Secure the crate while one foot is still on the lower support.
+    append_mode(plan, right_ee=(17, 1), left_ee=())
+    append_mode(plan, left_ee=(15, 1))
+    # Lift from the split stance as the right foot unloads the crate.
+    append_mode(plan, right_sole=(), crate=())
+    append_mode(plan, crate=(6, 2, 1))
+
+    # Keep both grips until the right foot has landed beside the crate.
+    append_mode(plan, right_sole=(2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 2)
+=======
+    # Keep the table brace while the right hand takes the first side grip.
+    append_mode(plan, right_ee=(17, 1))
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(15, 1))
+
+    # The left foot supports the lift. The table supports the crate at release.
+    append_mode(plan, right_sole=(), crate=())
+    append_mode(plan, crate=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    append_mode(plan, right_sole=(2, 1))
+
+    # Push from the near (-x) face to position the crate under the banana.
+    append_mode(plan, right_ee=(18, 1))
+    append_mode(plan, crate=(6, 2, 2))
+    walk(plan, 2)
+    append_mode(plan, crate=(6, 2, 1))
+    append_mode(plan, right_ee=())
+>>>>>>> REPLACE
+</DIFF>

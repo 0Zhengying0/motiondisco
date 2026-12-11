@@ -1,0 +1,47 @@
+<NAME>
+top_pair_first
+</NAME>
+
+<DESCRIPTION>
+Place green on white while both boxes are near tabletop height. Then grasp white and lift the pair onto yellow, keeping green’s bottom in sticking contact with white’s top throughout the transfer. This order lowers the highest required hand contact by about 0.25 m. The robot can reposition its feet before each grasp and keep both soles planted during each lift. The remaining uncertainty is whether the side grasp on white can carry the combined load. Solver feasibility and score are unverified.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    # Green stays on white when white becomes the payload for the second lift.
+    transfers = (
+        # Payload, left face, right face, destination top
+        ("green_box", 9, 11, 14),
+        ("white_box", 15, 17, 20),
+    )
+
+    for payload, left_face, right_face, destination_top in transfers:
+        # Give the solver a double-support stance for both pickup and placement.
+        walk(plan, 3)
+        append_mode(plan, left_ee=(left_face, 1), right_ee=(right_face, 1))
+        append_mode(plan, **{payload: ()})
+        append_mode(plan, **{payload: (6, destination_top, 1)})
+        append_mode(plan, left_ee=(), right_ee=())
+
+    return plan
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Run the contact-mode-sequence generator. Returns (contact_plan, scene)."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

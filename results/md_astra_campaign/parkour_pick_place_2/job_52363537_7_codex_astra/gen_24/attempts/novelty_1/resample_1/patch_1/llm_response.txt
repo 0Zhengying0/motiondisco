@@ -1,0 +1,41 @@
+<NAME>
+tabletop_mount_before_transfer
+</NAME>
+
+<DESCRIPTION>
+Stage the box on the short table, then use both palms on the tabletop to support the climb. Releasing both feet before planting the first foot on top lets the solver raise the pelvis without requiring a stance that spans the full 0.73 m height difference. Once both feet are on the short table, the robot can regrasp the box and carry it toward the tall table. This changes the support height at the placement where repeated solves left both feet above the floor. The palm-supported climb is the part that still needs solver verification.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Round the positive-y corner while the short table supports the box.
+    walk(plan, 3)
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 3)
+    append_mode(plan, right_ee=())
+
+    # Keep both hands on the box as its bottom slides over the tabletop.
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 3)
+
+    # Lift clear of the short table before approaching the final placement.
+    append_mode(plan, white_box=())
+    walk(plan, 5)
+=======
+    # Brace on the tabletop while the staged box rests on its own.
+    walk(plan, 3)
+    append_mode(plan, left_ee=(2, 1), right_ee=(2, 1))
+    append_mode(plan, right_sole=())
+    append_mode(plan, left_sole=())
+    append_mode(plan, right_sole=(2, 1))
+    append_mode(plan, left_sole=(2, 1))
+    append_mode(plan, **hands_free)
+
+    # Reposition on the short table, pick up the box, and approach the target.
+    walk(plan, 2)
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+>>>>>>> REPLACE
+</DIFF>

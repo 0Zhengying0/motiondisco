@@ -1,0 +1,34 @@
+<NAME>
+shift_step_before_regrasp
+</NAME>
+
+<DESCRIPTION>
+Use the left-foot-first climb from the prior plan whose first 29 modes passed IK. Move one tabletop step from the carry to the approach, giving the solver four steps to position both feet while the box rests on the low table. Then grasp both sides together, lift, and take two steps so each foot can advance once before placement. This shortens the carry where the right palm repeatedly tilted and slipped. The tall-table placement still occurs with both feet planted. IK and TO feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=low_top)
+    append_mode(plan, right_ee=(), left_sole=())
+    append_mode(plan, left_sole=low_top)
+    append_mode(plan, left_ee=())
+
+    walk(plan, 3)
+    append_mode(plan, right_ee=box_right)
+    append_mode(plan, left_ee=box_left)
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+=======
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=low_top)
+    append_mode(plan, left_ee=(), right_sole=())
+    append_mode(plan, right_sole=low_top)
+    append_mode(plan, right_ee=())
+
+    walk(plan, 4)
+    append_mode(plan, left_ee=box_left, right_ee=box_right)
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+>>>>>>> REPLACE
+</DIFF>

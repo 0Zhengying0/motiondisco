@@ -1,0 +1,45 @@
+<NAME>
+stage_box_on_short_table
+</NAME>
+
+<DESCRIPTION>
+Use the short table as a temporary support. The robot lifts the box with both hands, sets it down, and walks around the table with its hands free. A brief right-hand contact on the table’s positive-y face gives the solver a waypoint on that side. The robot then regrips the box and takes seven floor steps before placing it on the tall table. The plan uses 35 modes and ends with the required box contact `(6, 8, 1)`. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Transfer the box via the short table while keeping both feet on floor supports."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    # Lift from the floor and stage the box on the short table.
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Pass along the positive-y side while the table supports the box.
+    walk(plan, 5)
+    append_mode(plan, right_ee=(3, 1))
+    append_mode(plan, right_ee=())
+    walk(plan, 4)
+
+    # Regrip, carry to the tall table, and release after touchdown.
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 7)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+>>>>>>> REPLACE
+</DIFF>

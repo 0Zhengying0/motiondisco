@@ -1,0 +1,31 @@
+<NAME>
+walk_around_south_table
+</NAME>
+
+<DESCRIPTION>
+Route the robot around the negative-y end of `table_short2`. Seven approach steps give it room to reach the outer face at y = −1.50. Sliding the left hand along that face for three steps guides the crossing toward positive x. After release, seven floor steps give the robot room to return to the centerline and finish with both soles planted. The plan uses 23 modes.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    walk(plan, 7)
+    append_mode(plan, left_ee=(11, 2))
+    walk(plan, 3)
+    append_mode(plan, left_ee=())
+    walk(plan, 7)
+
+    return plan
+>>>>>>> REPLACE
+</DIFF>

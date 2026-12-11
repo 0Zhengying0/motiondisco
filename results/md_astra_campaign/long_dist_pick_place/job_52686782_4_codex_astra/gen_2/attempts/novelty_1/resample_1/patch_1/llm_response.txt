@@ -1,0 +1,31 @@
+<NAME>
+two_hand_carry_to_table
+</NAME>
+
+<DESCRIPTION>
+Grasp the box on its left and right faces while the floor supports it. Lift it with both feet planted, then keep the grasp through six walking steps for the roughly 2 m approach. Place the box in double support and release both hands one mode later. The 12-mode plan ends with the box’s bottom face sticking to the tabletop.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Carry the yellow box from the floor to the distant table."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    append_mode(plan, yellow_box=())
+    walk(plan, 6)
+    append_mode(plan, yellow_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+>>>>>>> REPLACE
+</DIFF>

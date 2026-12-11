@@ -1,0 +1,49 @@
+<NAME>
+stage_box_and_climb
+</NAME>
+
+<DESCRIPTION>
+Keep the grasp and walking sequence that solved through mode 16. At mode 17, set the box on the short table. This frees both hands to brace on the tabletop while the robot climbs one foot at a time. Once both feet are on the short table, regrasp the box and carry it to the tall table. The final placement then requires only a 0.40 m rise between tabletops. The hand-assisted climb is the main unverified transition.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    walk(plan, 2)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 10)
+
+    # Park the box before transferring both hands to the tabletop.
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    append_mode(plan, left_ee=(2, 1), right_ee=(2, 1))
+
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(2, 1))
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(2, 1))
+
+    # Adjust the stance on the short table before picking the box back up.
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 2)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+>>>>>>> REPLACE
+</DIFF>

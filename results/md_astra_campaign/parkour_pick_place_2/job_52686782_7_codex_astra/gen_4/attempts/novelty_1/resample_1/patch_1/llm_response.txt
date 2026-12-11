@@ -1,0 +1,48 @@
+<NAME>
+stage_box_and_walk_around
+</NAME>
+
+<DESCRIPTION>
+Stage the box on the short table, then walk around its +Y side while guiding the box across the top. A right-hand contact on the table’s +Y face gives the solver a waypoint around the corner. Both feet stay on the floor, avoiding the 0.73 m climb. At the tall table, release the far-side grip and use the near-side hand to slide the box to its target before releasing it. The sequence uses 34 modes.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    # Lift from the floor and stage the box on the short table.
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 2, 1))
+
+    # Keep the near-side grip while rounding the +Y corner.
+    append_mode(plan, right_ee=(), white_box=(6, 2, 2))
+    walk(plan, 4)
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 4)
+
+    # Secure the box again before lifting it to the tall table.
+    append_mode(plan, right_ee=(), white_box=(6, 2, 1))
+    append_mode(plan, right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 4)
+    append_mode(plan, white_box=(6, 8, 1))
+
+    # Push inward from the accessible side, settle the box, and let go.
+    append_mode(plan, right_ee=(), white_box=(6, 8, 2))
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=())
+    return plan
+>>>>>>> REPLACE
+</DIFF>

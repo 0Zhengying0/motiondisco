@@ -1,0 +1,47 @@
+<NAME>
+one_hand_tabletop_guide
+</NAME>
+
+<DESCRIPTION>
+Keep modes 0–17 exactly as evaluated. At mode 18, replant the right foot and release the right hand, whose continued grasp coincided with the reported arm and torso collisions. Let the short table support the box while the left hand guides it. A right-hand contact on the tall table’s positive-y face gives the solver a waypoint before the two-handed lift. After set-down, release the right hand so the left hand can push the box inward from its positive-y face. The final box contact is `(6, 8, 1)`. Solver feasibility remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Guide the supported box along the tabletop with both hands.
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 5)
+    append_mode(plan, white_box=(6, 2, 1))
+
+    # Lift across the height change, then use the tall top for the
+    # final adjustment before releasing the box in double support.
+    append_mode(plan, white_box=())
+    walk(plan, 4)
+    append_mode(plan, white_box=(6, 8, 2))
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+=======
+    # Preserve the first swing, then free the right arm as the foot lands.
+    append_mode(plan, white_box=(6, 2, 2))
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(1, 1), right_ee=())
+
+    # Guide the supported box until the tall table's near side is reachable.
+    walk(plan, 3)
+    append_mode(plan, right_ee=(9, 1), white_box=(6, 2, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(17, 1))
+
+    # Lift with both hands and set down within reach on the tall table.
+    append_mode(plan, white_box=())
+    walk(plan, 4)
+    append_mode(plan, white_box=(6, 8, 2))
+
+    # Push inward from the positive-y face while the tabletop bears the load.
+    append_mode(plan, right_ee=())
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=())
+>>>>>>> REPLACE
+</DIFF>

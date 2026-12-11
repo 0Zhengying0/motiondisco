@@ -1,0 +1,114 @@
+--- a/original.py
++++ b/original.py
+@@ -1,89 +1,58 @@
+ # Fixed (not evolved): rewrites of the block below that dropped their own
+ # typing import failed with "name 'List' is not defined".
+ from __future__ import annotations
+ 
+ from typing import Any, Dict, List, Tuple
+ 
+ # EVOLVE-BLOCK-START
+-"""
+-Contact-mode-sequence generator for humanoid loco-manipulation.
+-
+-Only this one function is evolved by ShinkaEvolve. The notation, the
+-task, the scene IDs and how plans are judged are described in the
+-system prompt.
+-
+-A `contact_mode_seq` is a dict of channels -> list of contact tuples
+-(one entry per mode). Channels are:
+-
+-    "left_ee", "right_ee"     : (env_id, contact_type)            or () for free
+-    "left_sole", "right_sole" : (env_id, contact_type)            or () for free
+-    "<object_label>"          : (self_id, env_id, contact_type)   or () for free
+-
+-contact_type: 1 = sticking, 2 = sliding (see the system prompt).
+-All channels in the dict must have the same length (= number of modes).
+-
+-Helpers available in this module's namespace (do NOT redefine):
+-
+-    get_initial_mode() -> Dict[str, List[Tuple]]
+-        Returns the scene's initial contact mode as a single-mode
+-        contact_mode_seq (length-1 channel lists). Use this as mode 0
+-        of your plan and append further modes from there.
+-
+-    append_mode(plan, **channel_updates) -> None
+-        Appends one new mode to ``plan``. Channels not mentioned
+-        keep their previous value.
+-
+-    walk(plan, n_steps) -> None
+-        Optional shorthand: appends n_steps alternating steps (right
+-        foot lifts first), finishing in double support on the same
+-        surfaces.
+-"""
+-
+-
+ def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+-    """Carry the box around the short table and place it on the tall table."""
+     plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+ 
+-    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
++    box_left = (15, 1)
++    box_front = (16, 1)
++    box_right = (17, 1)
++    box_back = (18, 1)
++    on_short = (6, 2, 1)
++    on_tall = (6, 8, 1)
++
++    # Preserve the solved prefix through the second short-table placement.
++    append_mode(plan, left_ee=box_left, right_ee=box_right)
+     append_mode(plan, white_box=())
+     walk(plan, 10)
+-
+-    append_mode(plan, white_box=(6, 2, 1))
++    append_mode(plan, white_box=on_short)
+     append_mode(plan, left_ee=(), right_ee=())
+     walk(plan, 5)
+-
+     append_mode(plan, right_ee=(3, 2))
+     walk(plan, 2)
+-    append_mode(plan, left_ee=(15, 1))
++    append_mode(plan, left_ee=box_left)
+     append_mode(plan, right_ee=())
+-    append_mode(plan, right_ee=(17, 1))
++    append_mode(plan, right_ee=box_right)
+     append_mode(plan, white_box=())
+     walk(plan, 4)
++    append_mode(plan, white_box=on_short)
+ 
+-    # Guide the supported box along the short table from beside the tall table.
+-    append_mode(plan, white_box=(6, 2, 1))
+-    append_mode(plan, right_ee=())
+-    append_mode(plan, right_ee=(9, 2), white_box=(6, 2, 2))
++    # Facing -Y, the robot's left hand aligns with +X and its right with -X.
++    append_mode(plan, left_ee=(), right_ee=())
+     walk(plan, 2)
++    append_mode(plan, left_ee=box_front, right_ee=box_back)
++    append_mode(plan, white_box=())
++    walk(plan, 3)
++    append_mode(plan, white_box=on_tall)
+ 
+-    append_mode(plan, right_ee=(), white_box=(6, 2, 1))
+-    append_mode(plan, right_ee=(17, 1))
+-    append_mode(plan, white_box=())
+-    walk(plan, 2)
+-    append_mode(plan, white_box=(6, 8, 1))
++    # Let the table carry the load while one palm pushes the box inward.
+     append_mode(plan, left_ee=(), right_ee=())
++    append_mode(plan, left_ee=box_left, white_box=(6, 8, 2))
++    append_mode(plan, left_ee=(), white_box=on_tall)
+     return plan
+-
+-
+ # EVOLVE-BLOCK-END
+ 
+ 
+ # This part remains fixed (not evolved)
+ from env import append_mode, get_default_scene, get_initial_mode, walk
+ 
+ 
+ def run_planning():
+     """Run the contact-mode-sequence generator. Returns (contact_plan, scene)."""
+     scene = get_default_scene()
+     contact_plan = generate_contact_plan(scene)
+     return contact_plan, scene

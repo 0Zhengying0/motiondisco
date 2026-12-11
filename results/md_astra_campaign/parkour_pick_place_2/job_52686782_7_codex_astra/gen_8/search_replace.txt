@@ -1,0 +1,46 @@
+<NAME>
+carry_around_short_table
+</NAME>
+
+<DESCRIPTION>
+Keep the two-handed pickup that passed the initial IK check. Carry the box in two walking segments, with a floor set-down between them. While the box rests, the right hand touches the short table’s +Y face and the left hand stays on the box. This gives the solver a waypoint around the side where the robot can keep both feet on the floor. At the tall table, the robot can set the box down near the edge and push it inward with one hand, reducing the reach required during the two-handed carry.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Carry the box around the +Y side and slide it into place on the tall table."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 5)
+
+    # Keep the box supported while the right hand reaches the short table's side.
+    append_mode(plan, white_box=(6, 1, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(3, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(17, 1))
+
+    append_mode(plan, white_box=())
+    walk(plan, 6)
+    append_mode(plan, white_box=(6, 8, 1))
+
+    # The tall table bears the load while the left hand pushes the box inward.
+    append_mode(plan, right_ee=())
+    append_mode(plan, white_box=(6, 8, 2))
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=())
+    return plan
+>>>>>>> REPLACE
+</DIFF>

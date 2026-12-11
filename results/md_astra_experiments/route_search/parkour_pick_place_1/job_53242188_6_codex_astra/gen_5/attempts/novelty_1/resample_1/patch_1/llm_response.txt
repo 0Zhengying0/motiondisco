@@ -1,0 +1,69 @@
+<NAME>
+two_palm_step_down
+</NAME>
+
+<DESCRIPTION>
+Carry the box onto the short table and stage it near the far edge. Release both hands and reposition each foot on the tabletop. The proposed change adds a right-palm brace alongside the left for the first step down. Plant the right foot on the far floor before releasing the right palm, then keep the left palm planted until the left foot lands. Regrasp the box from double support and take five floor steps before placing it on the tall table. The separate landing and palm-release modes give the optimizer time to transfer weight while the short table supports the box.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Carry the box across the short table and place it on the tall table."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+    floor = (1, 1)
+    short_top = (2, 1)
+    box_left = (15, 1)
+    box_right = (17, 1)
+
+    # Pick up the box and bring both feet within stepping range of the table.
+    append_mode(plan, left_ee=box_left, right_ee=box_right)
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+
+    # Climb with the box held between the palms.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=short_top)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=short_top)
+
+    # Advance on top before fixing the box's position for the floor regrasp.
+    for sole in ("right_sole", "left_sole"):
+        append_mode(plan, **{sole: ()})
+        append_mode(plan, **{sole: short_top})
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Adjust the stance around the staged box and brace for the descent.
+    for sole in ("right_sole", "left_sole"):
+        append_mode(plan, **{sole: ()})
+        append_mode(plan, **{sole: short_top})
+    append_mode(plan, left_ee=short_top)
+    append_mode(plan, right_ee=short_top)
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=floor)
+    append_mode(plan, right_ee=())
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=floor)
+    append_mode(plan, left_ee=())
+
+    # Retrieve from the far floor and finish the approach before placement.
+    append_mode(plan, left_ee=box_left, right_ee=box_right)
+    append_mode(plan, white_box=())
+    walk(plan, 5)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    assert all(not c or c[-1] == 1 for seq in plan.values() for c in seq)
+    return plan
+>>>>>>> REPLACE
+</DIFF>

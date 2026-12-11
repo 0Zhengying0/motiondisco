@@ -1,0 +1,21 @@
+<NAME>
+slide_crate_into_position
+</NAME>
+
+<DESCRIPTION>
+Keep modes 0–9, which passed the prefix check. After lifting the crate, set it on the tabletop while the right foot is still free. This gives the trailing leg room during placement. Keep both hands on the crate and allow its bottom to slide as the robot plants the right foot and takes two positioning steps. The solver can then adjust the crate beneath the banana before the robot fixes it in place, releases it, and climbs.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, crate=())
+    append_mode(plan, right_sole=table_top)
+    append_mode(plan, crate=(6, 2, 1))
+=======
+    append_mode(plan, crate=())
+    append_mode(plan, crate=(6, 2, 2))
+    append_mode(plan, right_sole=table_top)
+    walk(plan, 2)
+    append_mode(plan, crate=(6, 2, 1))
+>>>>>>> REPLACE
+</DIFF>

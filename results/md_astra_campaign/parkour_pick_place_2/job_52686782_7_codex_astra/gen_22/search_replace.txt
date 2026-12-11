@@ -1,0 +1,49 @@
+<NAME>
+brace_and_climb_short_table
+</NAME>
+
+<DESCRIPTION>
+Use five approach steps before staging the box, matching a previously feasible pickup prefix. Leave the box on the short table and plant both palms on its top to support the 0.73 m climb. Exchange floor support for tabletop support while both palms remain planted, then regrasp the box. This lets the robot approach the final placement across the 0.40 m height difference between the tabletops. The hand-assisted climb is the main unverified maneuver.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    walk(plan, 3)
+    append_mode(plan, white_box=short_table)
+=======
+    walk(plan, 5)
+    append_mode(plan, white_box=short_table)
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    # Leave the box supported while rounding the near corner. The +Y side
+    # contact gives the solver a waypoint outside the short table's footprint.
+    walk(plan, 4)
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 2)
+    append_mode(plan, right_ee=())
+
+    # Move the box along the tabletop under a two-handed grasp. Stop the
+    # slide in double support before lifting across the 0.40 m height change.
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 3)
+    append_mode(plan, white_box=short_table)
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+=======
+    # Brace at the edge while the tabletop supports the box.
+    walk(plan, 2)
+    tabletop_contact = (2, 1)
+    append_mode(plan, left_ee=tabletop_contact, right_ee=tabletop_contact)
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=tabletop_contact, left_sole=())
+    append_mode(plan, left_sole=tabletop_contact)
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Establish a stance beside the box, then carry it toward the tall table.
+    walk(plan, 2)
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+>>>>>>> REPLACE
+</DIFF>

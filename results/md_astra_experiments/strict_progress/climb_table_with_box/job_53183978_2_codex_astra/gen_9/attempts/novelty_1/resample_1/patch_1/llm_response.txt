@@ -1,0 +1,27 @@
+<NAME>
+stage_box_before_final_grasp
+</NAME>
+
+<DESCRIPTION>
+Keep the feasible climb and first grasp. Once the left foot clears the box, lift the box onto the tabletop while the right foot supports the robot. The tabletop then carries the box while the left foot joins the right and the robot takes three positioning steps. Grasping the box again lets the solver choose hand placements suited to the final target, where the box center is 0.26 m ahead of the base.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, white_box=())
+    append_mode(plan, left_sole=table_top)
+
+    walk(plan, 2)
+    return plan
+=======
+    append_mode(plan, white_box=())
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    append_mode(plan, left_sole=table_top)
+
+    walk(plan, 3)
+    append_mode(plan, left_ee=box_left, right_ee=box_right)
+    append_mode(plan, white_box=())
+    return plan
+>>>>>>> REPLACE
+</DIFF>

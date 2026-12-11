@@ -1,0 +1,30 @@
+<NAME>
+stagger_palm_release
+</NAME>
+
+<DESCRIPTION>
+The parent’s mode 16 releases both palms immediately after the left sole lands on the low table. Release the right palm first, then the left one mode later. Both palms support the climb, and both soles stay planted during the release. The extra mode gives the optimizer time to transfer load to the feet before walking resumes. The 32-mode plan retains all five carrying steps before the box settles on the tall table. The effect on the reported dynamics residual requires a solver run.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, right_sole=short_top)
+    append_mode(plan, left_sole=short_top)
+    append_mode(plan, **release)
+=======
+    append_mode(plan, right_sole=short_top)
+    append_mode(plan, left_sole=short_top)
+    append_mode(plan, right_ee=())
+    append_mode(plan, left_ee=())
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, **release)
+    return plan
+=======
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, **release)
+    assert all(contact[-1] == 1 for seq in plan.values() for contact in seq if contact)
+    return plan
+>>>>>>> REPLACE
+</DIFF>

@@ -1,0 +1,24 @@
+<NAME>
+shorten_table_repositioning
+</NAME>
+
+<DESCRIPTION>
+Shorten the plan from 29 to 26 modes by using two repositioning steps on the tabletop. Both soles reach the table before the hands release. The left hand then braces as the second foot lands, giving the robot double support and a hand brace before it steps onto the crate. This preserves the crate transfer and final grasp while giving TO three fewer modes to optimize. Solver feasibility for the shorter sequence remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, right_sole=table_top)
+    append_mode(plan, left_ee=(), right_ee=())
+
+    walk(plan, 3)
+    append_mode(plan, left_ee=table_top)
+=======
+    append_mode(plan, right_sole=table_top)
+
+    # Reposition each foot once, then climb with the left hand braced.
+    append_mode(plan, left_ee=(), right_ee=(), right_sole=())
+    append_mode(plan, right_sole=table_top, left_sole=())
+    append_mode(plan, left_sole=table_top, left_ee=table_top)
+>>>>>>> REPLACE
+</DIFF>

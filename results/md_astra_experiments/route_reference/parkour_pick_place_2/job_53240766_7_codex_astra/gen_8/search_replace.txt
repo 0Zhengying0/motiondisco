@@ -1,0 +1,30 @@
+<NAME>
+right_foot_handoff
+</NAME>
+
+<DESCRIPTION>
+After staging the box, keep both palms braced on the low table. Lift the right foot first, then plant it on the tabletop in the same mode that the left foot leaves the floor. This removes the reported sole-free mode and shortens the plan from 30 to 29 modes. The left foot then joins the right before the palms release. The robot still has two stance-adjustment steps before regrasping and five carrying steps before placement on the tall table. The effect on trajectory cost requires a solver run.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, right_sole=())
+    append_mode(plan, left_sole=())
+    append_mode(plan, right_sole=short_top)
+    append_mode(plan, left_sole=short_top)
+=======
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=short_top, left_sole=())
+    append_mode(plan, left_sole=short_top)
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, **release)
+    return plan
+=======
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, **release)
+    assert all(contact[-1] == 1 for seq in plan.values() for contact in seq if contact)
+    return plan
+>>>>>>> REPLACE
+</DIFF>

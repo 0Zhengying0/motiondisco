@@ -1,0 +1,56 @@
+<NAME>
+stage_at_tall_table_edge
+</NAME>
+
+<DESCRIPTION>
+Reuse the earlier plan through mode 21, the last mode of that plan that passed the prefix check. Before attempting the tall-table placement, set the box on the floor and keep the left hand on it while the right hand contacts the tall table’s +Y face. This gives the solver a waypoint beside the destination, where the robot can regrasp and lift with both feet planted. Allow the box to slide on the tall tabletop so the robot can set it down near the edge before pushing it to the target. The revised suffix has not been solver-tested.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    walk(plan, 3)
+    append_mode(plan, white_box=short_table)
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Leave the box supported while rounding the near corner. The +Y side
+    # contact gives the solver a waypoint outside the short table's footprint.
+    walk(plan, 4)
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 2)
+    append_mode(plan, right_ee=())
+
+    # Move the box along the tabletop under a two-handed grasp. Stop the
+    # slide in double support before lifting across the 0.40 m height change.
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 3)
+    append_mode(plan, white_box=short_table)
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+    append_mode(plan, white_box=tall_table)
+    append_mode(plan, left_ee=(), right_ee=())
+=======
+    walk(plan, 5)
+    append_mode(plan, white_box=short_table)
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(3, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=grasp["right_ee"])
+
+    append_mode(plan, white_box=())
+    walk(plan, 6)
+
+    # Locate the tall table while the floor supports the box.
+    append_mode(plan, white_box=(6, 1, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(9, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=grasp["right_ee"])
+
+    append_mode(plan, white_box=())
+    append_mode(plan, white_box=(6, 8, 2))
+    append_mode(plan, right_ee=())
+    append_mode(plan, white_box=tall_table)
+    append_mode(plan, left_ee=())
+>>>>>>> REPLACE
+</DIFF>

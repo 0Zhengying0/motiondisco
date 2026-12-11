@@ -1,0 +1,45 @@
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    # Stage the box and approach the negative-y side of the short table.
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 5)
+    append_mode(plan, left_ee=(5, 1))
+    append_mode(plan, left_ee=())
+
+    # Guide the supported box along the tabletop from the side aisle.
+    append_mode(plan, left_ee=(14, 1))
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 4)
+    append_mode(plan, white_box=(6, 2, 1))
+
+    # Establish the front contact before moving the lid hand to the back.
+    append_mode(plan, right_ee=(16, 1))
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(18, 1))
+    append_mode(plan, white_box=())
+
+    walk(plan, 8)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 4)
+    return plan
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Run the contact-mode-sequence generator. Returns (contact_plan, scene)."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene

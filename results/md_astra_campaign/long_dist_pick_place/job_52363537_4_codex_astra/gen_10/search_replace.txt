@@ -1,0 +1,23 @@
+<NAME>
+grasp_and_place_at_touchdown
+</NAME>
+
+<DESCRIPTION>
+Keep the two approach steps and six carrying steps from the best observed plan. Establish the grip when the last approach foot lands, and place the box when the last carrying foot lands. The lift and hand release each retain a separate double-support mode. This reduces the plan from 15 modes to 13 while preserving every step and the two-handed grip throughout the carry. The effect on trajectory cost is unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+        if steps_before:
+            walk(plan, steps_before)
+        append_mode(plan, **contact_updates)
+=======
+        if steps_before:
+            walk(plan, steps_before)
+            # Apply the contact change in the final double-support mode.
+            for channel, contact in contact_updates.items():
+                plan[channel][-1] = contact
+        else:
+            append_mode(plan, **contact_updates)
+>>>>>>> REPLACE
+</DIFF>

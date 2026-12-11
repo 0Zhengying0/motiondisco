@@ -1,0 +1,40 @@
+<NAME>
+brace_and_climb_short_table
+</NAME>
+
+<DESCRIPTION>
+Keep the two-handed pickup and temporary placement on the short table. The previous plan repeatedly lost floor contact at the tall-table placement. Use the short tabletop as a foothold for that transfer. While the box rests there, brace both hands on the tabletop and step up one foot at a time. Regrasp the box from double support and carry it toward the positive-x edge facing the tall table. This leaves a 0.40 m height difference for the final transfer. The unverified part is the 0.73 m assisted step onto the short table.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """Stage the box on the short table and carry it around to the tall table."""
+=======
+    """Stage the box, climb the short table, and transfer it to the tall table."""
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    # Approach the positive-y edge while the short table supports the box.
+    walk(plan, 4)
+    append_mode(plan, right_ee=(3, 1))
+    append_mode(plan, right_ee=(), left_ee=(15, 1))
+    append_mode(plan, right_ee=(17, 1))
+
+    append_mode(plan, white_box=())
+    walk(plan, 5)
+=======
+    # The box stays on the short table while both hands brace the climb.
+    walk(plan, 2)
+    append_mode(plan, left_ee=(2, 1), right_ee=(2, 1))
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(2, 1))
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Reposition on the tabletop before picking up the box for the transfer.
+    walk(plan, 2)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+>>>>>>> REPLACE
+</DIFF>

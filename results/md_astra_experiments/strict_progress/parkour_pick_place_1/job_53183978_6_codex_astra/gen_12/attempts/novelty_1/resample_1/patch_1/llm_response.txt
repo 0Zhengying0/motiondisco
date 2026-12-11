@@ -1,0 +1,41 @@
+<NAME>
+carry_via_short_table_edge
+</NAME>
+
+<DESCRIPTION>
+Grasp the box from both sides and carry it to the short table. Rest it there while the left hand touches the table’s negative-y face. This gives the solver a waypoint around the obstruction while the table supports the box. Regrasp, carry the box around the remaining corner, and release it after its bottom sticks to the tall tabletop. Both feet use the floor throughout. The plan has 28 modes and meets the discrete goal. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Carry the box around the negative-y edge of the short table."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 6)
+    append_mode(plan, white_box=(6, 2, 1))
+
+    # The tabletop bears the weight while the left hand locates its side.
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(5, 1))
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(15, 1))
+
+    append_mode(plan, white_box=())
+    walk(plan, 9)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+>>>>>>> REPLACE
+</DIFF>

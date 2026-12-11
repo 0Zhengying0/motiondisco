@@ -1,0 +1,23 @@
+<NAME>
+slide_crate_before_climb
+</NAME>
+
+<DESCRIPTION>
+The current plan reaches every contact but finishes about 2 cm short in x. Split the four carrying steps into two carrying steps and two steps with the crate sliding on the tabletop. Both hands keep their grasp while the table supports the crate, giving the solver room to adjust its horizontal position beneath the banana before switching to sticking contact. The revised plan has 30 modes. Whether it reaches the exact base target requires a solver run.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Give both feet room to reposition while the crate can still move.
+    walk(plan, 4)
+    append_mode(plan, crate=(6, 2, 1))
+=======
+    # Carry the crate over the near edge, then lower it onto the table.
+    walk(plan, 2)
+    append_mode(plan, crate=(6, 2, 2))
+
+    # Guide the supported crate into position before releasing the grasp.
+    walk(plan, 2)
+    append_mode(plan, crate=(6, 2, 1))
+>>>>>>> REPLACE
+</DIFF>

@@ -1,0 +1,45 @@
+<NAME>
+add_steps_before_table_brace
+</NAME>
+
+<DESCRIPTION>
+Use the box as an intermediate step to climb onto the table. Add a second two-step walk immediately before bracing both hands on the tabletop. This gives the solver room to position the feet before the hands become fixed. The repair probe found the resulting 22-mode plan IK-feasible in one solve. It ends with both feet on the table and both hands holding the lifted box. Trajectory optimization remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    walk(plan, 2)
+    walk(plan, 2)
+    append_mode(plan, left_ee=(2, 1), right_ee=(2, 1))
+
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(8, 1))
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(2, 1))
+
+    # Keep one hand braced until the other has reached the box.
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(9, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(11, 1))
+
+    # Clear the left foot before lifting the box off the floor.
+    append_mode(plan, left_sole=())
+    append_mode(plan, white_box=())
+    append_mode(plan, left_sole=(2, 1))
+    walk(plan, 2)
+    return plan
+>>>>>>> REPLACE
+</DIFF>

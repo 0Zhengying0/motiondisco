@@ -1,0 +1,45 @@
+<NAME>
+transfer_crate_during_ascent
+</NAME>
+
+<DESCRIPTION>
+Use the crate twice. First, step onto it with the right foot so the left foot can reach the table in a 0.43 m rise. Grasp the crate while the left foot is still on the floor. Once the left foot lands on the table, lift the right foot clear and bring the crate up with both hands. Set it on the table and climb onto it for the banana grasp. The stacked surfaces put the nominal base height at about 1.80 m, close to the 1.82 m target. The split-stance transfer still needs solver verification.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+    table_top = (2, 1)
+    crate_top = (14, 1)
+
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=crate_top)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=table_top)
+
+    # Transfer weight to the table before lifting the crate.
+    append_mode(plan, right_sole=())
+    append_mode(plan, crate=())
+    append_mode(plan, right_sole=table_top)
+    append_mode(plan, crate=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=crate_top)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=crate_top)
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    return plan
+>>>>>>> REPLACE
+</DIFF>

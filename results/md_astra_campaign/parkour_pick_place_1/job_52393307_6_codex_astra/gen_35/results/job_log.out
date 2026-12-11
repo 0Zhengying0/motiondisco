@@ -1,0 +1,33 @@
+/scratch/slurm/52393307/md-astra.924qRq/src
+Launching evaluation of function:
+_target_: examples.loco_manipulation.evaluate.main
+program_path: /ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_campaign/parkour_pick_place_1/job_52393307_6_codex_astra/gen_35/main.py
+results_dir: /ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_campaign/parkour_pick_place_1/job_52393307_6_codex_astra/gen_35/results
+scene: ${task.scene}
+initial_condition: ${task.initial_condition}
+description: ${task.description}
+score_mode: ${task.score_mode}
+diversity: ${task.diversity}
+
+Evaluating program: /ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_campaign/parkour_pick_place_1/job_52393307_6_codex_astra/gen_35/main.py
+Saving results to: /ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_campaign/parkour_pick_place_1/job_52393307_6_codex_astra/gen_35/results
+==========Running program evaluation 1/1...==========
+==========Run 1/1 completed in 0.56 seconds==========
+[ik_eval] hard-mode KSO failed; trying soft KSO on full plan
+Plan details saved to /ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_campaign/parkour_pick_place_1/job_52393307_6_codex_astra/gen_35/results/extra.json
+[ik_eval] full-plan KSO failed; locating the break (bisect walk)
+[ik_eval] infeasibility diagnosis: kind=prefix, last_feasible=16, first_infeasible=17, total_modes=38
+Plan details saved to /ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_campaign/parkour_pick_place_1/job_52393307_6_codex_astra/gen_35/results/extra.json
+Correctness and error status saved to /ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_campaign/parkour_pick_place_1/job_52393307_6_codex_astra/gen_35/results/correct.json
+Metrics saved to /ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_campaign/parkour_pick_place_1/job_52393307_6_codex_astra/gen_35/results/metrics.json
+Evaluation completed successfully.
+Metrics:
+  combined_score: 0.0
+  public: {'num_modes': 38, 'goal_match': True, 'ik_feasible': False, 'to_converged': None, 'to_valid': None, 'to_cost': None, 'violations': ['KSO infeasible: first break at mode 16 of 38 (right_sole released); modes 0–15 solve on their own.', 'mode 14: left_ee is pushed 0.33 m into white_box left (in all 4 solves)'], 'kso_goal_mode': 'soft (hard target missed)', 'kso_feasible_through_mode': 15, 'kso_first_infeasible_mode': 16, 'kso_break_event': 'right_sole released'}
+  private: {'well_formed_fraction': 1.0, 'equal_length_bool': 1.0, 'at_least_one_sole_fraction': 1.0, 'no_noop_fraction': 1.0, 'object_passive_fraction': 1.0, 'structure_score': 1.0, 'efficiency': 0.0, 'ik_mode': 'soft', 'ik_hard_failed': True, 'ik_diagnosis': {'kind': 'prefix', 'last_feasible_modes': 16, 'first_infeasible_modes': 17, 'total_modes': 38, 'solver_error': None, 'prefix_attempts': 4, 'prefix_trials': [{'modes': 2, 'feasible': True, 'tries': 1}, {'modes': 20, 'feasible': False, 'tries': 4}, {'modes': 11, 'feasible': True, 'tries': 1}, {'modes': 15, 'feasible': True, 'tries': 1}, {'modes': 17, 'feasible': False, 'tries': 4}, {'modes': 16, 'feasible': True, 'tries': 1}], 'kso_attempts': 3, 'best_max_violation': 1.1393222098946691, 'ik_hard_failed': True, 'prefix_violation_details': [{'solver': 'kso', 'mode': 14, 'subject': 'left_ee', 'family': 'gap', 'value': 0.32938268930674597, 'unit': 'm', 'sign': -1.0, 'other': 'white_box left', 'raw': 'k=17:path:Stage_n_6565_726f626f74_6c6566745f6565_kin_eqs[0]', 'attempts': 4}, {'solver': 'kso', 'mode': 14, 'subject': 'left_ee', 'family': 'gap', 'value': 0.32938268930674597, 'unit': 'm', 'sign': -1.0, 'other': 'white_box left', 'raw': 'k=17:path:Stage_n_6565_726f626f74_6c6566745f6565_kin_eqs[0]', 'attempts': 4}, {'solver': 'kso', 'mode': 14, 'subject': 'left_ee', 'family': 'gap', 'value': 0.32938268930674597, 'unit': 'm', 'sign': -1.0, 'other': 'white_box left', 'raw': 'k=17:path:Stage_n_6565_726f626f74_6c6566745f6565_kin_eqs[0]', 'attempts': 4}, {'solver': 'kso', 'mode': 14, 'subject': 'left_ee', 'family': 'gap', 'value': 0.32938268930674597, 'unit': 'm', 'sign': -1.0, 'other': 'white_box left', 'raw': 'k=17:path:Stage_n_6565_726f626f74_6c6566745f6565_kin_eqs[0]', 'attempts': 4}], 'prefix_tries': 4, 'break_event': 'right_sole released', 'probe': {'fixed_by': None, 'tried': [{'before_mode': 16, 'n_steps': 2, 'event': 'right_sole released', 'modes': 41, 'result': 'still infeasible'}], 'skipped': 'time budget'}, 'diagnosis_seconds': 1800.9, 'events_total': 16, 'events_feasible': 9}}
+  text_feedback: <string_too_long_to_display>
+  execution_time_mean: 0.5564655049238354
+  execution_time_std: 0.0
+  num_valid_runs: 1
+  num_invalid_runs: 0
+  all_validation_errors: []

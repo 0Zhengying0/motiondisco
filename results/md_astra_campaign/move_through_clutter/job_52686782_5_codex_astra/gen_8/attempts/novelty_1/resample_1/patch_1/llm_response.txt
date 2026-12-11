@@ -1,0 +1,21 @@
+<NAME>
+continuous_walk_past_table
+</NAME>
+
+<DESCRIPTION>
+Keep the route around the positive-y end of table_short1 that passed IK. Use one continuous 14-step walk, with the right hand sliding on face 3 during steps 7–9 to guide the robot past the table end. Making and releasing hand contact during footsteps gives TO a 16-mode plan, down from 22 in the IK-feasible trial. The walk ends with both soles planted on the floor.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    walk(plan, 6)
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 3)
+    append_mode(plan, right_ee=())
+    walk(plan, 6)
+=======
+    walk(plan, 14)
+    for mode in range(7, 10):
+        plan["right_ee"][mode] = (3, 2)
+>>>>>>> REPLACE
+</DIFF>

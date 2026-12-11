@@ -1,0 +1,48 @@
+<NAME>
+stage_crate_climb_and_slide
+</NAME>
+
+<DESCRIPTION>
+Use the crate as a 0.30 m intermediate step for both feet. The left foot can then reach the near edge of the table with a 0.43 m rise. Delay the side grips until the left foot is planted on the table, so the wrists stay free during the initial climb. Once the right foot unloads the crate, both hands lift it. Set it on the tabletop before walking and let it slide into position beneath the banana. This gives the solver room to place the crate and feet for the final ascent. The proposed sequence has 27 modes. IK and trajectory convergence are unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Take the side grips with both feet on the floor, then step onto the crate.
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(14, 1))
+    append_mode(plan, left_sole=())
+
+    # Transfer support from crate to table and lift the unloaded crate.
+    append_mode(plan, left_sole=(2, 1), right_sole=(), crate=())
+    append_mode(plan, right_sole=(2, 1))
+
+    # Carry the crate into position before fixing its tabletop contact.
+    walk(plan, 2)
+    append_mode(plan, crate=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+=======
+    # Brace at the near edge and bring both feet onto the floor-supported crate.
+    append_mode(plan, left_ee=(2, 1), left_sole=())
+    append_mode(plan, left_sole=(14, 1))
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(14, 1))
+
+    # The left foot leads onto the table while the right stays on the crate.
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(2, 1))
+    append_mode(plan, right_ee=(17, 1), left_ee=())
+    append_mode(plan, left_ee=(15, 1))
+
+    # Lift with both side grips once the right foot leaves the crate.
+    append_mode(plan, right_sole=(), crate=())
+    append_mode(plan, right_sole=(2, 1))
+    append_mode(plan, crate=(6, 2, 2))
+
+    # Guide the supported crate, then release it and position the feet to climb.
+    walk(plan, 2)
+    append_mode(plan, crate=(6, 2, 1), left_ee=(), right_ee=())
+    walk(plan, 2)
+>>>>>>> REPLACE
+</DIFF>

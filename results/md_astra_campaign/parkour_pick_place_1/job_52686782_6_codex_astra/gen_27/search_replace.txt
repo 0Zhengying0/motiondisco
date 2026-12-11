@@ -1,0 +1,35 @@
+<NAME>
+route_via_table_faces
+</NAME>
+
+<DESCRIPTION>
+Keep modes 0–20 intact. The first failed placement left both soles about 0.73 m above the floor, close to the short table’s height. Add a waypoint on its +Y side by resting the box on the floor and touching the table’s left face with the right hand. After eight carrying steps, use the same maneuver at the tall table’s near face. This gives the solver a reach constraint at the destination before it must lift the box to tabletop height. The 45-mode plan keeps both hands on the box through final touchdown. Solver feasibility remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Guide the supported box into place while adjusting both footholds.
+    append_mode(plan, white_box=(6, 8, 2))
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 8, 1))
+=======
+    # Ground the box while the right hand locates the short table's +Y side.
+    append_mode(plan, white_box=(6, 1, 1), right_ee=())
+    append_mode(plan, right_ee=(3, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=grasp["right_ee"])
+    append_mode(plan, white_box=())
+    walk(plan, 8)
+
+    # Establish a floor stance within reach of the tall table's -X face.
+    append_mode(plan, white_box=(6, 1, 1), right_ee=())
+    append_mode(plan, right_ee=(12, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=grasp["right_ee"])
+
+    # Lift from that stance and adjust both feet before setting the box down.
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 8, 1))
+>>>>>>> REPLACE
+</DIFF>

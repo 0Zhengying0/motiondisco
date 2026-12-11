@@ -1,0 +1,39 @@
+<NAME>
+stage_box_before_descent
+</NAME>
+
+<DESCRIPTION>
+Carry the box onto the short table, then set it down within reach of the far floor. Free both hands and use the left hand to brace on the tabletop during the descent. A mixed-height stance lets the leading foot land before the trailing foot lifts. Regrasp the box from the floor and give both feet room to advance before the first sticking contact fixes the box on the tall table. The solver chooses the exact staging point, and the proposed sequence has not been solver-tested.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Descend on the side facing the high table.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(1, 1), left_sole=())
+    append_mode(plan, left_sole=(1, 1), right_sole=())
+    append_mode(plan, right_sole=(1, 1), left_sole=())
+    append_mode(plan, left_sole=(1, 1))
+
+    # Guide the supported box into place while adjusting both footholds.
+    append_mode(plan, white_box=(6, 8, 2))
+    walk(plan, 2)
+=======
+    # The box stays here until both feet have reached the far floor.
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 2)
+    append_mode(plan, left_ee=(2, 1))
+
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(1, 1))
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(1, 1))
+    append_mode(plan, left_ee=())
+
+    # Regrasp from below and finish the approach before fixing the box in place.
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+    walk(plan, 4)
+>>>>>>> REPLACE
+</DIFF>

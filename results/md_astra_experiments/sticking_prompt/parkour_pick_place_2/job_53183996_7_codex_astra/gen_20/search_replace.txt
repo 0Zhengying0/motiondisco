@@ -1,0 +1,45 @@
+<NAME>
+hand_supported_table_climb
+</NAME>
+
+<DESCRIPTION>
+Keep the six-step carry, then set the box back on the short table. With both hands free, the robot can plant its palms on the tabletop and use them to support its weight while bringing its feet up one at a time. From the short table, the target surface is only 0.40 m higher. This removes the tall-table front contact that repeatedly failed and gives the robot elevated footing for the final placement. The proposed sequence has 45 modes. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """Stage the box and approach the final placement from the tall table's far edge."""
+=======
+    """Stage the box, climb onto the short table, and carry it to the tall table."""
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    # Free both hands, then use the tall table's +X face as a waypoint.
+    append_mode(plan, white_box=(6, 1, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 4)
+    append_mode(plan, right_ee=(10, 1))
+    append_mode(plan, right_ee=())
+
+    walk(plan, 2)
+    append_mode(plan, left_ee=box_left, right_ee=box_right)
+    append_mode(plan, white_box=())
+    walk(plan, 4)
+=======
+    # Let the short table carry the box while both palms support the climb.
+    short_top = (2, 1)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    append_mode(plan, left_ee=short_top, right_ee=short_top)
+    append_mode(plan, right_sole=())
+    append_mode(plan, left_sole=())
+    append_mode(plan, right_sole=short_top)
+    append_mode(plan, left_sole=short_top)
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Reposition on the tabletop before grasping, then carry to its tall-table edge.
+    walk(plan, 2)
+    append_mode(plan, left_ee=box_left, right_ee=box_right)
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+>>>>>>> REPLACE
+</DIFF>

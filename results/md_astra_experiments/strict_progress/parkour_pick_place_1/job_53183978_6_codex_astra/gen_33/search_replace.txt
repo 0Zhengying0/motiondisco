@@ -1,0 +1,49 @@
+<NAME>
+push_box_along_short_table
+</NAME>
+
+<DESCRIPTION>
+Stage the box on the short tabletop and use the right palm on its rear face to push it toward the +X end. The left palm can slide along the table’s −Y face during the push, giving the solver a side to approach. Park the box and free both hands so the robot can adjust its stance before regrasping. Both feet use the floor throughout, and both hands hold the box whenever it is lifted. The sequence uses 45 modes and ends with the required tall-table contact. The push distance and trajectory feasibility remain solver-dependent.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """Carry the box around the short table using a supported floor waypoint."""
+=======
+    """Push the box along the short tabletop before carrying it to the tall table."""
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    # Carry around the near corner and park the box on the floor. The next
+    # hand contact locates this set-down beside the short table's -Y face.
+    walk(plan, 6)
+    append_mode(plan, white_box=(6, 1, 1))
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(5, 1))
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(15, 1))
+
+    # Leave the floor waypoint with both hands engaged and approach the
+    # low-X edge of the tall table. Both soles use the floor throughout.
+    append_mode(plan, white_box=())
+    walk(plan, 8)
+=======
+    # Stage the box within reach of the -Y side, then approach empty-handed.
+    walk(plan, 4)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 4)
+
+    # Push on the -X face while the tabletop supports the box's weight.
+    append_mode(plan, left_ee=(5, 2), right_ee=(18, 1))
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 4)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Adjust both feet before taking the carrying grasp near the +X end.
+    walk(plan, 3)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 6)
+>>>>>>> REPLACE
+</DIFF>

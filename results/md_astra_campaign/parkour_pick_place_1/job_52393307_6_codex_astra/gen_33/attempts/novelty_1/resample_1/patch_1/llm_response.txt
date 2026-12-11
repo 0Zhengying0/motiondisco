@@ -1,0 +1,50 @@
+<NAME>
+slide_box_into_place
+</NAME>
+
+<DESCRIPTION>
+Reuse the floor-waypoint plan whose first 25 modes passed IK. At touchdown on the tall table, release the right hand and let the table support the box. The right hand can then move to the back face and push the box toward its target while the left hand guides it. Two steps after release let the robot reach its final base pose independently of the placement stance. The proposal has 36 modes. The revised placement still needs solver validation.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    walk(plan, 12)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Round the short table on its +Y side while it supports the box.
+    walk(plan, 4)
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 4)
+    append_mode(plan, right_ee=())
+    walk(plan, 3)
+    append_mode(plan, right_ee=(4, 1))
+
+    # Regrasp at the far end before lifting for the final carry.
+    append_mode(plan, right_ee=(), left_ee=(15, 1))
+    append_mode(plan, right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 5)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+=======
+    walk(plan, 7)
+    append_mode(plan, white_box=(6, 1, 1))
+
+    # Locate the floor waypoint beside the +Y face of the short table.
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(3, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 7)
+
+    # Transfer the load to the tall table before moving the pushing hand.
+    append_mode(plan, white_box=(6, 8, 2), right_ee=())
+    append_mode(plan, right_ee=(18, 1))
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 2)
+>>>>>>> REPLACE
+</DIFF>

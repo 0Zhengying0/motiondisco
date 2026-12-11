@@ -1,0 +1,57 @@
+<NAME>
+side_aisle_regrasp
+</NAME>
+
+<DESCRIPTION>
+The plan preserves modes 0–12 and uses the lid contact that reached mode 18 in a prior run. The new pickup uses the box’s front and back faces. From the negative-y aisle, a robot facing the box has its right hand toward the front face (+x) and its left hand toward the back face (−x). The box stays supported while the hands change grip. Eight floor steps allow for the carry around the corner, and four more let the robot reach its base target after releasing the box. The plan has 40 modes. Its IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    # Stage the box and approach the negative-y side of the short table.
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 5)
+    append_mode(plan, left_ee=(5, 1))
+    append_mode(plan, left_ee=())
+
+    # Guide the supported box along the tabletop from the side aisle.
+    append_mode(plan, left_ee=(14, 1))
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 4)
+    append_mode(plan, white_box=(6, 2, 1))
+
+    # Establish the front contact before moving the lid hand to the back.
+    append_mode(plan, right_ee=(16, 1))
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(18, 1))
+    append_mode(plan, white_box=())
+
+    walk(plan, 8)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 4)
+    return plan
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Run the contact-mode-sequence generator. Returns (contact_plan, scene)."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

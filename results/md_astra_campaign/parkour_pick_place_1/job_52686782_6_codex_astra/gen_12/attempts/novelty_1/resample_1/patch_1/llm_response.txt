@@ -1,0 +1,36 @@
+<NAME>
+stage_and_slide_on_short_table
+</NAME>
+
+<DESCRIPTION>
+Keep modes 0–15 from the previous plan, which passed the kinematic check through the two-handed pickup and carry. At mode 16, lower the box onto the short table. Keep both hands on it and slide it across the tabletop while stepping around the table. Then lift from the far side and take six steps to approach the tall table. This gives the solver an intermediate support and a shorter final carry. The plan uses 34 modes. Its feasibility still needs solver evaluation.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Move the white box to the tall table using the short table for support."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 12)
+
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 6)
+    append_mode(plan, white_box=())
+
+    walk(plan, 6)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+>>>>>>> REPLACE
+</DIFF>

@@ -1,0 +1,39 @@
+<NAME>
+climb_via_box
+</NAME>
+
+<DESCRIPTION>
+Use the floor-supported box as a step. Its top splits the 0.73 m climb into rises of about 0.27 m and 0.46 m. Brace the right hand on the tabletop while the left foot steps onto the box and the right foot steps onto the table. Establish the left-hand grasp while the torso is still low, then transfer the right hand from the table to the box. Once the left foot releases the box, both hands can lift it as the left foot joins the right on the table. The sequence satisfies the discrete contact goal. The split-stance grasp and lift still need solver verification.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    walk(plan, 2)
+    append_mode(plan, right_ee=(2, 1))
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(8, 1))
+    append_mode(plan, left_ee=(9, 1))
+
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(2, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(11, 1))
+
+    append_mode(plan, left_sole=())
+    append_mode(plan, white_box=())
+    append_mode(plan, left_sole=(2, 1))
+    return plan
+>>>>>>> REPLACE
+</DIFF>

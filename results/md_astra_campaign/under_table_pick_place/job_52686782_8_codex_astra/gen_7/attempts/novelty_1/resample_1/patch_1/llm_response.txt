@@ -1,0 +1,38 @@
+<NAME>
+slide_box_clear_then_lift
+</NAME>
+
+<DESCRIPTION>
+Approach the open side of the table and grasp the box on its left and right faces. Keep the floor supporting the box while stepping back so the solver can draw it clear of the tabletop before lifting. Keep both hands attached during the lift and return steps, then release them after the box rests on the table. The plan uses 18 modes and ends with the required contact `(6, 2, 1)`.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    walk(plan, 3)
+    append_mode(plan, left_ee=(27, 1), right_ee=(29, 1))
+
+    # Draw the box through the opening while the floor carries its weight.
+    append_mode(plan, white_box=(6, 1, 2))
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 1, 1))
+
+    # Lift in double support, then carry the box over the table edge.
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+>>>>>>> REPLACE
+</DIFF>

@@ -1,0 +1,52 @@
+<NAME>
+guided_setdown
+</NAME>
+
+<DESCRIPTION>
+The plan preserves modes 0–20, which passed the kinematic check. Before placing green on white, it adds two steps so the robot can adjust its stance while both hands support green. At touchdown, the right hand releases and the left hand guides green across the white lid if needed. The support then switches to sticking before the left hand releases. This gives the solver more freedom at the first failed placement. The revised plan has 27 modes. Its IK feasibility and trajectory cost are unverified.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    # Place white on yellow to form the lower two levels.
+    walk(plan, 2)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 20, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Preserve the solved approach and carry through mode 20.
+    walk(plan, 3)
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    append_mode(plan, green_box=())
+    walk(plan, 3)
+
+    # Adjust the stance under load, then transfer support to the white lid.
+    walk(plan, 2)
+    append_mode(plan, green_box=(6, 14, 2), right_ee=())
+    append_mode(plan, green_box=(6, 14, 1))
+    append_mode(plan, left_ee=())
+
+    return plan
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Return the contact plan and its scene."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

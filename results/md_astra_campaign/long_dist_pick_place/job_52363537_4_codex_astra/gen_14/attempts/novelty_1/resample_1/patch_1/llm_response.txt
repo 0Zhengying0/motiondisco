@@ -1,0 +1,37 @@
+<NAME>
+double_support_carry
+</NAME>
+
+<DESCRIPTION>
+Grasp the box on opposite sides and lift it with both feet planted. Use eight alternating steps for the roughly two-metre carry, planting each foot before lifting the other. This gives the optimizer time to transfer the load between feet while both soles can supply support. Set the box on the table with both feet planted, then release both hands. The plan uses 21 modes.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Carry the yellow box to the table with double support between steps."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    append_mode(plan, yellow_box=())
+
+    for _ in range(4):
+        append_mode(plan, right_sole=())
+        append_mode(plan, right_sole=(1, 1))
+        append_mode(plan, left_sole=())
+        append_mode(plan, left_sole=(1, 1))
+
+    append_mode(plan, yellow_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+>>>>>>> REPLACE
+</DIFF>

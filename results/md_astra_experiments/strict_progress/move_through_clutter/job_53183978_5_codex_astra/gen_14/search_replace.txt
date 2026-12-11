@@ -1,0 +1,22 @@
+<NAME>
+release_at_first_footfall
+</NAME>
+
+<DESCRIPTION>
+Keep the six-step approach and use the right hand on face 3 to guide the robot around the positive-y end of the table. Release the hand when the right foot lands and the left foot lifts. This gives the solver a fixed handhold for one step, then frees the torso to turn toward the goal. The edit reduces the plan from 22 modes to 20 and preserves all seven final walking steps. Both boxes stay on the floor, and both soles finish planted on it. The effect on cost and final base position needs a solver run.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Keep one hand placement on the outer face while rounding the table end.
+    append_mode(plan, right_ee=(3, 1))
+    walk(plan, 3)
+    append_mode(plan, right_ee=())
+=======
+    # Use the outer face for the first step around the table end.
+    append_mode(plan, right_ee=(3, 1))
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(1, 1), left_sole=(), right_ee=())
+    append_mode(plan, left_sole=(1, 1))
+>>>>>>> REPLACE
+</DIFF>

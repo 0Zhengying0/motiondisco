@@ -1,0 +1,52 @@
+<NAME>
+clearance_budgeted_walk
+</NAME>
+
+<DESCRIPTION>
+The planner budgets 14 alternating floor steps using the length of a route around the tables. This gives the solver room to reach the far-side target while both boxes stay planted. The route determines the step count. The solver chooses the actual foot placements and which side to pass.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    from math import ceil, hypot
+
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    # Use the outer table corners with 0.30 m clearance to estimate travel.
+    clearance = 0.30
+    near_x = 0.65 - clearance
+    far_x = 1.35 + clearance
+    outer_y = 1.50 + clearance
+    goal_x = 2.00
+
+    approach = hypot(near_x, outer_y)
+    traverse = far_x - near_x
+    departure = hypot(goal_x - far_x, outer_y)
+    steps = ceil((approach + traverse + departure) / 0.40) + 1
+
+    walk(plan, steps)
+
+    if any(contact and contact[-1] != 1
+           for sequence in plan.values() for contact in sequence):
+        raise ValueError("Every active contact must be sticking.")
+
+    return plan
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Return the contact plan and its scene."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

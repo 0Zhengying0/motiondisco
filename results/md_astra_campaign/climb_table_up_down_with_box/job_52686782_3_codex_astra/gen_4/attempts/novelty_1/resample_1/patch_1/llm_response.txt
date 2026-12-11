@@ -1,0 +1,50 @@
+<NAME>
+slide_box_around_table_corner
+</NAME>
+
+<DESCRIPTION>
+Lift the box onto the tabletop, then use the left hand to slide it while the robot walks around the table’s +Y side. Right-hand contacts on the side and far face give the solver two waypoints for the turn. At the far end, regrasp the box from the opposite direction and lower it to the floor. The plan uses 37 modes and keeps both feet on floor supports throughout the walk.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    # Lift from the floor and approach the near edge.
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 2, 1))
+
+    # Guide the supported box toward the +Y edge and along it.
+    append_mode(plan, right_ee=(), white_box=(6, 2, 2))
+    walk(plan, 5)
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 3)
+    append_mode(plan, right_ee=())
+
+    # Park the box near the far corner and walk into position to lift it.
+    append_mode(plan, left_ee=(), white_box=(6, 2, 1))
+    walk(plan, 4)
+    append_mode(plan, right_ee=(4, 1))
+    append_mode(plan, right_ee=())
+
+    # Facing back toward the table reverses the grasp sides.
+    append_mode(plan, left_ee=(11, 1), right_ee=(9, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 4)
+    append_mode(plan, white_box=(6, 1, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+>>>>>>> REPLACE
+</DIFF>

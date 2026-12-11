@@ -1,0 +1,46 @@
+<NAME>
+box_step_and_lift
+</NAME>
+
+<DESCRIPTION>
+Use the box as a step for the left foot. This divides the 0.73 m climb into rises of about 0.27 m and 0.46 m. Both hands brace on the tabletop while the right foot steps up. From that split stance, transfer one hand at a time to the box, lift the left foot clear, then pick up the box and plant the left foot beside the right. The final mode satisfies all five contact goals. Solver feasibility remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Climb using the box as a step, then lift it from the table edge."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    # Bring the right foot forward on the floor and brace at the table edge.
+    walk(plan, 1)
+    append_mode(plan, left_ee=(2, 1), right_ee=(2, 1))
+
+    # Step onto the box with the left foot and onto the table with the right.
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(8, 1))
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(2, 1))
+
+    # Keep one hand braced until the other has reached the box.
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(9, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(11, 1))
+
+    # Clear the box before lifting it, then finish the climb with it in hand.
+    append_mode(plan, left_sole=())
+    append_mode(plan, white_box=())
+    append_mode(plan, left_sole=(2, 1))
+    return plan
+>>>>>>> REPLACE
+</DIFF>

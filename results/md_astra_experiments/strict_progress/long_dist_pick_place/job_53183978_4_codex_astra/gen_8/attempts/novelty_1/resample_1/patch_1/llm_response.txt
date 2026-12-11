@@ -1,0 +1,36 @@
+<NAME>
+split_carry_with_double_support
+</NAME>
+
+<DESCRIPTION>
+Use two floor steps to set up a two-handed side grasp while the floor supports the box. Lift in double support, then split the two-metre carry into four steps and three steps. Compared with the previous six-step carry, this gives the solver an extra foot placement and a midpoint with both feet planted to redistribute the load. Keep both hands on the box until its bottom rests on the tabletop. The resulting 17-mode plan meets the discrete goal.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    walk(plan, 2)
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    append_mode(plan, yellow_box=())
+
+    # Four steps end in double support and preserve the alternating
+    # foot order when the next walk starts with the right foot.
+    walk(plan, 4)
+    walk(plan, 3)
+
+    append_mode(plan, yellow_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+>>>>>>> REPLACE
+</DIFF>

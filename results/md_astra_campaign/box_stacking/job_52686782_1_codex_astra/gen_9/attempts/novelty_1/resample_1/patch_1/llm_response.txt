@@ -1,0 +1,23 @@
+<NAME>
+stage_green_before_lifting
+</NAME>
+
+<DESCRIPTION>
+Keep the white-on-yellow transfer and the approach to green. The solver repeatedly found the left hand 0.27 m inside green’s left face during the simultaneous grasp. Touch green’s top with the left palm first and allow its bottom to slide on the table. This gives the solver room to bring green closer before the right hand contacts its side. Stop the slide, move the left hand to the opposite face, and lift with both hands. The revised plan uses 28 modes. Solver feasibility remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    walk(plan, 3)
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    append_mode(plan, green_box=())
+=======
+    walk(plan, 3)
+    append_mode(plan, left_ee=(8, 1))
+    append_mode(plan, green_box=(6, 2, 2))
+    append_mode(plan, right_ee=(11, 1))
+    append_mode(plan, green_box=(6, 2, 1), left_ee=())
+    append_mode(plan, left_ee=(9, 1))
+    append_mode(plan, green_box=())
+>>>>>>> REPLACE
+</DIFF>

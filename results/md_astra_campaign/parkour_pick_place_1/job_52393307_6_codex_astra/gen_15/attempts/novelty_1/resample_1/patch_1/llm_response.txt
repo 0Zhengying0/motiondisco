@@ -1,0 +1,36 @@
+<NAME>
+push_box_along_short_table
+</NAME>
+
+<DESCRIPTION>
+Stage the box on the near edge of the short table while both feet are planted. This removes the loaded steps where earlier plans produced torso collisions. After reaching the side aisle, use the left hand on the box’s back face to push it toward the far edge while walking. The tabletop supports the box during the push, and the hand contact gives the solver a reason to keep the robot alongside the table. Regrasp for the final carry, then allow two settling steps after release so the robot can reach its base target with the box already in place.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 2, 1))
+=======
+    append_mode(plan, white_box=(6, 2, 1))
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    append_mode(plan, left_ee=())
+    walk(plan, 3)
+=======
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(18, 1))
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 4)
+    append_mode(plan, white_box=(6, 2, 1), left_ee=())
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    walk(plan, 8)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+=======
+    walk(plan, 6)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 2)
+>>>>>>> REPLACE
+</DIFF>

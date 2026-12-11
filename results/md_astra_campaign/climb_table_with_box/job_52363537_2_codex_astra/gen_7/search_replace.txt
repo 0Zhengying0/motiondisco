@@ -1,0 +1,43 @@
+<NAME>
+box_step_and_pickup
+</NAME>
+
+<DESCRIPTION>
+Use the grounded box as an intermediate step. Its top splits the 0.73 m climb into rises of about 0.27 m and 0.46 m. Brace both hands on the table while the left foot steps onto the box and the right foot reaches the tabletop. From that split stance, transfer one hand at a time to the box. Lift the left foot clear before lifting the box, then plant the left foot on the table. The final contacts match all five discrete goals. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Climb using the grounded box as a step, then pick it up."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+    table = (2, 1)
+    walk(plan, 2)
+
+    append_mode(plan, left_ee=table, right_ee=table)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(8, 1))
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=table)
+
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(9, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(11, 1))
+
+    append_mode(plan, left_sole=())
+    append_mode(plan, white_box=())
+    append_mode(plan, left_sole=table)
+    return plan
+>>>>>>> REPLACE
+
+</DIFF>

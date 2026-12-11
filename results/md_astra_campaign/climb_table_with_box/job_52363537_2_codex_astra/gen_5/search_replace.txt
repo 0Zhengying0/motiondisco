@@ -1,0 +1,22 @@
+<NAME>
+clear_box_before_regrasp
+</NAME>
+
+<DESCRIPTION>
+Keep modes 0–9 intact. At mode 10, lift the left foot off the box while the right hand still braces on the table. This frees the trailing leg so the solver can reposition the pelvis before the right hand reaches down. Keep the box on the floor until both hands have made contact, then lift it and finish the climb.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # The right foot now supports the robot while the bracing hand changes
+    # surfaces. Keep the box grounded until the left foot clears its lid.
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=box_right)
+    append_mode(plan, left_sole=())
+=======
+    # Clear the lid while the right hand and right foot still brace on the table.
+    append_mode(plan, left_sole=())
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=box_right)
+>>>>>>> REPLACE
+</DIFF>

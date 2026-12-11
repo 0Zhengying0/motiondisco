@@ -1,0 +1,37 @@
+<NAME>
+stage_crate_release_and_ascent
+</NAME>
+
+<DESCRIPTION>
+Keep modes 0–19 intact. At mode 20, release the left hand first, since that contact showed the largest penetration. Keep the right hand on the crate while it can still slide, then stop the crate before releasing the right hand. Two tabletop steps give the robot room to choose its approach to the crate. During the climb, grasp the banana with the left hand before planting the trailing foot so the solver can choose that foothold with the grasp already established.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Guide the supported crate during the steps, then leave it stationary.
+    walk(plan, 2)
+    append_mode(plan, crate=(6, 2, 1), left_ee=(), right_ee=())
+
+    # Climb onto the crate and grasp opposite faces of the banana.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=crate_top)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=crate_top)
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+=======
+    # Finish guiding the crate with the right hand while both feet are planted.
+    walk(plan, 2)
+    append_mode(plan, left_ee=())
+    append_mode(plan, crate=(6, 2, 1))
+    append_mode(plan, right_ee=())
+
+    # Approach the stationary crate and reach as the trailing foot comes up.
+    walk(plan, 2)
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=crate_top)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_ee=(9, 1))
+    append_mode(plan, left_sole=crate_top)
+    append_mode(plan, right_ee=(11, 1))
+>>>>>>> REPLACE
+</DIFF>

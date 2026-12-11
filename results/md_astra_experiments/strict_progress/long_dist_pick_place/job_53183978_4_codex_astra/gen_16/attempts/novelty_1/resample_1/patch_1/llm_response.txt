@@ -1,0 +1,36 @@
+<NAME>
+short_slide_then_carry
+</NAME>
+
+<DESCRIPTION>
+Use four floor-supported steps to bring the box closer to the table. Lift it in double support, keep both hands on opposite faces for three approach steps, and set it down directly in sticking contact. This shortens the floor slide that produced the largest friction residual and removes the tabletop slide. The extra approach step gives the solver room to position the feet for the final reach. The score change remains untested.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """Slide the box to the table, lift it, and slide it into place."""
+=======
+    """Slide the box partway, then carry it to its final tabletop position."""
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    walk(plan, 6)
+
+    # Both soles are planted while the hands carry the box up to the table.
+    append_mode(plan, yellow_box=())
+    append_mode(plan, yellow_box=(6, 2, 2))
+
+    # Keep both hands on the box while the tabletop supports the final slide.
+    walk(plan, 2)
+    append_mode(plan, yellow_box=(6, 2, 1), left_ee=(), right_ee=())
+=======
+    walk(plan, 4)
+
+    # Lift in double support before approaching the near edge of the table.
+    append_mode(plan, yellow_box=())
+    walk(plan, 3)
+
+    # Transfer the load to the tabletop before releasing the side grasp.
+    append_mode(plan, yellow_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+>>>>>>> REPLACE
+</DIFF>

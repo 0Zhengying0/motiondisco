@@ -1,0 +1,40 @@
+<NAME>
+brace_and_lift
+</NAME>
+
+<DESCRIPTION>
+Use the table-braced climb from the prior program with the two extra approach steps that made the whole plan IK-feasible in the repair probe. Keep the right hand on the table until the left foot reaches the tabletop and the left hand grips the crate. Then transfer the right hand to the crate, unload the right foot, and lift the crate as that foot lands on the table. This reproduces the probed 29-mode sequence and preserves the final two-handed banana grasp. The probe succeeded in one IK solve. Trajectory optimization remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    walk(plan, 2)
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=crate_top)
+=======
+    walk(plan, 2)
+    walk(plan, 2)
+    append_mode(plan, right_ee=table_top)
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=crate_top)
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=table_top)
+
+    # Lift the unloaded crate and make room for it on the tabletop.
+    append_mode(plan, crate=())
+    walk(plan, 3)
+    append_mode(plan, crate=(6, 2, 1))
+=======
+    append_mode(plan, left_ee=(15, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(17, 1))
+
+    # Unload the crate before lifting it onto the table.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=table_top, crate=())
+    append_mode(plan, crate=(6, 2, 1))
+>>>>>>> REPLACE
+</DIFF>

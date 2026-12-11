@@ -1,0 +1,46 @@
+<NAME>
+climb_and_reuse_crate
+</NAME>
+
+<DESCRIPTION>
+Use the crate as a step twice. First plant the left foot on the crate, grasp its sides, and step the right foot onto the table. Once the right foot supports the robot, lift the left foot and the crate together. Bring the left foot onto the table, take two positioning steps, and set the crate down. Standing on the crate there gives an estimated base height of 1.80 m, close to the 1.82 m target for grasping the banana.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+    crate_top = (14, 1)
+    table_top = (2, 1)
+
+    walk(plan, 2)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=crate_top)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=table_top)
+
+    # The right foot now supports the robot while both hands lift the crate.
+    append_mode(plan, left_sole=(), crate=())
+    append_mode(plan, left_sole=table_top)
+    walk(plan, 2)
+    append_mode(plan, crate=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=crate_top)
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=crate_top)
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    return plan
+>>>>>>> REPLACE
+</DIFF>

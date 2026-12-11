@@ -162,7 +162,10 @@ def build_guess(
     for rid, cfg in scene.robots.items():
         model = cfg.pin_model
         data = model.createData()
-        keys = np.asarray(kso_results["robot_xs"][rid], dtype=float)
+        # A start-padded KSO may stand on the same supports while moving its
+        # joints before the first retained frame. TO pins node zero to its guess.
+        keys = np.array(kso_results["robot_xs"][rid], dtype=float, copy=True)
+        keys[0] = to_task.resolved.robots[rid].q
         w = interpolation_weights(times, keyframe_nodes(len(keys), num_modes, nodes_per_mode))
         qs = np.stack([pin.interpolate(model, keys[a], keys[b], f) for a, b, f in w])
         vs = np.zeros((n + 1, model.nv))
@@ -174,12 +177,14 @@ def build_guess(
         moms = np.stack([np.asarray(pin.computeCentroidalMomentum(model, data, q, v).vector)
                          for q, v in zip(qs, vs)])
         x0["robots"][rid] = np.hstack((qs, vs, coms, moms))
+        x0["robots"][rid][0] = to_task.resolved.robots[rid].x
         mass = float(pin.computeTotalMass(model))
         robot_parts[rid] = (mass, acc, cfg)
 
     obj_qs: Dict[str, np.ndarray] = {}
     for name in scene.env_objects:
-        keys = np.asarray(kso_results["obj_xs"][name], dtype=float)
+        keys = np.array(kso_results["obj_xs"][name], dtype=float, copy=True)
+        keys[0] = to_task.resolved.env_objects[name].q
         w = interpolation_weights(times, keyframe_nodes(len(keys), num_modes, nodes_per_mode))
         qs = np.stack([_interp_pose(keys[a], keys[b], f) for a, b, f in w])
         obj_qs[name] = qs
@@ -188,6 +193,7 @@ def build_guess(
             vs[k] = pin.log6(pin.XYZQUATToSE3(qs[k]).actInv(pin.XYZQUATToSE3(qs[k + 1]))).vector \
                 / max(dts[k], 1e-6)
         x0["objects"][name] = np.hstack((qs, vs))
+        x0["objects"][name][0] = to_task.resolved.env_objects[name].x
         u0["objects"][name] = np.zeros((n, 12))
 
     local_normals = _local_face_normals(scene)

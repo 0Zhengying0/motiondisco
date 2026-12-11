@@ -1,0 +1,54 @@
+<NAME>
+climb_and_reposition_crate
+</NAME>
+
+<DESCRIPTION>
+Use the crate twice. First, climb onto it and brace one hand on the table while stepping the left foot onto the tabletop. Grasp the crate while the right foot is still low, then unload that foot and lift the crate onto the table. The stacked surfaces put the soles at about 1.03 m, giving a nominal base height of 1.80 m against the 1.82 m target. Finish with both feet on the crate and both hands on the specified banana faces.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+    crate_top = (14, 1)
+    table_top = (2, 1)
+
+    walk(plan, 2)
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=crate_top)
+    append_mode(plan, right_ee=table_top)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=crate_top)
+
+    # Keep the right hand braced through the higher step.
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=table_top)
+    append_mode(plan, left_ee=(15, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(17, 1))
+
+    # Unload the crate before lifting it past the table edge.
+    append_mode(plan, right_sole=())
+    append_mode(plan, crate=())
+    append_mode(plan, right_sole=table_top)
+    walk(plan, 2)
+    append_mode(plan, crate=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=crate_top)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=crate_top)
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    return plan
+>>>>>>> REPLACE
+</DIFF>

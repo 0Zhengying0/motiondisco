@@ -1,0 +1,35 @@
+<NAME>
+flank_pickup_at_tall_table
+</NAME>
+
+<DESCRIPTION>
+Keep modes 0–24, which passed the prefix check. At mode 25, set the box on the floor so the robot can reposition independently. Use the tall table’s positive-y face as a waypoint and keep the right palm there until the left hand reaches the box. This ties the second pickup to the tall-table flank, addressing the thigh collision observed during placement. After the lift, place the box on the tall top with both hands, then use the positive-y palm to guide it inward. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Unload the far hand at touchdown. The positive-y palm can push inward.
+    append_mode(plan, white_box=(6, 8, 2), right_ee=())
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 8, 1), left_ee=())
+=======
+    # Park the box on the floor and approach the tall table's positive-y face.
+    append_mode(plan, white_box=(6, 1, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 2)
+    append_mode(plan, right_ee=(9, 1))
+
+    # Reach the parked box from the flank, then restore the two-handed grasp.
+    append_mode(plan, left_ee=(15, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+
+    # Transfer the load to the tall top before releasing the far hand.
+    append_mode(plan, white_box=(6, 8, 2))
+    append_mode(plan, right_ee=())
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=())
+>>>>>>> REPLACE
+</DIFF>

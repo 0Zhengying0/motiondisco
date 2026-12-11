@@ -1,0 +1,19 @@
+<NAME>
+regrasp_before_stepping
+</NAME>
+
+<DESCRIPTION>
+Keep modes 0–13 intact. At mode 14, reach for the staged box with the right hand while both feet stay planted on the short table. Close the grasp with the left hand, then lift. This gives the solver a double-support stance for the low reach and avoids the right-foot lift at the first failing mode. The existing carry and placement steps still end with the box on the tall table at `(6, 8, 1)`. Solver feasibility remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Reposition on the tabletop before picking the box back up.
+    walk(plan, 2)
+    append_mode(plan, **grasp)
+=======
+    # Regrasp in double support while the short table carries the box's weight.
+    append_mode(plan, right_ee=grasp["right_ee"])
+    append_mode(plan, left_ee=grasp["left_ee"])
+>>>>>>> REPLACE
+</DIFF>

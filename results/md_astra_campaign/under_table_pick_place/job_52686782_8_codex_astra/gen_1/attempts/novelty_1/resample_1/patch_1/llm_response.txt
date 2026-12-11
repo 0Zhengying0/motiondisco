@@ -1,0 +1,49 @@
+<NAME>
+draw_lift_place
+</NAME>
+
+<DESCRIPTION>
+The plan uses the supplied alternating-step gait for both the approach and the retreat. The robot grasps opposite sides of the box and draws it toward the open edge while the floor supports its weight. It settles the box before lifting, keeps the same grasp through placement, and releases both hands only after the tabletop supports the box. The 19-mode sequence meets the discrete goal. IK feasibility and trajectory cost remain unverified.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    # Approach the opening and grasp the box on its opposing side faces.
+    walk(plan, 3)
+    append_mode(plan, left_ee=(27, 1), right_ee=(29, 1))
+
+    # Allow the box to slide across the floor as the feet reposition.
+    append_mode(plan, white_box=(6, 1, 2))
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 1, 1))
+
+    # Lift from double support, then reposition for the tabletop reach.
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+
+    # Touch down near the edge and allow a supported push to the target.
+    append_mode(plan, white_box=(6, 2, 2))
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Return the contact plan and its scene."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

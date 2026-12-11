@@ -35,3 +35,12 @@ def test_partial_to_credit_stays_between_the_failed_and_valid_bands():
     assert _score(to_progress=7.0) == pytest.approx(0.105)
     # No TO run: no credit from progress.
     assert _score(to_ran=False, to_progress=0.5) == pytest.approx(0.1)
+
+
+def test_strict_progress_separates_prefix_feasibility_and_solver_convergence():
+    score = scoring.strict_progress_score
+    diag = {"events_total": 5, "events_feasible": 4}
+    assert 0 < score(True, 40, False, diag, None, None) < 0.5
+    assert score(True, 48, False, diag, None, None) == score(True, 40, False, diag, None, None)
+    assert score(False, 40, False, diag, None, None) == 0
+    assert score(True, 40, True, None, False, 0.01) < score(True, 40, True, None, True, 1000)

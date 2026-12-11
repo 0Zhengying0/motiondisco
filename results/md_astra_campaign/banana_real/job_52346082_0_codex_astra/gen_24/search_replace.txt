@@ -1,0 +1,19 @@
+<NAME>
+align_crate_before_climb
+</NAME>
+
+<DESCRIPTION>
+Let the crate slide on the tabletop while both hands guide it through two short repositioning steps. This gives the solver room to adjust the crate’s lateral position before it becomes the robot’s final foothold. The previous plan reached the banana but missed the base target by about 1 cm, mostly along y. The climb and grasp keep their existing contact sequence.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, crate=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+=======
+    append_mode(plan, crate=(6, 2, 2))
+    walk(plan, 2)
+    append_mode(plan, crate=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+>>>>>>> REPLACE
+</DIFF>

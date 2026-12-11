@@ -1,0 +1,30 @@
+<NAME>
+adjust_crate_before_climb
+</NAME>
+
+<DESCRIPTION>
+The base finished about 4 cm short in x and 2 cm off center in y. Give the solver two more floor steps while both hands hold the crate, so it can choose a tabletop placement closer to the point beneath the target. During the climb, plant the right foot in the same mode that releases the left. This removes the mode with both soles free while preserving both palm contacts.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, crate=free)
+    walk(plan, 2)
+    append_mode(plan, crate=(6, 2, 1))
+=======
+    append_mode(plan, crate=free)
+    walk(plan, 4)
+    append_mode(plan, crate=(6, 2, 1))
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    # Both palms bear weight during the high step. Releasing the trailing
+    # foot before landing lets the pelvis rise past the table edge.
+    append_mode(plan, right_sole=free)
+    append_mode(plan, left_sole=free)
+    append_mode(plan, right_sole=table_top)
+=======
+    # Keep both palms planted as support transfers from floor to tabletop.
+    append_mode(plan, right_sole=free)
+    append_mode(plan, right_sole=table_top, left_sole=free)
+>>>>>>> REPLACE
+</DIFF>

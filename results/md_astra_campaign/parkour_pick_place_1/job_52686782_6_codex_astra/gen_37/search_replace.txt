@@ -1,0 +1,50 @@
+<NAME>
+flank_floor_waypoint
+</NAME>
+
+<DESCRIPTION>
+Keep the initial grasp, carry the box around the near corner, and set it on the floor for a stance change. The left hand stays on the box while the right hand contacts the short table’s +Y face. That gives the solver a lateral waypoint and removes the short-table placement where it reported wrist tilt. Six steps approach the waypoint, and eight steps allow the robot to clear the far corner and reach the tall table. The solver still chooses the exact set-down position. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Lift from the floor and stage the box on the short table.
+=======
+    # Lift with both hands and carry the box toward the +Y flank.
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Approach the +Y side with the box resting in place.
+    walk(plan, 4)
+    append_mode(plan, left_ee=(18, 1), right_ee=(3, 2))
+
+    # Push toward +X. The box bottom and the rail hand can both slide.
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 4)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Round the far corner before taking the load off the short table.
+    walk(plan, 3)
+    append_mode(plan, **side_grasp)
+    append_mode(plan, white_box=())
+    walk(plan, 5)
+=======
+    walk(plan, 6)
+    append_mode(plan, white_box=(6, 1, 1))
+
+    # Keep the box within reach while adjusting stance beside the table.
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 2)
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(17, 1))
+
+    # Carry from the flank to the tall table with both hands.
+    append_mode(plan, white_box=())
+    walk(plan, 8)
+>>>>>>> REPLACE
+</DIFF>

@@ -1,0 +1,33 @@
+<NAME>
+double_support_palm_release
+</NAME>
+
+<DESCRIPTION>
+Keep the right palm braced through the first stance-adjustment step on the low table. Release it when the right foot lands, while the left foot is still planted, then lift the left foot in the next mode. This gives both feet a chance to take the load during the palm release and targets the dynamics residual at mode 27 of the lowest-cost prior plan. Releasing the left palm when the trailing foot finishes the climb keeps the plan at 37 modes. The box rests on the low table throughout the adjustment, and both feet finish there before regrasp. The effect on TO cost is unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Keep both palms planted until both soles reach the tabletop.
+    append_mode(plan, left_ee=short_top, right_ee=short_top)
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=short_top, left_sole=())
+    append_mode(plan, left_sole=short_top)
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Adjust the stance before closing the two-handed grasp.
+    walk(plan, 2)
+=======
+    # Release the left palm as the trailing foot lands on the low table.
+    append_mode(plan, left_ee=short_top, right_ee=short_top)
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=short_top, left_sole=())
+    append_mode(plan, left_sole=short_top, left_ee=())
+
+    # Reposition the right foot with palm support, then the left foot.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=short_top, right_ee=())
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=short_top)
+>>>>>>> REPLACE
+</DIFF>

@@ -1,0 +1,39 @@
+<NAME>
+slide_box_to_far_edge
+</NAME>
+
+<DESCRIPTION>
+Use the short table to carry the box’s weight while the robot walks around its positive-y side. The left palm guides the box across the tabletop. The right hand first contacts the side face, then the positive-x face toward the tall table. This gives the solver a waypoint around the corner and lets it move the box closer to the second pickup. Both feet stay on the floor, and the robot takes the original six steps for the final carry. Solver feasibility remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Move around the +Y side while the tabletop carries the box.
+    walk(plan, 5)
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 3)
+    append_mode(plan, right_ee=())
+
+    # Allow both feet to reposition for the second grasp.
+    walk(plan, 2)
+    append_mode(plan, **grasp)
+=======
+    # Reach the +Y side while the box rests on the short table.
+    walk(plan, 5)
+    append_mode(plan, right_ee=(3, 2))
+    append_mode(plan, left_ee=(14, 1))
+
+    # Guide the box with the left palm as its bottom slides on the top.
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 3)
+    append_mode(plan, right_ee=())
+    walk(plan, 2)
+    append_mode(plan, right_ee=(4, 1))
+
+    # Park the box within reach of the +X face before changing grips.
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, **hands_free)
+    walk(plan, 2)
+    append_mode(plan, **grasp)
+>>>>>>> REPLACE
+</DIFF>

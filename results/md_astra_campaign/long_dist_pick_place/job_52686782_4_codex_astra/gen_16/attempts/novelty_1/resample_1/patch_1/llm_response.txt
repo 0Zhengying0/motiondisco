@@ -1,0 +1,49 @@
+<NAME>
+table_supported_finish
+</NAME>
+
+<DESCRIPTION>
+The robot carries the box with an opposing side grasp and plants both feet between swings. These double-support intervals give it time to shift its weight before lifting the next foot. After five swings, it sets the box on the table with sliding contact. The table then supports the box during the sixth swing, while both hands can guide it to the target before release. This 18-mode plan targets the reported balance error. Its trajectory cost is unverified.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    append_mode(plan, yellow_box=())
+
+    # Cover the roughly 2 m approach in six swings. Each touchdown
+    # restores double support before the opposite foot lifts.
+    swing_order = ("right_sole", "left_sole") * 3
+    for index, sole in enumerate(swing_order):
+        if index == len(swing_order) - 1:
+            # Transfer the load while both feet are planted. Sliding
+            # contact lets the hands finish positioning the box.
+            append_mode(plan, yellow_box=(6, 2, 2))
+
+        floor_contact = plan[sole][-1]
+        append_mode(plan, **{sole: ()})
+        append_mode(plan, **{sole: floor_contact})
+
+    append_mode(plan, yellow_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

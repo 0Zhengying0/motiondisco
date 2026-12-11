@@ -1,0 +1,53 @@
+<NAME>
+side_approach_regrasp
+</NAME>
+
+<DESCRIPTION>
+Reuse the side approach that previously passed IK through mode 18. At mode 19, plant the left foot, release the right hand from the short table, and stop the box from sliding. Two steps then let the robot adjust its stance while its left hand stays on the box’s back face. The right hand can grasp the opposing front face directly, avoiding the table-front contact associated with the earlier penetration. Eight carrying steps give the solver room to round the corner and reach the tall table. The plan has 36 modes and ends with the required sticking contact. The revised suffix has not been solver-tested.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Guide the supported box with both hands, then park it before letting go.
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 5)
+    append_mode(plan, white_box=short_table_rest)
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Allow an independent floor approach to the staged box before lifting.
+    walk(plan, 6)
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+    walk(plan, 5)
+    walk(plan, 4)
+
+    # Guide the box into position while the tall table supports its weight.
+    append_mode(plan, white_box=(6, 8, 2))
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 2)
+=======
+    # Approach the negative-y side while the short table supports the box.
+    append_mode(plan, left_ee=(), right_ee=())
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(1, 1))
+    walk(plan, 3)
+    append_mode(plan, right_ee=(5, 2))
+    append_mode(plan, left_ee=(18, 1))
+    append_mode(plan, white_box=(6, 2, 2))
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(1, 1), left_sole=())
+
+    # Park the box and free the right hand as the left foot lands.
+    append_mode(plan, left_sole=(1, 1), right_ee=(), white_box=short_table_rest)
+    walk(plan, 2)
+    append_mode(plan, right_ee=(16, 1))
+    append_mode(plan, white_box=())
+
+    # Carry with the opposing grasp and set down in double support.
+    walk(plan, 8)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+>>>>>>> REPLACE
+</DIFF>

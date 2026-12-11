@@ -1,0 +1,20 @@
+<NAME>
+reposition_before_setdown
+</NAME>
+
+<DESCRIPTION>
+The final base height matches the target, but the base finishes about 5 cm short in x. Add two steps while the robot still holds the crate. Starting those steps from double support gives the solver another chance to adjust both foot placements and carry the crate farther onto the tabletop before setting it down. This targets the position error while preserving the climb and the final grasp sequence. The score remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Carry the crate clear of the edge and set its bottom on the table.
+    walk(plan, 2)
+    append_mode(plan, crate=(6, 2, 1), left_ee=(), right_ee=())
+=======
+    # Clear the edge, then adjust the carrying stance before setdown.
+    walk(plan, 2)
+    walk(plan, 2)
+    append_mode(plan, crate=(6, 2, 1), left_ee=(), right_ee=())
+>>>>>>> REPLACE
+</DIFF>

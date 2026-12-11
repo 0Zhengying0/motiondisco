@@ -1,0 +1,44 @@
+<NAME>
+stage_and_regrasp
+</NAME>
+
+<DESCRIPTION>
+Use the short table as a staging surface. Set the box down, walk around the table’s positive-y edge, and use that edge as a hand contact to guide the approach. Regrasp the box on its front and back faces so the robot can lift it from the side and carry it to the tall table. This keeps all walking on the floor and avoids a 0.73 m step up. The final mode releases both hands with the box resting on surface 8. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Stage the box on the short table and carry it around to the tall table."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Approach the positive-y edge, where the box can be grasped from the side.
+    walk(plan, 5)
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 2)
+    append_mode(plan, right_ee=())
+
+    # Facing toward negative y puts the left hand on the positive-x box face.
+    append_mode(plan, left_ee=(16, 1), right_ee=(18, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 5)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+>>>>>>> REPLACE
+</DIFF>

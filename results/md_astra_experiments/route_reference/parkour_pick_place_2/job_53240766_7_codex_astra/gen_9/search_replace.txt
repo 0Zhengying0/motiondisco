@@ -1,0 +1,30 @@
+<NAME>
+braced_sole_handoff
+</NAME>
+
+<DESCRIPTION>
+With the box resting on the low table and both palms braced on it, plant the right sole on the tabletop in the same mode that the left sole leaves the floor. Then bring the left sole up. This removes the reported sole-free mode while preserving the two-step stance adjustment before regrasp and all five carrying steps before placement. The revised sequence has 29 modes. Its IK feasibility and TO cost still need solver evaluation.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, right_sole=())
+    append_mode(plan, left_sole=())
+    append_mode(plan, right_sole=short_top)
+    append_mode(plan, left_sole=short_top)
+=======
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=short_top, left_sole=())
+    append_mode(plan, left_sole=short_top)
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, **release)
+    return plan
+=======
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, **release)
+    assert all(contact[-1] == 1 for seq in plan.values() for contact in seq if contact)
+    return plan
+>>>>>>> REPLACE
+</DIFF>

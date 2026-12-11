@@ -1,0 +1,47 @@
+<NAME>
+stage_box_at_far_edge
+</NAME>
+
+<DESCRIPTION>
+Use the short tabletop to support the box while the robot walks around its +Y side. The right hand first follows that side of the table, then contacts the box’s +Y face and guides it across the top. Parking the box again lets the robot step around the +X edge before taking a fresh two-handed grasp. Both feet use the floor throughout. This removes the floor placement that collided with the short table and the long reach to the tall table’s back face. The proposed sequence uses 48 modes. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Park beside the short table, then park at the approach to the tall table.
+    for steps, table_face in ((5, 3), (7, 12)):
+        walk(plan, steps)
+        append_mode(plan, white_box=(6, 1, 1))
+        append_mode(plan, right_ee=())
+        append_mode(plan, right_ee=(table_face, 1))
+        append_mode(plan, right_ee=())
+        append_mode(plan, right_ee=(17, 1))
+        append_mode(plan, white_box=())
+
+    walk(plan, 2)
+=======
+    # Stage the box before walking around the +Y side with empty hands.
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 5)
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 2)
+    append_mode(plan, right_ee=())
+
+    # Guide the supported box toward the end facing the tall table.
+    append_mode(plan, right_ee=(15, 1))
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, right_ee=())
+
+    # Locate the +X edge while the box rests, then regrasp for the carry.
+    walk(plan, 2)
+    append_mode(plan, right_ee=(4, 2))
+    append_mode(plan, right_ee=())
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 5)
+>>>>>>> REPLACE
+</DIFF>

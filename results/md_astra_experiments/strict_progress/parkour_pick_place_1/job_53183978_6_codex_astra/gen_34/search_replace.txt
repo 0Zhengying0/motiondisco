@@ -1,0 +1,66 @@
+<NAME>
+stage_box_and_cross_short_table
+</NAME>
+
+<DESCRIPTION>
+Stage the box on the short tabletop and brace both palms on the top while stepping up one foot at a time. Regrasp the supported box, take three steps on the tabletop to approach its +X edge, then descend with the box held between both hands. Six floor steps allow the robot to approach the tall table before placement. Releasing the box leaves two final steps to reach the base target. This removes the tall-table back-face contact that missed by 1.63 m. The 0.73 m ascent and descent remain the main unverified feasibility risks.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """Carry the box around the short table using two floor set-downs."""
+=======
+    """Stage the box on the short table and carry it across the +X edge."""
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    # Set down beside the short table, then locate its +Y face.
+    walk(plan, 6)
+    append_mode(plan, white_box=(6, 1, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(3, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(17, 1))
+    append_mode(plan, white_box=())
+
+    # Carry around the corner and set down within reach of the tall table.
+    walk(plan, 7)
+    append_mode(plan, white_box=(6, 1, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(12, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(17, 1))
+    append_mode(plan, white_box=())
+
+    # Adjust the stance under the two-handed grasp for the final placement.
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+=======
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Brace on the tabletop while it supports the parked box.
+    append_mode(plan, left_ee=(2, 1), right_ee=(2, 1))
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(2, 1))
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(2, 1))
+
+    append_mode(plan, left_ee=(), right_ee=())
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+
+    # Keep both hands on the box through the split-level stance.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(1, 1))
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(1, 1))
+
+    walk(plan, 6)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 2)
+>>>>>>> REPLACE
+</DIFF>

@@ -1,0 +1,49 @@
+<NAME>
+slide_box_to_pickup_edge
+</NAME>
+
+<DESCRIPTION>
+Stage the box on the short tabletop to eliminate the second floor-level grasp, where the solver repeatedly put the forearms under the box. Both feet stay on the floor. The left hand can slide along the table’s −Y face while the robot walks around that side and reaches the box with its right hand. Once both hands have regrasped, the box can slide toward the destination-facing +X edge before lift-off. Two final steps let the base reach its target after the tall table takes the load. The sequence has 42 modes and satisfies the discrete goal. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Carry to a floor waypoint within left-hand reach of the short table.
+    walk(plan, 5)
+    append_mode(plan, white_box=(6, 1, 1))
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(5, 1))
+
+    # The floor supports the box throughout the hand transfer.
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(15, 1))
+    append_mode(plan, white_box=())
+
+    # Keep both hands on the box until its bottom rests on the tall top.
+    walk(plan, 7)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+=======
+    # Stage the box where it can be reached from the table's -Y side.
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 4)
+    append_mode(plan, left_ee=(5, 2))
+    walk(plan, 3)
+
+    # Reach the near box face while the tabletop supports its weight.
+    append_mode(plan, right_ee=(17, 1))
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(15, 1))
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 3)
+
+    # Lift at the far end, then release the load before the final steps.
+    append_mode(plan, white_box=())
+    walk(plan, 5)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 2)
+>>>>>>> REPLACE
+</DIFF>

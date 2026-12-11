@@ -1,0 +1,46 @@
+<NAME>
+slide_box_to_departure_edge
+</NAME>
+
+<DESCRIPTION>
+Keep the box supported by the short tabletop while the robot walks around its positive-Y side. The left hand guides the box, and the right hand moves from the side of the table to its positive-X face, which faces the destination. This gives the solver a contact to reach at the departure edge before the two-handed lift. Both feet take turns stepping on the floor throughout. Two final steps after release let the robot reach its base target independently of the box. The revised sequence has 41 modes. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Round the positive-Y edge while the short table carries the box.
+    walk(plan, 4)
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 4)
+    append_mode(plan, right_ee=())
+    walk(plan, 4)
+
+    # Regrasp, carry to the tall table, and transfer the load before release.
+    append_mode(plan, **grasp)
+=======
+    # Guide the supported box around from the positive-Y side.
+    append_mode(plan, right_ee=(), white_box=(6, 2, 2))
+    walk(plan, 4)
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 4)
+    append_mode(plan, right_ee=())
+    walk(plan, 2)
+
+    # Reach the destination-facing edge and park the box before regrasping.
+    append_mode(plan, right_ee=(4, 1), white_box=(6, 2, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=grasp["right_ee"])
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+=======
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 2)
+    return plan
+>>>>>>> REPLACE
+</DIFF>

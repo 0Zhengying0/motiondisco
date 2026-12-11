@@ -1,0 +1,41 @@
+<NAME>
+guide_transfer_at_tall_table_corner
+</NAME>
+
+<DESCRIPTION>
+Stage the box on the short table and approach from its +Y side, following the previously solved sequence through mode 34. Then rest the box on the short table again so the right hand can reach the tall table’s +Y face. That contact gives the solver a waypoint beside the destination while the left hand guides the supported box toward the corner. Regrasp with both hands for the final lift. The plan uses 49 modes and ends with the box sticking to surface 8. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, white_box=(6, 8, 2))
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+=======
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 5)
+
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 2)
+    append_mode(plan, left_ee=(15, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 4)
+
+    # Guide the supported box along the short table from beside the tall table.
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(9, 2), white_box=(6, 2, 2))
+    walk(plan, 2)
+
+    append_mode(plan, right_ee=(), white_box=(6, 2, 1))
+    append_mode(plan, right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+>>>>>>> REPLACE
+</DIFF>

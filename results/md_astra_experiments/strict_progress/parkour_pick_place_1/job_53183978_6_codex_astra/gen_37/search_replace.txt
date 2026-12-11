@@ -1,0 +1,29 @@
+<NAME>
+stage_box_at_short_table_corner
+</NAME>
+
+<DESCRIPTION>
+Keep the approach and side grasp that solved through pickup. Set the box on the short table so it can support the load while both feet walk on the floor around the +Y edge. With the box parked, use the right palm on the destination-facing +X face as a waypoint. That contact and the subsequent regrasp favor a temporary placement near the +Y/+X corner. The final carry then starts from the gap between the tables. This addresses the reported 0.73 m sole gap by changing the approach to the tall table. Solver feasibility remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+        # Establish the grip before lifting, and keep it through touchdown.
+        (side_grasp, 0),
+        ({"white_box": ()}, 8),
+=======
+        # Lift from the floor and stage the box on the short tabletop.
+        (side_grasp, 0),
+        ({"white_box": ()}, 2),
+        ({"white_box": (6, 2, 1)}, 0),
+        (hands_free, 5),
+
+        # Round the corner with empty hands and locate the +X face.
+        ({"right_ee": (4, 1)}, 0),
+        ({"right_ee": ()}, 2),
+
+        # Regrasp from the gap and carry to the tall table.
+        (side_grasp, 0),
+        ({"white_box": ()}, 5),
+>>>>>>> REPLACE
+</DIFF>

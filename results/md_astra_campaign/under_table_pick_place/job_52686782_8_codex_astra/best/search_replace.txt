@@ -1,0 +1,39 @@
+<NAME>
+slide_box_clear_then_lift
+</NAME>
+
+<DESCRIPTION>
+Approach the open end of the table and grasp the box on its left and right faces. Keep the floor supporting the box while the robot steps back and draws it clear of the tabletop. Pause the slide before lifting, then use two carrying steps to raise the box past the front edge and reach the placement target. Set the box down before releasing either hand.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Draw the box out through the opening, then lift it onto the table."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    walk(plan, 3)
+    append_mode(plan, left_ee=(27, 1), right_ee=(29, 1))
+
+    # Keep the box supported while drawing it out from under the table.
+    append_mode(plan, white_box=(6, 1, 2))
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 1, 1))
+
+    # Lift in double support and keep the grasp through touchdown.
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+>>>>>>> REPLACE
+</DIFF>

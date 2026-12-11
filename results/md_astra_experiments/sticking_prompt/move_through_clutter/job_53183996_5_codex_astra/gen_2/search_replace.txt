@@ -1,0 +1,33 @@
+<NAME>
+walk_around_table_end
+</NAME>
+
+<DESCRIPTION>
+Use the outer face of `table_short1` at y = 1.50 m as a waypoint around the narrow central gap. Seven floor steps give the robot room to approach. The right hand then holds that face for two steps and releases it for the seven-step walk to the goal. The solver chooses the foot placements. The 22-mode plan ends with both soles planted on the floor and checks every active contact for sticking.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Walk around the positive-y end of table_short1 to the far side."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    walk(plan, 7)
+    append_mode(plan, right_ee=(3, 1))
+    walk(plan, 2)
+    append_mode(plan, right_ee=())
+    walk(plan, 7)
+
+    assert all(contact[-1] == 1 for seq in plan.values() for contact in seq if contact)
+    return plan
+>>>>>>> REPLACE
+</DIFF>

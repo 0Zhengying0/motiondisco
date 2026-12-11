@@ -1,0 +1,19 @@
+<NAME>
+reposition_before_setdown
+</NAME>
+
+<DESCRIPTION>
+Add two tabletop steps while the robot holds the crate. The final base pose is about 5 cm short in x, and the crate’s position becomes fixed at setdown. Four alternating steps give each foot a second placement before setdown, allowing the solver to position the crate closer to the target x of 0.988 m. The revised plan has 28 modes. Its IK and trajectory feasibility still require evaluation.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Carry the crate clear of the edge and set its bottom on the table.
+    walk(plan, 2)
+    append_mode(plan, crate=(6, 2, 1), left_ee=(), right_ee=())
+=======
+    # Give each foot two placements to position the crate beneath the banana.
+    walk(plan, 4)
+    append_mode(plan, crate=(6, 2, 1), left_ee=(), right_ee=())
+>>>>>>> REPLACE
+</DIFF>

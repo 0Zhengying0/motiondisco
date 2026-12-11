@@ -1,0 +1,31 @@
+<NAME>
+left_palm_first
+</NAME>
+
+<DESCRIPTION>
+After the box settles on the low table, release the left hand first. Keep the right hand on the box until the left palm contacts the tabletop, then bring the right palm onto the table. This targets the dynamics residual at mode 8 by staggering the load transfer. Both palms still brace the climb, and the robot still has five carrying steps to align the box before placement. The proposed sequence has 30 modes. Its effect on the score requires a solver run.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, **release)
+
+    append_mode(plan, left_ee=short_top, right_ee=short_top)
+=======
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=short_top, right_ee=())
+    append_mode(plan, right_ee=short_top)
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, **release)
+    return plan
+=======
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, **release)
+    assert all(contact[-1] == 1 for seq in plan.values() for contact in seq if contact)
+    return plan
+>>>>>>> REPLACE
+</DIFF>

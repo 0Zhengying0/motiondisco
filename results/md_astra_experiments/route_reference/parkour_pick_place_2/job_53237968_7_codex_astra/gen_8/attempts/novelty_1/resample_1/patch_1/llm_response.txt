@@ -1,0 +1,25 @@
+<NAME>
+brace_first_tabletop_step
+</NAME>
+
+<DESCRIPTION>
+Keep the right palm on the low table while the right foot takes the first stance-adjustment step. Release the palm when the right foot lands, then reposition the left foot. This gives the robot hand support during the first swing and double-foot support at release. The box rests on the low table throughout the adjustment. The plan retains the 38-mode count and the two-handed carry to the tall table. The effect on trajectory cost is unmeasured.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, left_sole=short_top, left_ee=())
+    append_mode(plan, right_ee=())
+
+    # Adjust the stance before closing the two-handed grasp.
+    walk(plan, 2)
+=======
+    append_mode(plan, left_sole=short_top, left_ee=())
+
+    # Keep the right palm braced until the repositioned right foot lands.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=short_top, right_ee=())
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=short_top)
+>>>>>>> REPLACE
+</DIFF>

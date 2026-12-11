@@ -1,0 +1,58 @@
+<NAME>
+tabletop_push_transfer
+</NAME>
+
+<DESCRIPTION>
+The plan keeps the two-handed pickup but uses the short table to move the box between grasps. The left hand pushes the box from its back face while the tabletop supports its weight. A sliding right-hand contact on the table’s negative-Y face gives the solver a waypoint beside the obstacle. At the end of the push, the robot stops the box, re-grasps it with both hands, and takes six carrying steps before placing it on the tall table. The plan has 30 modes. IK feasibility and trajectory cost remain unverified.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+    grip = {"left_ee": (15, 1), "right_ee": (17, 1)}
+    short_table_rest = (6, 2, 1)
+
+    # Carry the box to the near end of the short table.
+    append_mode(plan, **grip)
+    append_mode(plan, white_box=())
+    walk(plan, 4)
+    append_mode(plan, white_box=short_table_rest)
+
+    # With the box supported, move the left palm behind it and the
+    # right palm to the side of the table facing the intended aisle.
+    append_mode(plan, left_ee=(), right_ee=())
+    append_mode(plan, left_ee=(18, 1), right_ee=(5, 2))
+
+    # Push forward through the back face while walking beside the table.
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 4)
+    append_mode(plan, white_box=short_table_rest)
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Secure the box before lifting it for the final carry.
+    append_mode(plan, **grip)
+    append_mode(plan, white_box=())
+    walk(plan, 6)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Run the contact-mode-sequence generator. Returns (contact_plan, scene)."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

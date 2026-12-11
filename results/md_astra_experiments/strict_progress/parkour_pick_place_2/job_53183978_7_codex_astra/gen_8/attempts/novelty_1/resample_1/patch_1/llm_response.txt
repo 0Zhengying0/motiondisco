@@ -1,0 +1,50 @@
+<NAME>
+keep_grasp_across_short_table
+</NAME>
+
+<DESCRIPTION>
+Keep the original two-handed grasp and slide the box across the short table while stepping around it on the floor. This removes the front-face regrasp that repeatedly penetrated the box. Lift from the edge facing the tall table, then release the left hand after touchdown so the right hand can push the box inward from its negative-y face. The final mode retains the required sticking contact. Solver feasibility remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """Stage the box on the short table, then transfer it from the side."""
+=======
+    """Guide the box across the short table and push it into place on the tall table."""
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Leave the box supported while rounding the near corner of the short table.
+    walk(plan, 5)
+    append_mode(plan, left_ee=(5, 1))
+    append_mode(plan, left_ee=())
+
+    # Facing positive y puts the left hand on the box's negative-x face.
+    append_mode(plan, left_ee=(18, 1), right_ee=(16, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 5)
+
+    # Land within reach, then guide the supported box inward to its target.
+    append_mode(plan, white_box=(6, 8, 2))
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+=======
+    append_mode(plan, white_box=(6, 2, 1))
+
+    # Keep both hands on the box as the feet round the short table on the floor.
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 6)
+
+    # Lift from the positive-x end and carry the box alongside the tall table.
+    append_mode(plan, white_box=())
+    walk(plan, 4)
+    append_mode(plan, white_box=(6, 8, 1))
+
+    # The tall table supports the load while the right hand pushes inward.
+    append_mode(plan, left_ee=(), white_box=(6, 8, 2))
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, right_ee=())
+>>>>>>> REPLACE
+</DIFF>

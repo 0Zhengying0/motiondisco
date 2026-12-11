@@ -1,0 +1,33 @@
+<NAME>
+release_side_contact_and_regrasp
+</NAME>
+
+<DESCRIPTION>
+Keep modes 0–18 intact. On the third pushing step, release the right hand from the short table while the left hand guides the box to a stop. This removes the front-face contact associated with the repeated 0.16 m hand penetration. With the box resting, the robot can walk around the corner and turn before reusing its original left/right grasp. Five carrying steps then allow the robot to approach the tall table and set the box down in double support. The revised plan has 38 modes. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    walk_distance(0.8)
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(4, 1), white_box=(6, 2, 1))
+
+    # Keep the left palm on the box while the right closes the opposing grasp.
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(16, 1))
+    append_mode(plan, white_box=())
+    walk_distance(2.4)
+=======
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(1, 1), left_sole=())
+    append_mode(plan, left_sole=(1, 1), right_sole=(), right_ee=())
+    append_mode(plan, right_sole=(1, 1), white_box=(6, 2, 1))
+    append_mode(plan, left_ee=())
+
+    # Walk around the corner while the box rests, then grasp its sides.
+    walk(plan, 6)
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+    walk(plan, 5)
+>>>>>>> REPLACE
+</DIFF>

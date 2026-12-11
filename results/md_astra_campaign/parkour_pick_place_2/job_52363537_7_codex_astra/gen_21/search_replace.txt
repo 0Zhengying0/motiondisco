@@ -1,0 +1,27 @@
+<NAME>
+stagger_climb_and_adjust_placement
+</NAME>
+
+<DESCRIPTION>
+Plant the right foot on the short table before lifting the left. This gives the robot a brief double-support stance during the climb and removes the mode with both soles airborne. For the final carry, insert the two-step walk that made the placement KSO-feasible in the repair probe. It starts after the original walk returns to double support, giving the robot two more foot placements while both hands hold the box. The combined 29-mode plan still needs solver verification.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+        walk(plan, steps)
+        append_mode(plan, white_box=(6, *destination))
+=======
+        walk(plan, steps)
+        if destination == tall_top:
+            walk(plan, 2)
+        append_mode(plan, white_box=(6, *destination))
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+        # Both palms support the robot as the trailing foot leaves the floor.
+        append_mode(plan, left_sole=())
+        append_mode(plan, right_sole=short_top)
+=======
+        append_mode(plan, right_sole=short_top)
+        append_mode(plan, left_sole=())
+>>>>>>> REPLACE
+</DIFF>

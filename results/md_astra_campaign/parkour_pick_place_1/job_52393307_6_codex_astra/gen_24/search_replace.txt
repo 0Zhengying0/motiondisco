@@ -1,0 +1,46 @@
+<NAME>
+slide_before_releasing_grasp
+</NAME>
+
+<DESCRIPTION>
+Keep both hands on the box when it first reaches the short table. Let the box slide across the tabletop while the robot steps, then stop the box before releasing it. This removes the hand release at mode 7, where the solver reported arm–torso collisions, and gives the solver room to stage the box closer to the tall table. Keep the unloaded approach and allow seven carrying steps after the second pickup.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Preserve the solved pickup, set-down, and four unloaded approach steps.
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+    append_mode(plan, white_box=short_table_rest)
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 4)
+
+    # Keep the palm fixed to the lid while the box can slide on the tabletop.
+    append_mode(plan, left_ee=(14, 1))
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 4)
+    append_mode(plan, white_box=short_table_rest, left_ee=())
+=======
+    # Keep the side grasp as the short table takes the box's weight.
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+    append_mode(plan, white_box=short_table_rest)
+
+    # Guide the supported box with both hands, then park it before letting go.
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 5)
+    append_mode(plan, white_box=short_table_rest)
+    append_mode(plan, left_ee=(), right_ee=())
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    walk(plan, 5)
+
+    # Transfer the load in double support, then settle into the goal stance.
+=======
+    walk(plan, 7)
+
+    # Transfer the load in double support, then settle into the goal stance.
+>>>>>>> REPLACE
+</DIFF>

@@ -1,0 +1,67 @@
+<NAME>
+supported_slide_finish
+</NAME>
+
+<DESCRIPTION>
+The program splits the transfer into pickup, side approach, and placement phases. It preserves modes 0–21 of the current plan, then extends the carry from five to eight steps so the robot can move farther around the short table before planting both feet. The box can land near the accessible edge of the tall table, where the right hand can slide it toward the target. The 33-mode plan satisfies the final contact goal. IK feasibility and trajectory cost remain unverified.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    box_left = (15, 1)
+    box_right = (17, 1)
+    short_table_right = (5, 1)
+    on_short_table = (6, 2, 1)
+    on_tall_table = (6, 8, 1)
+    sliding_on_tall_table = (6, 8, 2)
+
+    def stage_box():
+        append_mode(plan, left_ee=box_left, right_ee=box_right)
+        append_mode(plan, white_box=())
+        walk(plan, 2)
+        append_mode(plan, white_box=on_short_table)
+        append_mode(plan, left_ee=(), right_ee=())
+
+    def regrip_from_side():
+        walk(plan, 4)
+        append_mode(plan, left_ee=short_table_right)
+        append_mode(plan, left_ee=(), right_ee=box_right)
+        append_mode(plan, left_ee=box_left)
+
+    def carry_and_place():
+        append_mode(plan, white_box=())
+        walk(plan, 8)
+        append_mode(plan, white_box=on_tall_table)
+
+        # The table bears the weight while the negative-y hand pushes inward.
+        append_mode(plan, left_ee=(), white_box=sliding_on_tall_table)
+        walk(plan, 2)
+        append_mode(plan, white_box=on_tall_table)
+        append_mode(plan, right_ee=())
+
+    stage_box()
+    regrip_from_side()
+    carry_and_place()
+    return plan
+
+
+# EVOLVE-BLOCK-END
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Return the contact plan and its scene."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

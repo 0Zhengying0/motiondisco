@@ -1,0 +1,31 @@
+<NAME>
+stage_box_and_round_short_table
+</NAME>
+
+<DESCRIPTION>
+Keep modes 0–15, which passed the kinematic check. At mode 16, set the box on the short table and release it. A sliding right-hand contact on the table’s negative-y face gives the solver a waypoint around the obstacle while the box rests. After rounding the table, regrasp the box and carry it to the tall table. The plan uses 44 modes and ends with the required sticking contact. Solver feasibility remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    walk(plan, 12)
+    append_mode(plan, white_box=(6, 8, 1))
+=======
+    walk(plan, 12)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Follow the negative-y edge while the short table supports the box.
+    walk(plan, 4)
+    append_mode(plan, right_ee=(5, 2))
+    walk(plan, 3)
+    append_mode(plan, right_ee=())
+
+    # Reposition for a two-handed pickup and the final carry.
+    walk(plan, 3)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 6)
+    append_mode(plan, white_box=(6, 8, 1))
+>>>>>>> REPLACE
+</DIFF>

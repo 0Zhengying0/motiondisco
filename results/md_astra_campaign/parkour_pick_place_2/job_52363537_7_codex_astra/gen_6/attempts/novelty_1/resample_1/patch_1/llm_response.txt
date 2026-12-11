@@ -1,0 +1,56 @@
+<NAME>
+box_step_transfer
+</NAME>
+
+<DESCRIPTION>
+Use the box as a temporary step. Its 0.27 m top splits the climb to the short table into rises of about 0.27 m and 0.46 m. The robot braces one hand on the short table, plants one foot there, and grasps the box while the other foot still rests on it. It then unloads that foot, lifts the box, and finishes the carry from the short tabletop. This gives both soles an elevated support during placement, addressing the repeated 0.33 m floor-contact gap. The split-stance grasp and transfer remain unverified by IK and trajectory optimization.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    short_top = (2, 1)
+    box_top = (14, 1)
+    box_left = (15, 1)
+    box_right = (17, 1)
+
+    # Keep the box planted on the floor while it serves as the first step.
+    append_mode(plan, left_ee=short_top)
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=box_top)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=short_top)
+
+    # Establish the grasp in split stance, before moving the foot off the box.
+    append_mode(plan, right_ee=box_right)
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=box_left)
+    append_mode(plan, right_sole=())
+    append_mode(plan, white_box=())
+    append_mode(plan, right_sole=short_top)
+
+    # Carry across the short table and transfer the load in double support.
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Return the contact plan and its scene."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

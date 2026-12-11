@@ -1,0 +1,130 @@
+{
+    "combined_score": 0.08307692307692309,
+    "public": {
+        "num_modes": 33,
+        "goal_match": true,
+        "ik_feasible": false,
+        "to_converged": null,
+        "to_valid": null,
+        "to_cost": null,
+        "violations": [
+            "KSO infeasible: first break at mode 32 of 33 (left_ee released, right_ee released); modes 0\u201331 solve on their own.",
+            "mode 0: left shin penetrates right shin by 0.04 m (in all 2 solves)"
+        ],
+        "kso_goal_mode": "soft (hard target missed)",
+        "kso_feasible_through_mode": 31,
+        "kso_first_infeasible_mode": 32,
+        "kso_break_event": "left_ee released, right_ee released"
+    },
+    "private": {
+        "well_formed_fraction": 1.0,
+        "equal_length_bool": 1.0,
+        "at_least_one_sole_fraction": 1.0,
+        "no_noop_fraction": 1.0,
+        "object_passive_fraction": 1.0,
+        "structure_score": 1.0,
+        "efficiency": 0.0,
+        "ik_mode": "soft",
+        "ik_hard_failed": true,
+        "ik_diagnosis": {
+            "kind": "prefix",
+            "last_feasible_modes": 32,
+            "first_infeasible_modes": 33,
+            "total_modes": 33,
+            "solver_error": null,
+            "prefix_attempts": 4,
+            "prefix_trials": [
+                {
+                    "modes": 2,
+                    "feasible": true,
+                    "tries": 1
+                },
+                {
+                    "modes": 17,
+                    "feasible": true,
+                    "tries": 1
+                },
+                {
+                    "modes": 25,
+                    "feasible": true,
+                    "tries": 1
+                },
+                {
+                    "modes": 29,
+                    "feasible": true,
+                    "tries": 1
+                },
+                {
+                    "modes": 31,
+                    "feasible": true,
+                    "tries": 1
+                },
+                {
+                    "modes": 32,
+                    "feasible": true,
+                    "tries": 1
+                }
+            ],
+            "kso_attempts": 3,
+            "best_max_violation": 0.3880910428119986,
+            "ik_hard_failed": true,
+            "prefix_violation_details": [
+                {
+                    "solver": "kso",
+                    "mode": 0,
+                    "subject": "left shin",
+                    "family": "collision",
+                    "value": 0.042997435621998224,
+                    "unit": "m",
+                    "sign": 1.0,
+                    "other": "right shin",
+                    "raw": "k=6:path:n_7f68e5d925dadc456c82af44481193575fee5f61c3ca63921df5629c8d32e483_distance[0]",
+                    "attempts": 2
+                },
+                {
+                    "solver": "kso",
+                    "mode": 0,
+                    "subject": "left shin",
+                    "family": "collision",
+                    "value": 0.042997435621998224,
+                    "unit": "m",
+                    "sign": 1.0,
+                    "other": "right shin",
+                    "raw": "k=6:path:n_7f68e5d925dadc456c82af44481193575fee5f61c3ca63921df5629c8d32e483_distance[0]",
+                    "attempts": 2
+                }
+            ],
+            "prefix_tries": 2,
+            "break_event": "left_ee released, right_ee released",
+            "probe": {
+                "fixed_by": null,
+                "tried": [
+                    {
+                        "before_mode": 32,
+                        "n_steps": 2,
+                        "event": "left_ee released, right_ee released",
+                        "modes": 36,
+                        "result": "still infeasible"
+                    },
+                    {
+                        "before_mode": 4,
+                        "n_steps": 2,
+                        "event": "left_ee -> white_box left, right_ee -> white_box right",
+                        "modes": 36,
+                        "result": "still infeasible"
+                    }
+                ],
+                "skipped": null
+            },
+            "diagnosis_seconds": 1054.5,
+            "events_total": 13,
+            "events_feasible": 12
+        }
+    },
+    "text_feedback": "Solver feedback:\nKSO infeasible: first break at mode 32 of 33 (left_ee released, right_ee released); modes 0\u201331 solve on their own.\nThe 33-mode prefix failed 2 of 2 tries. Its violations:\n- mode 0: left shin penetrates right shin by 0.04 m (in all 2 solves)\nHint (collision): move the robot or the object so the bodies are clear of each other before making the contact\nFull-plan solves additionally report (later modes; these may follow from the break above):\n- mode 18: right_sole has to drop 0.73 m from table_short top to floor surface and stops 0.02 m short. A drop that large is near the legs' limit; give the robot at least two walking steps on table_short top before the step down so it can reach the edge (climbing down backwards, facing table_short top, also works)\n- modes 6\u20137, 28\u201330: right_ee slides 0.39 m along white_box right although the contact is sticking (in all 3 solves)\n- modes 29\u201330: right_ee hangs 0.38 m over the edge of white_box right (in all 3 solves)\n... and 38 smaller problems\nRepair probe: inserting walk(plan, 2) before mode 32 (left_ee released, right_ee released), before mode 4 (left_ee -> white_box left, right_ee -> white_box right) did not make the plan feasible; the fix is elsewhere.",
+    "execution_time_mean": 0.31743405712768435,
+    "execution_time_std": 0.0,
+    "num_valid_runs": 1,
+    "num_invalid_runs": 0,
+    "all_validation_errors": []
+}

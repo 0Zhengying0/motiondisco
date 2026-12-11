@@ -1,0 +1,35 @@
+<NAME>
+push_box_to_pickup_edge
+</NAME>
+
+<DESCRIPTION>
+Preserve modes 0–14. When the lifted right foot lands, release the left hand from the side of the short table. Use that hand to push the box from its back face while its bottom slides on the tabletop. This gives the solver room to move the box toward the pickup edge before it has to bring both hands within reach. Stop the box, establish the two-handed grasp while the table still supports its weight, then lift. Allow seven walking steps for the carry around the corner to the tall table. The plan uses 37 modes and ends with the required sticking contact. Solver feasibility remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    walk_distance(0.65)
+    append_mode(plan, left_ee=())
+
+    # Lift from the short table and finish the carry in double support.
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+    walk_distance(1.6)
+=======
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(1, 1), left_ee=())
+
+    # Push from the back face so the table supports the box during repositioning.
+    append_mode(plan, left_ee=(18, 1))
+    append_mode(plan, white_box=(6, 2, 2))
+    walk_distance(0.8)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=())
+
+    # Approach the stationary box before closing the grasp and lifting.
+    walk_distance(0.4)
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+    walk_distance(2.4)
+>>>>>>> REPLACE
+</DIFF>

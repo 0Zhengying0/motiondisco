@@ -1,0 +1,44 @@
+<NAME>
+outer_edge_waypoint
+</NAME>
+
+<DESCRIPTION>
+The plan uses the outer face of the positive-y table as a waypoint. A right-hand contact gives the solver a geometric reason to take the floor route around that table. The robot gets six approach steps, three steps with the hand free to slide along the edge, and six departure steps to reach the goal. The 21-mode sequence ends with both soles planted on the floor. IK feasibility and trajectory cost are unverified.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    # Approach the positive-y end of the tables with both hands free.
+    walk(plan, 6)
+
+    # Face 3 points toward +y. Following it keeps the table on the
+    # robot's right as the robot crosses toward the far side.
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 3)
+    append_mode(plan, right_ee=())
+
+    # Allow enough floor steps to turn back toward y=0 after the corner.
+    walk(plan, 6)
+    return plan
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Return the contact plan and the scene it was generated for."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

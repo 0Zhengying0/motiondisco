@@ -133,11 +133,51 @@ def face_edge_toward(centre: np.ndarray, half: Optional[Sequence[float]], src_xy
     return c + d * min(scale, n)
 
 
+def supported_load_path(q0, half_height, seq, stages, centres, target=None):
+    """Object pose guesses for a bottom-face placement on a fixed support.
+
+    Keep the object fixed while supported. Interpolate through free/carry
+    states between placements; its orientation is left for the solver.
+    """
+    poses = np.tile(np.asarray(q0, dtype=float), (len(stages), 1))
+    anchors = {0: poses[0, :3].copy()}
+    initial_support = tuple(seq[0])
+    held_initially = True
+    for i, modes in enumerate(stages):
+        supports = [tuple(seq[m]) for m in modes if seq[m] and seq[m][0] == 6]
+        if not supports:
+            held_initially = False
+            continue
+        entry = supports[-1]
+        if held_initially and entry == initial_support:
+            anchors[i] = poses[0, :3].copy()
+            continue
+        held_initially = False
+        face = int(entry[1])
+        if face not in centres:
+            continue
+        placement = centres[face].copy()
+        placement[2] += half_height
+        if target is not None and abs(placement[2] - target[2]) < 0.02:
+            placement[:2] = target[:2]
+        anchors[i] = placement
+    keys = sorted(anchors)
+    for k in range(3):
+        poses[:, k] = np.interp(np.arange(len(stages)), keys, [anchors[i][k] for i in keys])
+    for a, b in zip(keys, keys[1:]):
+        if b > a + 1 and np.linalg.norm(poses[b, :3] - poses[a, :3]) > 0.05:
+            # Lift before crossing a support edge and lower before placement.
+            poses[a+1:b, 2] += 0.25 * np.sin(np.pi * np.arange(1, b-a) / (b-a))
+    return poses
+
+
 def plan_guess(
     stages: Sequence[Tuple[int, ...]], cms: Mapping[tuple, List[Tuple]],
     centres: Mapping[int, np.ndarray], start_xy: np.ndarray, goal_xy: Optional[np.ndarray],
     standing_height: float, start_yaw: float = 0.0,
     half_extents: Optional[Mapping[int, Sequence[float]]] = None,
+    descent_xy: Optional[np.ndarray] = None,
+    moving_centres=None, final_yaw: Optional[float] = None,
 ) -> List[Optional[StateGuess]]:
     """One guess per solver state, or None where faro's default stands.
     All None when the plan never changes level. The pelvis path runs from
@@ -145,8 +185,13 @@ def plan_guess(
     side it is approached from) to the goal, if there is one."""
     half_extents = half_extents or {}
     per_state = [sole_faces(cms, modes) for modes in stages]
-    levels = [{p: float(centres[f][2]) for p, f in faces.items() if f in centres}
-              for faces in per_state]
+    def centre(i, face):
+        if moving_centres and face in moving_centres:
+            return moving_centres[face][i]
+        return centres[face]
+
+    levels = [{p: float(centre(i, f)[2]) for p, f in faces.items() if f in centres}
+              for i, faces in enumerate(per_state)]
     guesses: List[Optional[StateGuess]] = [None] * len(stages)
     straddle_yaw: Dict[int, float] = {}
     for i, lv in enumerate(levels):
@@ -155,7 +200,7 @@ def plan_guess(
         (hi_patch, z_hi), (lo_patch, z_lo) = sorted(lv.items(), key=lambda kv: -kv[1])
         if z_hi - z_lo < MIN_STEP:
             continue
-        hi_xy = centres[per_state[i][hi_patch]][:2]
+        hi_xy = centre(i, per_state[i][hi_patch])[:2]
         # Climbing or descending: look at the last state before this level
         # change whose feet shared a level (a level change spans two states).
         j = i - 1
@@ -163,12 +208,13 @@ def plan_guess(
             j -= 1
         prev = levels[j] if j >= 0 else {}
         descending = bool(prev) and max(prev.values()) >= z_hi - 1e-6
-        src = goal_xy if (descending and goal_xy is not None) else start_xy
+        destination = goal_xy if goal_xy is not None else descent_xy
+        src = destination if (descending and destination is not None) else start_xy
         yaw = _heading(src, hi_xy)
         pelvis = min(z_lo + MAX_LEG_EXTENSION, z_hi + MIN_LEG_FOLD)
         legs = {hi_patch.split("_")[0]: FOLDED_LEG, lo_patch.split("_")[0]: STRAIGHT_LEG}
         hi_face = per_state[i][hi_patch]
-        xy = face_edge_toward(centres[hi_face], half_extents.get(hi_face), src)
+        xy = face_edge_toward(centre(i, hi_face), half_extents.get(hi_face), src)
         guesses[i] = StateGuess(pelvis, yaw, legs, xy)
         if yaw is not None:
             straddle_yaw[i] = yaw
@@ -193,6 +239,8 @@ def plan_guess(
     # the heading turned gradually over the steps between one straddle's
     # facing and the next (the feet are planted, so a jump in the guess
     # only fights the sticking constraints); held after the last one.
+    if final_yaw is not None and last not in straddle_yaw:
+        straddle_yaw[last] = final_yaw
     keys = sorted(straddle_yaw)
     for i, lv in enumerate(levels):
         if guesses[i] is not None or not lv:
@@ -270,13 +318,44 @@ def _apply(kso_task: Any, cms: Mapping[tuple, List[Tuple]]) -> int:
                     for env_id, (name, _local) in scene.faces.by_id.items()}
     stages = state_modes(kso_task.num_modes, kso_task.hard_initial, kso_task.has_terminal_goal)
     wrapper = kso_task.solver.solver
+    route_task = None
+    if not kso_task.has_terminal_goal and os.environ.get("SHINKA_KSO_DESCENT_GOAL_HINT") == "1":
+        from _task_loader import load_task
+
+        route_task = load_task()
+    obj_qs = {name: np.tile(np.asarray(resolved.env_objects[name].q, dtype=float), (len(stages), 1))
+              for name in kso_task.env_objs}
+    moving_centres = {}
+    load_route = os.environ.get("SHINKA_KSO_LOAD_ROUTE") == "1"
+    goal = getattr(route_task or kso_task, "terminal_goal", None)
+    if load_route:
+        for name in obj_qs:
+            seq = cms.get(("obj", name))
+            half = getattr(scene.objects[name], "half_extents", None)
+            if seq is None or half is None:
+                continue
+            target = (getattr(goal, "objects", {}) or {}).get(name)
+            obj_qs[name] = supported_load_path(obj_qs[name][0], half[2], seq, stages, centres,
+                                               getattr(target, "value", None))
+            delta = obj_qs[name][:, :3] - obj_qs[name][0, :3]
+            for face, (owner, _) in scene.faces.by_id.items():
+                if owner == name and face in centres:
+                    moving_centres[face] = centres[face] + delta
     per_robot: Dict[str, Tuple[np.ndarray, List[Optional[StateGuess]]]] = {}
     for rid, cfg in scene.robots.items():
         q0 = np.asarray(resolved.robots[rid].q, dtype=float)
         own = {k: v for k, v in cms.items() if len(k) == 3 and k[1] == rid}
         standing = float(getattr(cfg, "default_standing_height", None) or q0[2])
+        final_yaw = None
+        if load_route and goal and rid in goal.robots and len(goal.objects) == 1:
+            xy = _target_xy(goal.robots[rid])
+            load_xy = _target_xy(next(iter(goal.objects.values())))
+            if xy is not None and load_xy is not None:
+                final_yaw = _heading(xy, load_xy)
         per_robot[rid] = (q0, plan_guess(stages, own, centres, q0[:2], _goal_xy(kso_task, rid),
-                                         standing, _yaw(q0[3:7]), half_extents))
+                                         standing, _yaw(q0[3:7]), half_extents,
+                                         descent_xy=_goal_xy(route_task, rid), moving_centres=moving_centres,
+                                         final_yaw=final_yaw))
     if not any(any(g) for _, g in per_robot.values()):
         return 0
     changed = 0
@@ -312,7 +391,8 @@ def _apply(kso_task: Any, cms: Mapping[tuple, List[Tuple]]) -> int:
             seed_qs[rid][stage, :7] = pin.liegroups.SE3().integrate(q0[:7], dq[:6])
             seed_qs[rid][stage, 7:] = dq[6:]
         for name in kso_task.env_objs:
-            x_blocks[name] = np.zeros(kso_task.formulation.obj_n_v)
+            x_blocks[name] = (pin.liegroups.SE3().difference(obj_qs[name][0], obj_qs[name][stage])
+                              if load_route else np.zeros(kso_task.formulation.obj_n_v))
         wrapper.solver.set(stage, "x", wrapper._stack_block("x", x_blocks))
         if stage >= 1:
             u_blocks = {k.replace("dq_rob", "dq_next_rob"): v for k, v in x_blocks.items()}
@@ -325,8 +405,6 @@ def _apply(kso_task: Any, cms: Mapping[tuple, List[Tuple]]) -> int:
     # initial standing pose for every state, so the first SQP rounds would
     # see the table as it looks from the start, metres away. Resolve them at
     # the seed instead.
-    obj_qs = {name: np.tile(np.asarray(resolved.env_objects[name].q, dtype=float), (len(stages), 1))
-              for name in kso_task.env_objs}
     kso_task.resolve_collisions(seed_qs, obj_qs)
     kso_task.apply_params()
     logger.debug("KSO warm start: %d state(s) seeded (level change in plan)", changed)

@@ -1,0 +1,120 @@
+{
+    "combined_score": 0.006000000000000001,
+    "public": {
+        "num_modes": 42,
+        "goal_match": true,
+        "ik_feasible": false,
+        "to_converged": null,
+        "to_valid": null,
+        "to_cost": null,
+        "violations": [
+            "KSO infeasible: the first break lies between modes 2 and 21 of 42 (the break-point search was cut off by the time budget); modes 0\u20131 solve on their own.",
+            "mode 2: right_ee is pushed 0.34 m into white_box right (in all 4 solves)"
+        ],
+        "kso_goal_mode": "soft (hard target missed)",
+        "kso_feasible_through_mode": 1,
+        "kso_first_infeasible_mode": 21,
+        "kso_break_event": "right_ee released"
+    },
+    "private": {
+        "well_formed_fraction": 1.0,
+        "equal_length_bool": 1.0,
+        "at_least_one_sole_fraction": 1.0,
+        "no_noop_fraction": 1.0,
+        "object_passive_fraction": 1.0,
+        "structure_score": 1.0,
+        "efficiency": 0.0,
+        "ik_mode": "soft",
+        "ik_hard_failed": true,
+        "ik_diagnosis": {
+            "kind": "prefix",
+            "last_feasible_modes": 2,
+            "first_infeasible_modes": 22,
+            "total_modes": 42,
+            "solver_error": null,
+            "prefix_attempts": 4,
+            "prefix_trials": [
+                {
+                    "modes": 2,
+                    "feasible": true,
+                    "tries": 1
+                },
+                {
+                    "modes": 22,
+                    "feasible": false,
+                    "tries": 4
+                }
+            ],
+            "timed_out": true,
+            "kso_attempts": 3,
+            "best_max_violation": 0.7390812887660032,
+            "ik_hard_failed": true,
+            "prefix_violation_details": [
+                {
+                    "solver": "kso",
+                    "mode": 2,
+                    "subject": "right_ee",
+                    "family": "gap",
+                    "value": 0.33832227719108343,
+                    "unit": "m",
+                    "sign": -1.0,
+                    "other": "white_box right",
+                    "raw": "k=10:path:Stage_n_6565_726f626f74_72696768745f6565_kin_eqs[0]",
+                    "attempts": 4
+                },
+                {
+                    "solver": "kso",
+                    "mode": 2,
+                    "subject": "right_ee",
+                    "family": "gap",
+                    "value": 0.33832227719108343,
+                    "unit": "m",
+                    "sign": -1.0,
+                    "other": "white_box right",
+                    "raw": "k=10:path:Stage_n_6565_726f626f74_72696768745f6565_kin_eqs[0]",
+                    "attempts": 4
+                },
+                {
+                    "solver": "kso",
+                    "mode": 2,
+                    "subject": "right_ee",
+                    "family": "gap",
+                    "value": 0.33832227719108343,
+                    "unit": "m",
+                    "sign": -1.0,
+                    "other": "white_box right",
+                    "raw": "k=10:path:Stage_n_6565_726f626f74_72696768745f6565_kin_eqs[0]",
+                    "attempts": 4
+                },
+                {
+                    "solver": "kso",
+                    "mode": 2,
+                    "subject": "right_ee",
+                    "family": "gap",
+                    "value": 0.33832227719108343,
+                    "unit": "m",
+                    "sign": -1.0,
+                    "other": "white_box right",
+                    "raw": "k=10:path:Stage_n_6565_726f626f74_72696768745f6565_kin_eqs[0]",
+                    "attempts": 4
+                }
+            ],
+            "prefix_tries": 4,
+            "break_event": "right_ee released",
+            "probe": {
+                "fixed_by": null,
+                "tried": [],
+                "skipped": "time budget"
+            },
+            "diagnosis_seconds": 1883.5,
+            "events_total": 15,
+            "events_feasible": 1
+        }
+    },
+    "text_feedback": "Solver feedback:\nKSO infeasible: the first break lies between modes 2 and 21 of 42 (the break-point search was cut off by the time budget); modes 0\u20131 solve on their own.\nThe 22-mode prefix failed 4 of 4 tries. Its violations:\n- mode 2: right_ee is pushed 0.34 m into white_box right (in all 4 solves)\nHint (gap): a contact that cannot be reached usually means the body is in the wrong place (walk closer, or put the object down somewhere it can rest)\nFull-plan solves additionally report (later modes; these may follow from the break above):\n- modes 40\u201341: right_sole should touch floor surface but stays 0.74 m away from it (in all 3 solves)\n- modes 40\u201341: left_sole should touch floor surface but stays 0.70 m away from it (in all 3 solves)\n- modes 23, 39, 41: right_sole slides 0.61 m along floor surface although the contact is sticking (in all 3 solves)\n... and 23 smaller problems\nRepair probe skipped (evaluation time budget).",
+    "execution_time_mean": 0.5228979950770736,
+    "execution_time_std": 0.0,
+    "num_valid_runs": 1,
+    "num_invalid_runs": 0,
+    "all_validation_errors": []
+}

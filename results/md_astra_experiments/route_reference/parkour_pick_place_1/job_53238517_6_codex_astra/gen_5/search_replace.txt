@@ -1,0 +1,42 @@
+<NAME>
+stagger_pickup_and_descent
+</NAME>
+
+<DESCRIPTION>
+Give both feet a chance to reposition before pickup, then engage the right hand first so the left wrist can settle into its grasp with the box already steadied. Keep the two-handed carry across the low table. On descent, land the right foot on the floor while the left still supports the robot on the table, then land the left foot before advancing again. Two extra approach steps give the feet more room to reach the placement stance before the box touches the tall table. The proposed plan uses 46 modes and preserves the existing push and release. Its effect on trajectory optimization is unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, left_ee=(15, 1))
+    append_mode(plan, right_ee=(17, 1))
+    append_mode(plan, white_box=())
+=======
+    walk(plan, 2)
+    append_mode(plan, right_ee=(17, 1))
+    append_mode(plan, left_ee=(15, 1))
+    append_mode(plan, white_box=())
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    append_mode(plan, left_sole=low_top, right_sole=low_top)
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=floor, left_sole=())
+    append_mode(plan, left_sole=floor, right_sole=())
+    append_mode(plan, right_sole=floor, left_sole=())
+    append_mode(plan, left_sole=floor)
+=======
+    append_mode(plan, left_sole=low_top, right_sole=low_top)
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=floor)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=floor)
+    walk(plan, 2)
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    walk(plan, 4)
+    append_mode(plan, white_box=(6, 8, 2))
+=======
+    walk(plan, 6)
+    append_mode(plan, white_box=(6, 8, 2))
+>>>>>>> REPLACE
+</DIFF>

@@ -1,0 +1,47 @@
+<NAME>
+stage_box_and_walk_around
+</NAME>
+
+<DESCRIPTION>
+Stage the box on the short table, freeing both hands while the robot walks around it. A left-hand contact on the table’s right face gives the solver a waypoint on the negative-y side. From there, the robot can regrasp the box, carry it alongside the tables, and set it on the tall table while keeping its feet on the floor. The plan uses 29 modes. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Stage the box on the short table and carry it around the side."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+    grasp = {"left_ee": (15, 1), "right_ee": (17, 1)}
+
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Approach the negative-y side while the short table supports the box.
+    walk(plan, 4)
+    append_mode(plan, left_ee=(5, 1))
+    append_mode(plan, left_ee=())
+    walk(plan, 2)
+
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+    walk(plan, 4)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    assert all(not contact or contact[-1] == 1
+               for seq in plan.values() for contact in seq)
+    return plan
+>>>>>>> REPLACE
+</DIFF>

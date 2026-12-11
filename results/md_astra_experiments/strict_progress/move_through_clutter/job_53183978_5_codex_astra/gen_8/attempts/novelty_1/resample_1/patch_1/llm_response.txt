@@ -1,0 +1,31 @@
+<NAME>
+sticking_hand_at_outer_edge
+</NAME>
+
+<DESCRIPTION>
+Use a sticking right-hand contact on the outer face of table_short1 to guide the robot around its positive-y end. This addresses the sliding-friction violation reported for the previous plan. Keep the hand planted for two steps, then release it so the robot can return to the centerline at x = 2. The 20-mode plan ends with both soles on the floor and keeps both boxes on their original supports throughout.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    walk(plan, 6)
+    append_mode(plan, right_ee=(3, 1))
+    walk(plan, 2)
+    append_mode(plan, right_ee=())
+    walk(plan, 6)
+
+    return plan
+>>>>>>> REPLACE
+</DIFF>

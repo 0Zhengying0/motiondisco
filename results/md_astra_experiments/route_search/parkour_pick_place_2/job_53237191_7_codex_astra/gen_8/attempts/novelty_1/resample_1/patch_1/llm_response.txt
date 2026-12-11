@@ -1,0 +1,34 @@
+<NAME>
+supported_regrasp_before_final_lift
+</NAME>
+
+<DESCRIPTION>
+Split the tabletop carry into two lifts. After two loaded steps, set the box back on the low table and release both hands. Two unloaded steps then let the solver position both feet for the target at x = 0.70 m. Regrasp and complete the final lift in double support. This directly addresses the reported right-hand slip and overhang by allowing a fresh sticking contact before the final reach. The initial floor approach is shortened because the box starts only 0.30 m ahead of the base. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    walk(plan, 2)
+    append_mode(plan, left_ee=box_left, right_ee=box_right)
+=======
+    append_mode(plan, left_ee=box_left, right_ee=box_right)
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    append_mode(plan, left_ee=box_left)
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 8, 1))
+=======
+    append_mode(plan, left_ee=box_left)
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+
+    # Rest the load before changing the stance and grasp for the final reach.
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 2)
+    append_mode(plan, left_ee=box_left, right_ee=box_right)
+    append_mode(plan, white_box=())
+    append_mode(plan, white_box=(6, 8, 1))
+>>>>>>> REPLACE
+</DIFF>

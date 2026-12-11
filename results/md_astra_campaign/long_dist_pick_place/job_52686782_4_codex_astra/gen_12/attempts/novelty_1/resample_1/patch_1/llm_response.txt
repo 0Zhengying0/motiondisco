@@ -1,0 +1,18 @@
+<NAME>
+place_on_final_footfall
+</NAME>
+
+<DESCRIPTION>
+Keep the six-step carry that reached the target with no reported violations. Place the box as the last foot lands, then release both hands one mode later. This preserves double support at placement and shortens the plan from 12 modes to 11. The shorter sequence may lower trajectory cost, though the solver still needs to verify the coordinated landing and placement.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    walk(plan, 6)
+    append_mode(plan, yellow_box=(6, 2, 1))
+=======
+    walk(plan, 6)
+    # The final walking mode plants both feet. Set the box down in that mode.
+    plan["yellow_box"][-1] = (6, 2, 1)
+>>>>>>> REPLACE
+</DIFF>

@@ -1,0 +1,64 @@
+<NAME>
+floor_corner_relay
+</NAME>
+
+<DESCRIPTION>
+The earlier plans use the short table to support the box. This plan uses its side faces to locate the robot while the floor supports the box. After the first carry, the right hand stays on the parked box until the left hand contacts the table’s −Y face. The robot then steps with its left hand planted and reaches the +X face with its right hand. Touching both faces places the robot within reach of the destination-facing corner before it re-grasps the box.
+
+Both carries use opposing side grasps, and every planted sole stays on the floor. The expanded sequence has 41 modes, satisfies the release rules, and ends with the required box contact. IK and trajectory convergence are unverified.
+</DESCRIPTION>
+
+<CODE>
+
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    # Adjust the stance before taking the low, two-handed grasp.
+    walk(plan, 2)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+
+    # Carry toward the outside of the short table and park on the floor.
+    walk(plan, 7)
+    append_mode(plan, white_box=(6, 1, 1))
+
+    # Keep the parked box within reach while locating the table's -Y side.
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(5, 1))
+    append_mode(plan, right_ee=())
+
+    # Leave the left palm planted while stepping into reach of the +X end.
+    walk(plan, 2)
+    append_mode(plan, right_ee=(4, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Reposition both feet for the pickup and the turn toward the tall table.
+    walk(plan, 2)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+
+    walk(plan, 7)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 2)
+    return plan
+
+
+# EVOLVE-BLOCK-END
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+
+</CODE>

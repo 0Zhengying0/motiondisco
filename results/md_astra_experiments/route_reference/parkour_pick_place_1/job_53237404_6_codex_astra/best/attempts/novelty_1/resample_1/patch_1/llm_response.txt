@@ -1,0 +1,43 @@
+<NAME>
+carry_through_descent
+</NAME>
+
+<DESCRIPTION>
+Keep the two-handed grasp through the descent. A prior continuous-carry plan solved through mode 22, while the current plan repeatedly showed right-hand penetration at the far-floor regrasp. Give each foot two steps on the short tabletop to approach the far edge. During descent, plant the right foot on the floor before releasing the left. The existing five far-floor steps then let both feet reposition before the box’s first sticking contact fixes its location on the tall table. The proposed 29-mode plan uses sticking contacts throughout. Its IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    walk(plan, 2)
+
+    # Keep one foot planted through each change of support height.
+=======
+    walk(plan, 4)
+
+    # Keep one foot planted through each change of support height.
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 2)
+
+    # The box stays on the short table throughout the descent.
+=======
+    # Reposition each foot twice on top while both hands carry the box.
+    walk(plan, 4)
+
+    # Transfer weight to the far floor before lifting the trailing foot.
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    append_mode(plan, left_sole=floor)
+
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+    walk(plan, 5)
+=======
+    append_mode(plan, left_sole=floor)
+
+    walk(plan, 5)
+>>>>>>> REPLACE
+</DIFF>

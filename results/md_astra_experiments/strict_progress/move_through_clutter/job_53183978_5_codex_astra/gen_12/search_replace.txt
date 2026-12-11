@@ -1,0 +1,22 @@
+<NAME>
+stick_during_passing_steps
+</NAME>
+
+<DESCRIPTION>
+Keep the six-step approach and six-step return. At the outer face of `table_short1`, use the sticking right-hand contact that worked in the prior feasible plan. Make contact as the right foot lifts, hold it through the left-foot swing, and release it when both feet are back on the floor. This removes the sliding contact flagged by the solver and fits the hand transitions into the walking sequence. The proposed plan has 18 modes and ends with both soles planted on the floor. Its score is unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Face 3 is the outer (+y) face. Sliding leaves the solver free to
+    # advance the right hand along x as the feet move past the table.
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 3)
+    append_mode(plan, right_ee=())
+=======
+    # Brace on the outer face during the two passing steps.
+    append_mode(plan, right_ee=(3, 1), right_sole=())
+    append_mode(plan, right_sole=(1, 1), left_sole=())
+    append_mode(plan, left_sole=(1, 1), right_ee=())
+>>>>>>> REPLACE
+</DIFF>

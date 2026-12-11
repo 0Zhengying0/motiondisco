@@ -1,0 +1,37 @@
+<NAME>
+reposition_before_regrasp
+</NAME>
+
+<DESCRIPTION>
+Keep modes 0–24, which passed the prefix check. At mode 25, set the box back on the short table and use both palms to support the climb. The previous climb plan reached the tabletop but reported arm collisions during the regrasp. Add two steps on the short table while the box rests so the solver can choose a stance for the pickup. Engage the hands one at a time, then carry the box to the tall table. The proposed sequence uses 43 modes.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Carry from the side until the tall tabletop is within reach.
+    append_mode(plan, white_box=())
+    walk(plan, 5)
+    append_mode(plan, white_box=(6, 8, 1))
+=======
+    # Stage the box beside the climb and plant both palms on the short table.
+    append_mode(plan, white_box=())
+    walk(plan, 5)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    short_top = (2, 1)
+    append_mode(plan, left_ee=short_top, right_ee=short_top)
+
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=short_top, left_sole=())
+    append_mode(plan, left_sole=short_top)
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Adjust the stance while the table still carries the box.
+    walk(plan, 2)
+    append_mode(plan, right_ee=grasp["right_ee"])
+    append_mode(plan, left_ee=grasp["left_ee"])
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 8, 1))
+>>>>>>> REPLACE
+</DIFF>

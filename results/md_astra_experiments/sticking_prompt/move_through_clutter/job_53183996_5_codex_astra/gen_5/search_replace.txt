@@ -1,0 +1,34 @@
+<NAME>
+walk_around_outer_table_edge
+</NAME>
+
+<DESCRIPTION>
+Use the right hand to mark a waypoint on the outer face of table_short1 at y = 1.50 m. This gives the solver a reason to route around the table end and avoid the narrow, box-obstructed center gap. Allow eight floor steps for the approach, keep the hand planted for two steps alongside the table, then release it for the eight-step walk to the goal. The plan has 24 modes and ends with both soles planted on the floor.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Walk around the positive-y end of table_short1 to the far side."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    walk(plan, 8)
+    append_mode(plan, right_ee=(3, 1))
+    walk(plan, 2)
+    append_mode(plan, right_ee=())
+    walk(plan, 8)
+
+    assert all(contact[-1] == 1 for seq in plan.values() for contact in seq if contact)
+    return plan
+>>>>>>> REPLACE
+
+</DIFF>

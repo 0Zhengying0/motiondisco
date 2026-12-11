@@ -1,0 +1,64 @@
+<NAME>
+box_step_transfer
+</NAME>
+
+<DESCRIPTION>
+The planner groups contact changes into three phases. The robot braces its right hand on the table, steps onto the box with its left foot, and plants its right foot on the tabletop. It then grasps the box while still in the split stance. The left foot releases the box in the same mode that the box lifts from the floor. The 15-mode sequence satisfies the discrete contact goal. IK feasibility and trajectory cost remain unverified.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    free = ()
+    table_top = (2, 1)
+    box_top = (8, 1)
+    box_left = (9, 1)
+    box_right = (11, 1)
+
+    walk(plan, 2)
+
+    climb = (
+        {"right_ee": table_top},
+        {"left_sole": free},
+        {"left_sole": box_top},
+        {"right_sole": free},
+        {"right_sole": table_top},
+    )
+    grasp = (
+        {"left_ee": box_left},
+        {"right_ee": free},
+        {"right_ee": box_right},
+    )
+    transfer = (
+        {"left_sole": free, "white_box": free},
+        {"left_sole": table_top},
+    )
+
+    for phase in (climb, grasp, transfer):
+        for changes in phase:
+            append_mode(plan, **changes)
+
+    return plan
+
+
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Run the contact-mode-sequence generator. Returns (contact_plan, scene)."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

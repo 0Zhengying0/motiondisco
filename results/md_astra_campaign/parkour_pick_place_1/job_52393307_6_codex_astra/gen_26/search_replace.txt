@@ -1,0 +1,45 @@
+<NAME>
+guided_corner_push
+</NAME>
+
+<DESCRIPTION>
+Keep modes 0–8 and replant the right foot in mode 9 to restore double support. At the negative-y edge of the short table, use the right hand to follow the table’s side while the left hand pushes the supported box toward the far corner. A right-hand touch on the table’s front face gives the solver a waypoint at that corner. From there, the right hand can grasp the box’s front face opposite the left hand on its back face and lift for the final carry. The expanded plan has 41 modes. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Round the near corner, then follow the negative-y side toward pickup.
+    walk_distance(1.05)
+    append_mode(plan, left_ee=(5, 2))
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(1, 1), left_ee=())
+
+    # Push from the back face so the table supports the box during repositioning.
+    append_mode(plan, left_ee=(18, 1))
+    append_mode(plan, white_box=(6, 2, 2))
+    walk_distance(0.8)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=())
+
+    # Approach the stationary box before closing the grasp and lifting.
+    walk_distance(0.4)
+    append_mode(plan, **grasp)
+=======
+    # Complete the first step in double support, then approach the side.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(1, 1))
+    walk_distance(0.8)
+    append_mode(plan, right_ee=(5, 2))
+    append_mode(plan, left_ee=(18, 1))
+
+    # Follow the side of the table while pushing the box toward its far end.
+    append_mode(plan, white_box=(6, 2, 2))
+    walk_distance(0.8)
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(4, 1), white_box=(6, 2, 1))
+
+    # Keep the left palm on the box while the right closes the opposing grasp.
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(16, 1))
+>>>>>>> REPLACE
+</DIFF>

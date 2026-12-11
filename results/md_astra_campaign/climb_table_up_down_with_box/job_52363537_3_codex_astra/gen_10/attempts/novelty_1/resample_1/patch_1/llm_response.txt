@@ -1,0 +1,46 @@
+<NAME>
+tabletop_handoff
+</NAME>
+
+<DESCRIPTION>
+Set the box on the tabletop, then walk around the table with both feet on the floor. A sliding right-hand contact on the table’s left face gives the solver a specific side to pass. Regrasp the box from the far side, lift it clear of the table, and carry it to the final floor placement. The tabletop supports the box throughout the walk around the edge.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+    grasp = {"left_ee": (9, 1), "right_ee": (11, 1)}
+
+    # Lift the box and take two short steps to place it on the tabletop.
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Round the positive-y edge with the table on the robot's right.
+    walk(plan, 4)
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 3)
+    append_mode(plan, right_ee=())
+    walk(plan, 4)
+
+    # Retrieve the box and clear the far edge before lowering it.
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+    walk(plan, 4)
+    append_mode(plan, white_box=(6, 1, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+>>>>>>> REPLACE
+</DIFF>

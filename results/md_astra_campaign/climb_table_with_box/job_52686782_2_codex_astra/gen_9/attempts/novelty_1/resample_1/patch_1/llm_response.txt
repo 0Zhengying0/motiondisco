@@ -1,0 +1,28 @@
+<NAME>
+tabletop_regrasp_before_lift
+</NAME>
+
+<DESCRIPTION>
+Keep the climb that passed every contact check. Once both feet are on the table, set the box down and release it so the robot can center its stance independently of the box. Regrasp both sides, allow the box to slide across the tabletop for horizontal alignment, then lift with both feet planted. This gives the solver a fresh choice of hand positions for the final hold.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, white_box=())
+    append_mode(plan, left_sole=(2, 1))
+    walk(plan, 2)
+    return plan
+=======
+    append_mode(plan, white_box=())
+    append_mode(plan, left_sole=(2, 1))
+    walk(plan, 2)
+
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 2)
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    append_mode(plan, white_box=(6, 2, 2))
+    append_mode(plan, white_box=())
+    return plan
+>>>>>>> REPLACE
+</DIFF>

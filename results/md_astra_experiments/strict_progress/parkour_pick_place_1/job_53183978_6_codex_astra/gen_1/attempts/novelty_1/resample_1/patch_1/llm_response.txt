@@ -1,0 +1,58 @@
+<NAME>
+tabletop_relay
+</NAME>
+
+<DESCRIPTION>
+The plan uses the short table as a temporary support. The robot lifts the box with both hands, sets it down, and walks around the table with its feet on the floor. A sliding right-hand contact on the table’s +Y face gives the solver a side to route around. The robot then regrasps the box, carries it to the tall table, and releases it after its bottom face is supported. The sequence has 34 modes and meets the discrete goal. IK feasibility and trajectory convergence remain unverified.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    grasp = {"left_ee": (15, 1), "right_ee": (17, 1)}
+    hands_free = {"left_ee": (), "right_ee": ()}
+
+    # Lift before advancing toward the near edge of the short table.
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, **hands_free)
+
+    # Move around the +Y side while the tabletop carries the box.
+    walk(plan, 5)
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 3)
+    append_mode(plan, right_ee=())
+
+    # Allow both feet to reposition for the second grasp.
+    walk(plan, 2)
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+
+    # Carry to the tall table and establish support before letting go.
+    walk(plan, 6)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, **hands_free)
+    return plan
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Return the contact plan and its scene."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

@@ -1,0 +1,28 @@
+<NAME>
+regrasp_box_from_centered_stance
+</NAME>
+
+<DESCRIPTION>
+Keep modes 0–17, which already pass the contact checks. The final box pose is too low and too far left. Set the box upright on the tabletop and release it so the robot can reposition both feet independently of the box. Grasp the box again from that stance, then lift with both feet planted. This gives the solver a fresh choice of hand placements for the final carry pose.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, white_box=())
+    append_mode(plan, left_sole=(2, 1))
+    walk(plan, 2)
+    return plan
+=======
+    append_mode(plan, white_box=())
+    append_mode(plan, left_sole=(2, 1))
+    walk(plan, 2)
+
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 3)
+    append_mode(plan, left_ee=(9, 1))
+    append_mode(plan, right_ee=(11, 1))
+    append_mode(plan, white_box=())
+    return plan
+>>>>>>> REPLACE
+</DIFF>

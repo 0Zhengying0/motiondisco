@@ -1,0 +1,32 @@
+<NAME>
+brace_and_climb_short_table
+</NAME>
+
+<DESCRIPTION>
+Preserve solved modes 0–26, then set the box back on the short table. With the box supported, the robot can brace both hands on the tabletop and step up one foot at a time. This splits a 1.13 m floor-to-target height difference into a braced 0.73 m climb and a 0.40 m lift between tabletops. The climb is the main feasibility uncertainty. The proposed sequence uses 46 modes.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    walk(plan, 6)
+    append_mode(plan, white_box=(6, 8, 1))
+=======
+    walk(plan, 6)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    append_mode(plan, left_ee=(2, 1), right_ee=(2, 1))
+
+    # Keep both hands braced until both feet have reached the short table.
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(2, 1))
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    walk(plan, 2)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 8, 1))
+>>>>>>> REPLACE
+</DIFF>

@@ -1,0 +1,39 @@
+<NAME>
+stack_white_then_green
+</NAME>
+
+<DESCRIPTION>
+Keep yellow on the table as the widest base. Grasp white by its left and right faces, lift it, and place it on yellow before releasing either hand. Repeat with green on white for a target stack height of 0.87 m above the tabletop. Both feet use the floor throughout. Three walking steps on each trip between yellow and green give the solver room to cover their 0.70 m lateral separation. The plan uses 23 modes.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Build a three-box stack on the table, with yellow at the base."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    walk(plan, 2)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 20, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    walk(plan, 3)
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    append_mode(plan, green_box=())
+    walk(plan, 3)
+    append_mode(plan, green_box=(6, 14, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+>>>>>>> REPLACE
+</DIFF>

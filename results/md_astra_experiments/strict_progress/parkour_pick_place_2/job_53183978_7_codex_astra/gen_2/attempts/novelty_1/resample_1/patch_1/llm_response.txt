@@ -1,0 +1,47 @@
+<NAME>
+stage_box_and_approach_from_side
+</NAME>
+
+<DESCRIPTION>
+Stage the box on the short table so both hands are free while the robot walks around its negative-y edge. A hand contact on that edge gives the solver a waypoint. From there, the robot can face the box and grasp its back and front faces, with both feet still on the floor. After lifting the box onto the tall table, the robot keeps its grip for a supported slide to the target before releasing it.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Stage the box on the short table, then transfer it from the side."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    # The initial box is within reach from the floor on its negative-x side.
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Leave the box supported while rounding the near corner of the short table.
+    walk(plan, 5)
+    append_mode(plan, left_ee=(5, 1))
+    append_mode(plan, left_ee=())
+
+    # Facing positive y puts the left hand on the box's negative-x face.
+    append_mode(plan, left_ee=(18, 1), right_ee=(16, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 5)
+
+    # Land within reach, then guide the supported box inward to its target.
+    append_mode(plan, white_box=(6, 8, 2))
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+>>>>>>> REPLACE
+</DIFF>

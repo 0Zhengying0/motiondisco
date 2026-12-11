@@ -1,0 +1,25 @@
+<NAME>
+support_crate_before_trailing_step
+</NAME>
+
+<DESCRIPTION>
+Set the crate on the tabletop while the right foot is still free. This gives the table the crate’s weight before the right foot lands, addressing the first failing transition at mode 16. Both hands guide the crate through sliding contact so the solver can adjust its position under the banana. Once both feet are on the table, switch the crate to sticking contact, release it, and proceed with the climb and grasp.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, crate=())
+    append_mode(plan, right_sole=table_top)
+    walk(plan, 2)
+    append_mode(plan, crate=(6, 2, 1))
+    append_mode(plan, right_ee=(), crate=(6, 2, 2))
+    append_mode(plan, crate=(6, 2, 1))
+    append_mode(plan, left_ee=())
+=======
+    append_mode(plan, crate=())
+    append_mode(plan, crate=(6, 2, 2))
+    append_mode(plan, right_sole=table_top)
+    append_mode(plan, crate=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+>>>>>>> REPLACE
+</DIFF>

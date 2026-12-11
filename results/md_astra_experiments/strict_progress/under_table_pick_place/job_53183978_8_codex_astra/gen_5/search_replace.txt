@@ -1,0 +1,41 @@
+<NAME>
+slide_clear_then_lift
+</NAME>
+
+<DESCRIPTION>
+Approach the open end of the table and grasp the box on its left and right faces. Keep the floor supporting the box while it slides out, then lift with both feet planted. Two more floor steps let the robot reposition while both hands carry the box past the tabletop edge. A sliding tabletop contact lets the solver choose a set-down point near the edge and move the box to the target before the hands release it. The 18-mode plan ends with the required sticking contact. IK and TO feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    # Approach the opening and grip opposite sides before moving the box.
+    walk(plan, 3)
+    append_mode(plan, left_ee=(27, 1), right_ee=(29, 1))
+
+    # Allow the box to slide out at floor height while the feet reposition.
+    append_mode(plan, white_box=(6, 1, 2))
+    walk(plan, 3)
+
+    # Lift in double support and keep the grasp through the approach.
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+
+    # Set down, slide into position, and release once the box is stationary.
+    append_mode(plan, white_box=(6, 2, 2))
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+>>>>>>> REPLACE
+</DIFF>

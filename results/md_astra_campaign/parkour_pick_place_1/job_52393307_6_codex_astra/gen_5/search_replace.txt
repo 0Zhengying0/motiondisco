@@ -1,0 +1,49 @@
+<NAME>
+stage_box_on_short_table
+</NAME>
+
+<DESCRIPTION>
+Keep the initial two-hand grasp and lift, which preserves the solved prefix. Set the box on the short table so the robot can walk around it with its hands free. A sliding right-hand contact on the table’s +Y face gives the solver a side to follow. After clearing that edge, the robot regrips the box for the shorter carry to the tall table. The new sequence uses 34 modes. Its IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    from math import ceil, hypot
+
+=======
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    # Budget travel around the short table using its footprint and 0.35 m
+    # of clearance. The mirrored route has the same length.
+    clearance = 0.35
+    bypass_y = 0.70 + clearance
+    route = [
+        (-1.70, 0.0),
+        (-1.05 - clearance, bypass_y),
+        (-0.35 + clearance, bypass_y),
+        (0.70, 0.0),
+    ]
+    step_count = 0
+    for (x0, y0), (x1, y1) in zip(route, route[1:]):
+        step_count += ceil(hypot(x1 - x0, y1 - y0) / 0.4) + 1
+
+    walk(plan, step_count)
+=======
+    # Move close enough to set the box down within reach from either end.
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Round the near corner, then follow the +Y edge with the right hand.
+    walk(plan, 4)
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 3)
+    append_mode(plan, right_ee=())
+
+    # Round the far corner before taking the load off the short table.
+    walk(plan, 4)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+>>>>>>> REPLACE
+</DIFF>

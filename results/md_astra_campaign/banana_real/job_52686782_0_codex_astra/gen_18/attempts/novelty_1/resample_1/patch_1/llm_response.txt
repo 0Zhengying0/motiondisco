@@ -1,0 +1,18 @@
+<NAME>
+grasp_from_single_support
+</NAME>
+
+<DESCRIPTION>
+Keep modes 0–22 exactly as evaluated. At mode 22, the right foot is planted on the crate and the left foot is already free. Grasp the banana with both hands from that stance. The stacked crate puts the nominal base height near 1.80 m, within 0.02 m of the target height. This removes the first failing contact, gives the solver room to center the base over the right foot, and shortens the plan to 24 modes. Single-foot balance during the grasp still needs trajectory validation.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=crate_top)
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+=======
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+>>>>>>> REPLACE
+</DIFF>

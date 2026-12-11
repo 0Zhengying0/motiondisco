@@ -1,0 +1,18 @@
+<NAME>
+lift_crate_at_foot_release
+</NAME>
+
+<DESCRIPTION>
+Keep modes 0–5 unchanged. At mode 6, release the right sole from the crate and the crate from the floor together. With the left foot planted on the table and both hands gripping the crate, the robot can raise the crate as it shifts its weight. This removes the mode that required both hands to stay low during the transfer. The crate stays in hand while the right foot lands on the table, and the final climb and banana grasp follow as before.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Transfer weight to the table before lifting the crate.
+    append_mode(plan, right_sole=())
+    append_mode(plan, crate=())
+=======
+    # Lift the crate as the right foot leaves it.
+    append_mode(plan, right_sole=(), crate=())
+>>>>>>> REPLACE
+</DIFF>

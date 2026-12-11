@@ -1,0 +1,64 @@
+<NAME>
+table_braced_ascent
+</NAME>
+
+<DESCRIPTION>
+Place the crate on the table while the robot can still grasp it from the floor. Then plant both palms on the tabletop to support the transfer from floor to table. Climbing onto the crate puts the nominal base height at 1.80 m, within 2 cm of the target. The robot makes the required banana grasp with both feet planted. The contact sequence reaches the discrete goal, though IK feasibility and trajectory cost remain unverified.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    free = ()
+    table_top = (2, 1)
+    crate_top = (14, 1)
+
+    # Lift before advancing so the crate clears the near edge of the table.
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, crate=free)
+    walk(plan, 2)
+    append_mode(plan, crate=(6, 2, 1))
+
+    # Transfer each palm to the table while the crate rests on its base.
+    append_mode(plan, left_ee=free)
+    append_mode(plan, left_ee=table_top, right_ee=free)
+    append_mode(plan, right_ee=table_top)
+
+    # Both palms bear weight during the high step. Releasing the trailing
+    # foot before landing lets the pelvis rise past the table edge.
+    append_mode(plan, right_sole=free)
+    append_mode(plan, left_sole=free)
+    append_mode(plan, right_sole=table_top)
+    append_mode(plan, left_sole=table_top)
+    append_mode(plan, left_ee=free, right_ee=free)
+
+    # Reposition on the tabletop before stepping onto the smaller support.
+    walk(plan, 2)
+    append_mode(plan, right_sole=free)
+    append_mode(plan, right_sole=crate_top)
+    append_mode(plan, left_sole=free)
+    append_mode(plan, left_sole=crate_top)
+
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    return plan
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Return the contact plan and its scene."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

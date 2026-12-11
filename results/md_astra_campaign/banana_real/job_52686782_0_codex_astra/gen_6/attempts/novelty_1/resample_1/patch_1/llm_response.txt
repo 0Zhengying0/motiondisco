@@ -1,0 +1,60 @@
+<NAME>
+stage_then_climb
+</NAME>
+
+<DESCRIPTION>
+The robot lifts the crate while both feet are on the floor and places it on the table. This avoids the earlier failure where the robot tried to grip the crate beneath its feet. It then braces both palms on the tabletop for the 0.73 m ascent, steps onto the staged crate, and grasps the banana. The crate provides a nominal standing base height of 1.80 m, close to the 1.82 m target. The hand-assisted ascent is the main unverified transition. IK and trajectory optimization have not been run.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+    table_top = (2, 1)
+    crate_top = (14, 1)
+
+    # Adjust the floor stance before taking the low, two-handed grasp.
+    walk(plan, 2)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, crate=())
+
+    # Carry the crate to the table and establish bottom support before release.
+    walk(plan, 3)
+    append_mode(plan, crate=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Approach the table edge with free hands, then brace for the high step.
+    walk(plan, 2)
+    append_mode(plan, left_ee=table_top, right_ee=table_top)
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=table_top)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=table_top)
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Reposition on the tabletop before stepping onto the narrow crate.
+    walk(plan, 2)
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=crate_top)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=crate_top)
+
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    return plan
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Return the contact plan and its scene."""
+    scene = get_default_scene()
+    return generate_contact_plan(scene), scene
+```
+</CODE>

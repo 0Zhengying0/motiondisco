@@ -1,0 +1,58 @@
+<NAME>
+brace_lift_and_slide_crate
+</NAME>
+
+<DESCRIPTION>
+Use the right-foot-first table ascent that previously reached every contact and finished 0.01 m from the base target. Both hands brace on the table during the climb. The right foot then supports the robot on the table while the hands grasp the crate and the left foot clears it.
+
+Set the crate down as soon as both feet reach the table. Keep the two-handed grasp and allow the crate to slide during two tabletop steps, giving the solver room to align the final foothold beneath the banana. Switch the crate to sticking contact before releasing it and climbing. The slide is the proposed improvement. Its effect on the final target error is unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Let the feet align with the crate and brace one hand on the table.
+    walk(plan, 2)
+    append_mode(plan, left_ee=table_top)
+    step_onto("right_sole", crate_top)
+    step_onto("left_sole", crate_top)
+    step_onto("left_sole", table_top)
+
+    # Secure the crate while the right foot is still on it. The left foot
+    # then carries the robot while the hands lift the unloaded crate.
+    append_mode(plan, right_ee=crate_grasp["right_ee"])
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=crate_grasp["left_ee"])
+    append_mode(plan, right_sole=())
+    append_mode(plan, crate=())
+    append_mode(plan, right_sole=table_top)
+=======
+    walk(plan, 2)
+    append_mode(plan, left_ee=table_top, right_ee=table_top)
+    step_onto("right_sole", crate_top)
+    step_onto("left_sole", crate_top)
+    step_onto("right_sole", table_top)
+
+    # Keep the right hand braced until the left hand reaches the crate.
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=crate_grasp["left_ee"])
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=crate_grasp["right_ee"])
+    append_mode(plan, left_sole=())
+    append_mode(plan, crate=())
+    append_mode(plan, left_sole=table_top)
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    # Carry the crate into position, set its bottom on the tabletop,
+    # and release it before using its top as the final foothold.
+    walk(plan, 3)
+    append_mode(plan, crate=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+=======
+    # The tabletop supports the crate while both hands guide its position.
+    append_mode(plan, crate=(6, 2, 2))
+    walk(plan, 2)
+    append_mode(plan, crate=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 2)
+>>>>>>> REPLACE
+</DIFF>

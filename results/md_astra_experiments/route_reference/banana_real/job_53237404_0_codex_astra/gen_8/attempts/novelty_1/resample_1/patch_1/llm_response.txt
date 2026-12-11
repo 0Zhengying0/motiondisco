@@ -1,0 +1,33 @@
+<NAME>
+raise_brace_for_crate_ascent
+</NAME>
+
+<DESCRIPTION>
+Lead onto the table with the left foot. Once it lands, release the right hand before lifting the trailing foot. This gives the pelvis room to shift over the planted foot during the phase where the left hip hit the table. For the crate ascent, brace the left hand on the crate top, 0.30 m above the previous table brace, and lead with the right foot. The higher brace reduces the downward reach at mode 20, where the right ankle exceeded its roll limit. Release the brace after the right foot lands to leave room for the left foot. These changes target the two reported trajectory violations. Their effect on the score is unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    step_onto("right_sole", table_top)
+    step_onto("left_sole", table_top)
+    append_mode(plan, left_ee=free, right_ee=free)
+=======
+    step_onto("left_sole", table_top)
+    append_mode(plan, right_ee=free)
+    step_onto("right_sole", table_top)
+    append_mode(plan, left_ee=free)
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    walk(plan, 2)
+    append_mode(plan, right_ee=table_top)
+    step_onto("left_sole", crate_top)
+    append_mode(plan, right_ee=free)
+    step_onto("right_sole", crate_top)
+=======
+    walk(plan, 2)
+    append_mode(plan, left_ee=crate_top)
+    step_onto("right_sole", crate_top)
+    append_mode(plan, left_ee=free)
+    step_onto("left_sole", crate_top)
+>>>>>>> REPLACE
+</DIFF>

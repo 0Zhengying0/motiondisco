@@ -71,6 +71,7 @@ from scoring import (
     legacy_score,
     quality_score,
     score_mode as active_score_mode,
+    strict_progress_score,
     task_quality,
     to_quality,
 )
@@ -531,6 +532,9 @@ def aggregate_planning_metrics(
         to_quality_value: Optional[float] = None
         if _score_mode == "legacy":
             combined_score = legacy_score(to_cost)
+        elif _score_mode == "strict_progress":
+            combined_score = strict_progress_score(goal_match, n_modes, ik_feasible,
+                                                   ik_diagnosis, to_converged, to_cost)
         else:
             if ik_feasible:
                 kso_task_quality = task_quality(task, ik_results_data)
@@ -657,7 +661,7 @@ def aggregate_planning_metrics(
                 public_metrics["kso_first_infeasible_mode"] = None if not first else first - 1
                 if ik_diagnosis.get("break_event"):
                     public_metrics["kso_break_event"] = ik_diagnosis["break_event"]
-        if _score_mode != "legacy":
+        if _score_mode == "quality":
             public_metrics["task_quality"] = (
                 to_task_quality if to_task_quality is not None else kso_task_quality
             )
@@ -674,7 +678,7 @@ def aggregate_planning_metrics(
         solver_fb: Optional[str] = None
         if not _hide_ik_fb:
             score_line = None
-            if _score_mode != "legacy" and to_solve is not None and to_valid:
+            if _score_mode == "quality" and to_solve is not None and to_valid:
                 score_line = score_feedback(
                     combined_score, to_task_quality, to_quality_value,
                     quality_parts(task, to_solve.results),
@@ -684,6 +688,7 @@ def aggregate_planning_metrics(
             headline, solver_fb = _solver_feedback(
                 task, contact_plan, ik_diagnosis, kso_details, to_solve,
                 ik_import_error, to_import_error, results_dir, score_line,
+                strict_progress=_score_mode == "strict_progress",
             )
             if headline:
                 public_metrics["violations"].insert(0, headline)
@@ -1181,6 +1186,7 @@ def _solver_feedback(
     to_import_error: Optional[str] = None,
     results_dir: Optional[str] = None,
     score_line: Optional[str] = None,
+    *, strict_progress: bool = False,
 ) -> Tuple[Optional[str], Optional[str]]:
     """(headline, 'Solver feedback' text block): why KSO / TO rejected or
     penalized the plan, in plan vocabulary (violation_feedback.py). The
@@ -1223,10 +1229,15 @@ def _solver_feedback(
                       "physically valid, but it does not reach the task goal, so it does not count as solved:\n"
                       + "\n".join(_bullet(ln) for ln in _goal_lines(to_solve.goal) + prefix))
     elif to_solve is not None and not to_solve.converged and getattr(to_solve, "valid", False):
-        blocks.append("Trajectory optimization (TO) did not reach its solver tolerance, but the "
-                      "trajectory is physically valid (dynamics, joint limits, contacts and "
-                      "penetration within limits) and reaches the task goal, so it counts as a "
-                      "solved trajectory.")
+        if strict_progress:
+            blocks.append("The trajectory passed the physical and task-goal checks. TO did not "
+                          "converge, so this plan receives partial credit. Look for an easier "
+                          "contact transition while preserving the goal and feasible approach.")
+        else:
+            blocks.append("Trajectory optimization (TO) did not reach its solver tolerance, but the "
+                          "trajectory is physically valid (dynamics, joint limits, contacts and "
+                          "penetration within limits) and reaches the task goal, so it counts as a "
+                          "solved trajectory.")
     elif to_solve is not None and not to_solve.converged and getattr(to_solve, "physical", None):
         import trajectory_check
 

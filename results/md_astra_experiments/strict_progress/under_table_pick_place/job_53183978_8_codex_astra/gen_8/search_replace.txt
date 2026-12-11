@@ -1,0 +1,25 @@
+<NAME>
+lift_then_withdraw
+</NAME>
+
+<DESCRIPTION>
+Lift the box slightly in double support as soon as both hands grip it. This removes the floor-sliding contact responsible for the reported friction residual. Four floor steps then give the solver room to withdraw the box through the opening, raise it once its rear edge clears the tabletop, and approach the placement. The sequence drops from 18 modes to 15. Its effect on trajectory cost still needs a solver run.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Allow the box to slide out at floor height while the feet reposition.
+    append_mode(plan, white_box=(6, 1, 2))
+    walk(plan, 3)
+
+    # Lift in double support and keep the grasp through the approach.
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+=======
+    # Lift in double support with both hands still gripping the box.
+    append_mode(plan, white_box=())
+
+    # Allow floor steps for withdrawal, clearance, and the placement approach.
+    walk(plan, 4)
+>>>>>>> REPLACE
+</DIFF>

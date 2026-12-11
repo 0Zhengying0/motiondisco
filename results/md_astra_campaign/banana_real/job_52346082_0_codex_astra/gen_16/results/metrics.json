@@ -1,0 +1,154 @@
+{
+    "combined_score": 0.0,
+    "public": {
+        "num_modes": 20,
+        "goal_match": true,
+        "ik_feasible": false,
+        "to_converged": null,
+        "to_valid": null,
+        "to_cost": null,
+        "violations": [
+            "KSO infeasible: first break at mode 9 of 20 (crate set down on table_short top); modes 0\u20138 solve on their own.",
+            "mode 4: right_ee is pushed 0.48 m into crate right (in all 4 solves)"
+        ],
+        "kso_goal_mode": "soft (hard target missed)",
+        "kso_feasible_through_mode": 8,
+        "kso_first_infeasible_mode": 9,
+        "kso_break_event": "crate set down on table_short top"
+    },
+    "private": {
+        "well_formed_fraction": 1.0,
+        "equal_length_bool": 1.0,
+        "at_least_one_sole_fraction": 1.0,
+        "no_noop_fraction": 1.0,
+        "object_passive_fraction": 1.0,
+        "structure_score": 1.0,
+        "efficiency": 0.0,
+        "ik_mode": "soft",
+        "ik_hard_failed": true,
+        "ik_diagnosis": {
+            "kind": "prefix",
+            "last_feasible_modes": 9,
+            "first_infeasible_modes": 10,
+            "total_modes": 20,
+            "solver_error": null,
+            "prefix_attempts": 4,
+            "prefix_trials": [
+                {
+                    "modes": 2,
+                    "feasible": true,
+                    "tries": 1
+                },
+                {
+                    "modes": 11,
+                    "feasible": false,
+                    "tries": 4
+                },
+                {
+                    "modes": 6,
+                    "feasible": true,
+                    "tries": 1
+                },
+                {
+                    "modes": 8,
+                    "feasible": true,
+                    "tries": 1
+                },
+                {
+                    "modes": 9,
+                    "feasible": true,
+                    "tries": 1
+                },
+                {
+                    "modes": 10,
+                    "feasible": false,
+                    "tries": 4
+                }
+            ],
+            "kso_attempts": 3,
+            "best_max_violation": 0.48395505019881646,
+            "ik_hard_failed": true,
+            "prefix_violation_details": [
+                {
+                    "solver": "kso",
+                    "mode": 4,
+                    "subject": "right_ee",
+                    "family": "gap",
+                    "value": 0.47796423907916336,
+                    "unit": "m",
+                    "sign": -1.0,
+                    "other": "crate right",
+                    "raw": "k=4:path:Stage_n_6565_726f626f74_72696768745f6565_kin_eqs[0]",
+                    "attempts": 4
+                },
+                {
+                    "solver": "kso",
+                    "mode": 4,
+                    "subject": "right_ee",
+                    "family": "gap",
+                    "value": 0.4717726543577582,
+                    "unit": "m",
+                    "sign": -1.0,
+                    "other": "crate right",
+                    "raw": "k=4:path:Stage_n_6565_726f626f74_72696768745f6565_kin_eqs[0]",
+                    "attempts": 4
+                },
+                {
+                    "solver": "kso",
+                    "mode": 4,
+                    "subject": "right_ee",
+                    "family": "gap",
+                    "value": 0.4717726543577582,
+                    "unit": "m",
+                    "sign": -1.0,
+                    "other": "crate right",
+                    "raw": "k=4:path:Stage_n_6565_726f626f74_72696768745f6565_kin_eqs[0]",
+                    "attempts": 4
+                },
+                {
+                    "solver": "kso",
+                    "mode": 4,
+                    "subject": "right_ee",
+                    "family": "gap",
+                    "value": 0.4717726543577582,
+                    "unit": "m",
+                    "sign": -1.0,
+                    "other": "crate right",
+                    "raw": "k=4:path:Stage_n_6565_726f626f74_72696768745f6565_kin_eqs[0]",
+                    "attempts": 4
+                }
+            ],
+            "prefix_tries": 4,
+            "break_event": "crate set down on table_short top",
+            "probe": {
+                "fixed_by": null,
+                "tried": [
+                    {
+                        "before_mode": 9,
+                        "n_steps": 2,
+                        "event": "crate set down on table_short top",
+                        "modes": 23,
+                        "result": "still infeasible"
+                    },
+                    {
+                        "before_mode": 3,
+                        "n_steps": 2,
+                        "event": "left_ee -> crate left, right_ee -> crate right",
+                        "modes": 23,
+                        "result": "still infeasible"
+                    }
+                ],
+                "skipped": null
+            },
+            "diagnosis_seconds": 742.2,
+            "events_total": 12,
+            "events_feasible": 6
+        }
+    },
+    "text_feedback": "Solver feedback:\nKSO infeasible: first break at mode 9 of 20 (crate set down on table_short top); modes 0\u20138 solve on their own.\nThe 10-mode prefix failed 4 of 4 tries. Its violations:\n- mode 4: right_ee is pushed 0.48 m into crate right (in all 4 solves)\nHint (gap): a contact that cannot be reached usually means the body is in the wrong place (walk closer, or put the object down somewhere it can rest)\nFull-plan solves additionally report (later modes; these may follow from the break above):\n- modes 3, 6, 14: right_ee is pushed 0.48 m into crate right (in all 3 solves)\n- modes 6, 11: left_ee is pushed 0.35 m into crate left (in all 3 solves)\n- modes 3, 11\u201312, 14: right_ee is tilted 5\u00b0 against crate right (cannot lie flat on it) (in all 3 solves)\n... and 25 smaller problems\nRepair probe: inserting walk(plan, 2) before mode 9 (crate set down on table_short top), before mode 3 (left_ee -> crate left, right_ee -> crate right) did not make the plan feasible; the fix is elsewhere.",
+    "execution_time_mean": 0.5707299520727247,
+    "execution_time_std": 0.0,
+    "num_valid_runs": 1,
+    "num_invalid_runs": 0,
+    "all_validation_errors": []
+}

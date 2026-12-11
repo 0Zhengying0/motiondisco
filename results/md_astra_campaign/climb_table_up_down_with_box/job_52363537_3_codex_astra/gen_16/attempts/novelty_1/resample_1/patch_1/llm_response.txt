@@ -1,0 +1,29 @@
+<NAME>
+lift_directly_from_table
+</NAME>
+
+<DESCRIPTION>
+Lift the box directly after the far-side grasp. This removes the tabletop sliding mode that produced the largest reported friction residual. Use three steps for the final carry, as in the prior goal-reaching trajectory with cost 13.58. Together these edits shorten the plan from 33 modes to 30. The cost of this combination is unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Regrip, draw the supported box toward the far edge, and lift.
+    append_mode(plan, **box_grasp)
+    append_mode(plan, white_box=(6, 2, 2))
+    append_mode(plan, white_box=())
+=======
+    # Establish the far-side grasp while the box rests on the table, then lift.
+    append_mode(plan, **box_grasp)
+    append_mode(plan, white_box=())
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    # Move clear of the tabletop before lowering and releasing the box.
+    walk(plan, 5)
+    append_mode(plan, white_box=box_on_floor)
+=======
+    # Carry the box clear of the far edge before setting it down.
+    walk(plan, 3)
+    append_mode(plan, white_box=box_on_floor)
+>>>>>>> REPLACE
+</DIFF>

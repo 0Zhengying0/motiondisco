@@ -1,0 +1,62 @@
+<NAME>
+slide_box_around_short_table
+</NAME>
+
+<DESCRIPTION>
+Keep the box on the floor while the left palm pushes it around the short table’s +Y side. The right hand contacts the +Y face and then the destination-facing +X face to give the solver two waypoints. This removes the early lift where the right hand penetrated the box. Both feet step on the floor throughout, and the box stops sliding before the robot takes a two-handed grasp for the final lift. The proposed sequence uses 32 modes. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Lift before advancing toward the near edge of the short table.
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, **hands_free)
+
+    # Reach the +Y side while the box rests on the short table.
+    walk(plan, 5)
+    append_mode(plan, right_ee=(3, 2))
+    append_mode(plan, left_ee=(14, 1))
+
+    # Guide the box with the left palm as its bottom slides on the top.
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 3)
+    append_mode(plan, right_ee=())
+    walk(plan, 2)
+    append_mode(plan, right_ee=(4, 1))
+
+    # Park the box within reach of the +X face before changing grips.
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, **hands_free)
+    walk(plan, 2)
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+
+    # Carry to the tall table and establish support before letting go.
+    walk(plan, 6)
+=======
+    # Push from above so the floor supports the box during the detour.
+    append_mode(plan, left_ee=(14, 1))
+    append_mode(plan, white_box=(6, 1, 2))
+    walk(plan, 4)
+
+    # Follow the +Y face, then round the corner to the +X face.
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 3)
+    append_mode(plan, right_ee=())
+    walk(plan, 3)
+    append_mode(plan, right_ee=(4, 2))
+
+    # Stop the box on the floor before moving either hand to a side grip.
+    append_mode(plan, white_box=(6, 1, 1))
+    append_mode(plan, **hands_free)
+    walk(plan, 2)
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+
+    # Carry through the gap to the tall table.
+    walk(plan, 4)
+>>>>>>> REPLACE
+</DIFF>

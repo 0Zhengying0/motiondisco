@@ -1,0 +1,40 @@
+<NAME>
+use_box_as_step
+</NAME>
+
+<DESCRIPTION>
+Use the 0.27 m white box as a step, leaving a 0.46 m rise to the tabletop. Brace the right hand on the table while the left foot steps onto the box and the right foot climbs onto the table. Establish the two-handed grasp while the box still rests on the floor, then unload the left foot before lifting the box. Two final steps give the solver room to position the base and the held box at their targets.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Climb using the box as a step, then lift it from the table edge."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+    walk(plan, 2)
+
+    append_mode(plan, right_ee=(2, 1))
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(8, 1))
+    append_mode(plan, left_ee=(9, 1))
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(2, 1))
+
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(11, 1))
+    append_mode(plan, left_sole=())
+    append_mode(plan, white_box=())
+    append_mode(plan, left_sole=(2, 1))
+    walk(plan, 2)
+    return plan
+>>>>>>> REPLACE
+</DIFF>

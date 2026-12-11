@@ -1,0 +1,62 @@
+--- a/original.py
++++ b/original.py
+@@ -1,49 +1,43 @@
+ # Fixed (not evolved): rewrites of the block below that dropped their own
+ # typing import failed with "name 'List' is not defined".
+ from __future__ import annotations
+ 
+ from typing import Any, Dict, List, Tuple
+ 
+ # EVOLVE-BLOCK-START
+ def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+     plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+-    grasp = {"left_ee": (15, 1), "right_ee": (17, 1)}
+ 
+-    # Retain the previously solved prefix through mode 15.
+-    append_mode(plan, **grasp)
++    # Preserve the grasp, lift, and walking prefix through mode 15.
++    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+     append_mode(plan, white_box=())
+     walk(plan, 12)
+ 
+-    # Park the box while the robot moves around the short table.
++    # The box rests on the short table while both hands are free to travel.
+     append_mode(plan, white_box=(6, 2, 1))
+     append_mode(plan, left_ee=(), right_ee=())
+-    walk(plan, 4)
+-    append_mode(plan, right_ee=(3, 2))
+-    walk(plan, 3)
++    walk(plan, 8)
++
++    # Require the box and the goal-facing end to be within reach together.
++    append_mode(plan, left_ee=(15, 1), right_ee=(4, 1))
+     append_mode(plan, right_ee=())
++    append_mode(plan, right_ee=(17, 1))
+ 
+-    # Reposition the box with its weight still supported by the tabletop.
+-    append_mode(plan, **grasp)
+-    append_mode(plan, white_box=(6, 2, 2))
+-    walk(plan, 3)
+-
+-    # Lift from the short table and carry to the tall table.
++    # Lift in double support and keep both side contacts through touchdown.
+     append_mode(plan, white_box=())
+-    walk(plan, 8)
++    walk(plan, 6)
+     append_mode(plan, white_box=(6, 8, 1))
+     append_mode(plan, left_ee=(), right_ee=())
+     return plan
+-
+-
+ # EVOLVE-BLOCK-END
+ 
+ 
+ # This part remains fixed (not evolved)
+ from env import append_mode, get_default_scene, get_initial_mode, walk
+ 
+ 
+ def run_planning():
+     """Run the contact-mode-sequence generator. Returns (contact_plan, scene)."""
+     scene = get_default_scene()
+     contact_plan = generate_contact_plan(scene)
+     return contact_plan, scene

@@ -1,0 +1,50 @@
+<NAME>
+slide_box_to_departure_edge
+</NAME>
+
+<DESCRIPTION>
+Use the short table to support the box while the robot walks around it. After the initial two-handed pickup, set the box on the short table and release it. Guide the right hand along the table’s positive-Y face to establish a route around that side. From there, grasp the box’s +X and −X faces and slide it toward the +X edge facing the tall table. Both soles use the floor throughout. Eight carrying steps give the robot room to clear the corner, and two steps after release let it reach the final base target independently of the grasp. The plan ends with the required box contact. Solver feasibility remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    # Pick up from the floor and stage the box on the short table.
+    walk(plan, 2)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Approach the positive-Y side while the box rests on the table.
+    walk(plan, 4)
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 2)
+    append_mode(plan, left_ee=(16, 1), right_ee=())
+    append_mode(plan, right_ee=(18, 1))
+
+    # From this side, the +X and -X faces give opposing grips for the slide.
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 3)
+    append_mode(plan, white_box=())
+
+    # Carry around the corner, set down, then adjust the final stance.
+    walk(plan, 8)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 2)
+    return plan
+>>>>>>> REPLACE
+</DIFF>

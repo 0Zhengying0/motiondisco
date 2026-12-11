@@ -1,0 +1,19 @@
+<NAME>
+position_then_slide_box
+</NAME>
+
+<DESCRIPTION>
+Keep modes 0–15 exactly as evaluated. Add four floor steps before set-down so the solver can position both feet for the reach. Let the box bottom contact the tall tabletop in sliding mode while both hands guide it toward the target. Then switch the box to sticking contact before releasing the grasp. The 24-mode plan reaches the required discrete goal. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    walk(plan, 12)
+    append_mode(plan, white_box=(6, 8, 1))
+=======
+    walk(plan, 12)
+    walk(plan, 4)
+    append_mode(plan, white_box=(6, 8, 2))
+    append_mode(plan, white_box=(6, 8, 1))
+>>>>>>> REPLACE
+</DIFF>

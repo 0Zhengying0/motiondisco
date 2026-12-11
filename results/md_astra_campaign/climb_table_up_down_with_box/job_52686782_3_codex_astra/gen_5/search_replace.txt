@@ -1,0 +1,48 @@
+<NAME>
+tabletop_handoff
+</NAME>
+
+<DESCRIPTION>
+Set the box on the tabletop, then walk around the table while it supports the load. A sliding hand contact on the left side guides the walk around the edge. Touching the far face provides a waypoint before the robot turns back to regrasp the box, carries it clear of the table, and lowers it to the floor. The plan uses 37 modes and keeps both feet on floor supports throughout the route.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Transfer the box via the tabletop and retrieve it from the far side."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    # Lift from the floor and approach the near edge with a two-handed grasp.
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Round the +Y edge, using the right hand to follow the side of the table.
+    walk(plan, 5)
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 3)
+    append_mode(plan, right_ee=())
+    walk(plan, 4)
+    append_mode(plan, right_ee=(4, 1))
+    append_mode(plan, right_ee=())
+
+    # Facing back toward the box reverses which hand meets each lateral face.
+    append_mode(plan, left_ee=(11, 1), right_ee=(9, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 1, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+>>>>>>> REPLACE
+</DIFF>

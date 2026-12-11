@@ -1,0 +1,24 @@
+<NAME>
+slide_then_carry
+</NAME>
+
+<DESCRIPTION>
+Keep the box on the floor for the first four steps so the floor supports its weight. Once both soles are planted, lift with the existing two-handed side grasp. Three more steps give the robot room to clear the near table edge and reach the target before setting the box down. This shortens the loaded carry and eliminates the tabletop sliding phase that produced a friction residual in the prior plan. The effect on score is unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    append_mode(plan, yellow_box=())
+    walk(plan, 6)
+    append_mode(plan, yellow_box=(6, 2, 1))
+=======
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    append_mode(plan, yellow_box=(6, 1, 2))
+    walk(plan, 4)
+
+    append_mode(plan, yellow_box=())
+    walk(plan, 3)
+    append_mode(plan, yellow_box=(6, 2, 1))
+>>>>>>> REPLACE
+</DIFF>

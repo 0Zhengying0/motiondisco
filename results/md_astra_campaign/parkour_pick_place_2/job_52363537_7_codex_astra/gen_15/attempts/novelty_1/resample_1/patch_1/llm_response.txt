@@ -1,0 +1,50 @@
+<NAME>
+extend_final_table_approach
+</NAME>
+
+<DESCRIPTION>
+Stage the box on the short table, brace both hands on the tabletop to climb, then regrasp the box. Preserve modes 0–23 of the prior climb plan and insert two walking steps immediately before the tall-table placement. This gives the robot room to adjust its stance while holding the box. The repair probe found the resulting 29-mode plan IK-feasible in one solve. Trajectory optimization remains unverified, particularly during the climb mode supported only by the hands.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+    short_top = (2, 1)
+    grasp = {"left_ee": (15, 1), "right_ee": (17, 1)}
+    release = {"left_ee": (), "right_ee": ()}
+
+    # Stage the box to free both hands for the climb.
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, **release)
+
+    append_mode(plan, left_ee=short_top, right_ee=short_top)
+    append_mode(plan, right_sole=())
+    append_mode(plan, left_sole=())
+    append_mode(plan, right_sole=short_top)
+    append_mode(plan, left_sole=short_top)
+    append_mode(plan, **release)
+
+    walk(plan, 2)
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+    # Start the two-step adjustment from double support, as in the repair probe.
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, **release)
+    return plan
+>>>>>>> REPLACE
+</DIFF>

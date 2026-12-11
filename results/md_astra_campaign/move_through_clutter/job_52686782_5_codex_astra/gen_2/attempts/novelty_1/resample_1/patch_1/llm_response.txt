@@ -1,0 +1,30 @@
+<NAME>
+walk_around_outer_edge
+</NAME>
+
+<DESCRIPTION>
+Route the robot around the positive-y end of the first table. Six approach steps give it room to reach the outer face. Sliding the right hand along that face for four steps gives the solver a waypoint outside the narrow central gap. After releasing the hand, six steps allow the robot to turn back toward the goal at (2, 0). The plan uses 22 modes and ends with both soles planted on the floor.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Walk around the positive-y end of table_short1 to the far side."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+    walk(plan, 6)
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 4)
+    append_mode(plan, right_ee=())
+    walk(plan, 6)
+    return plan
+>>>>>>> REPLACE
+</DIFF>

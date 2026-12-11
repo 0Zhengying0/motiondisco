@@ -1,0 +1,54 @@
+<NAME>
+tabletop_relay
+</NAME>
+
+<DESCRIPTION>
+The plan uses the short table as a temporary support. The robot lifts the box with both hands, sets it on the short table, and walks around it empty-handed. A brief right-hand contact with the table’s positive-Y face gives the solver a waypoint on that side. The robot then re-grasps the box and carries it to the tall table. The final mode leaves the box resting on surface 8 with both hands free. IK feasibility and trajectory cost remain unverified.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    def pick_up() -> None:
+        append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+        append_mode(plan, white_box=())
+
+    def set_down(surface_id: int) -> None:
+        append_mode(plan, white_box=(6, surface_id, 1))
+        append_mode(plan, left_ee=(), right_ee=())
+
+    pick_up()
+    walk(plan, 2)
+    set_down(2)
+
+    # Reach the side of the short table while the box is supported.
+    walk(plan, 5)
+    append_mode(plan, right_ee=(3, 1))
+    append_mode(plan, right_ee=())
+    walk(plan, 3)
+
+    pick_up()
+    walk(plan, 7)
+    set_down(8)
+
+    return plan
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Return the contact plan and its scene."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

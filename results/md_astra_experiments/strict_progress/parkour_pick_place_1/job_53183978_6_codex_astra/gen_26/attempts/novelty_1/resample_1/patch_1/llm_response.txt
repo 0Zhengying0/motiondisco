@@ -1,0 +1,34 @@
+<NAME>
+slide_then_regrasp
+</NAME>
+
+<DESCRIPTION>
+Keep the floor pickup and the approach to the short table’s positive-Y side. Use the left palm on the box lid to slide it toward the +X end while the right hand follows the table edge. Let the box come to rest, then give the robot five steps to round the corner with both hands free. Regrasp the left and right box faces for the carry to the tall table. This removes the front and back wrist contacts that tilted during the turn. Both feet use the floor throughout, and the final two steps allow the base to settle after placement. The sequence uses 49 modes. Solver feasibility remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, left_ee=(16, 1), right_ee=())
+    append_mode(plan, right_ee=(18, 1))
+
+    # From this side, the +X and -X faces give opposing grips for the slide.
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 3)
+    append_mode(plan, white_box=())
+
+    # Carry around the corner, set down, then adjust the final stance.
+    walk(plan, 8)
+=======
+    # Guide the box along the tabletop while its bottom bears the load.
+    append_mode(plan, left_ee=(14, 1))
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 4)
+    append_mode(plan, white_box=(6, 2, 1), left_ee=(), right_ee=())
+
+    # Round the corner on the floor before committing to the carrying grasp.
+    walk(plan, 5)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 6)
+>>>>>>> REPLACE
+</DIFF>

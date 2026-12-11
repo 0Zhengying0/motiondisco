@@ -1,0 +1,59 @@
+<NAME>
+table_back_waypoint
+</NAME>
+
+<DESCRIPTION>
+The original plan solved through mode 24, so this version preserves those modes exactly. It adds a floor set-down before the high placement. With the box supported and the left hand still on it, the right hand touches the tall table’s back face. That gives the solver a geometric constraint near the destination that two extra walking steps alone did not provide. The robot then re-grasps the box, lifts it, and can adjust its stance before placement. The plan has 37 modes. Its IK feasibility and trajectory cost remain unverified.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    # Preserve the solved prefix through the second carry.
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 7)
+    append_mode(plan, white_box=(6, 1, 1))
+
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(3, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(17, 1))
+
+    append_mode(plan, white_box=())
+    walk(plan, 7)
+
+    # Localize the floor pickup near the x=0.905 face of the tall table.
+    # The box rests on the floor throughout the right-hand exchange.
+    append_mode(plan, white_box=(6, 1, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(12, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(17, 1))
+
+    # Lift in double support, then let each foot adjust before set-down.
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    return plan
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

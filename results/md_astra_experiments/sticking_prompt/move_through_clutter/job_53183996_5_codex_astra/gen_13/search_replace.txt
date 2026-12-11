@@ -1,0 +1,19 @@
+<NAME>
+synchronize_hand_brace_with_steps
+</NAME>
+
+<DESCRIPTION>
+Keep the six-step approach and departure that reached the hard target. Engage the right hand as the right foot lifts, hold the brace through the support transfer, and release it as the left foot lands. This preserves all 14 walking steps while reducing the plan from 20 modes to 18. The two fewer modes may lower trajectory cost. The score gain remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, right_ee=(3, 1))
+    walk(plan, 2)
+    append_mode(plan, right_ee=())
+=======
+    append_mode(plan, right_ee=(3, 1), right_sole=())
+    append_mode(plan, right_sole=(1, 1), left_sole=())
+    append_mode(plan, left_sole=(1, 1), right_ee=())
+>>>>>>> REPLACE
+</DIFF>

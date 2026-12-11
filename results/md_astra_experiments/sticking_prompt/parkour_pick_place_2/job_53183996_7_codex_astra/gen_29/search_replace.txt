@@ -1,0 +1,40 @@
+<NAME>
+stage_on_tall_table
+</NAME>
+
+<DESCRIPTION>
+Keep modes 0–19 and use the established two-handed grasp to carry the box to the nearest reachable part of the tall tabletop. This gives the first placement freedom within the tabletop. With the box supported, the robot can move both feet, approach the table’s −Y face, and regrasp across the box’s X axis for the final lift to the target. The proposal uses 46 modes and sticking contacts throughout. Solver feasibility remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Move the far-side hand first. The near-side hand and tabletop
+    # keep their contacts until the left hand reaches the back face.
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(18, 1), right_ee=())
+    append_mode(plan, right_ee=(16, 1))
+
+    append_mode(plan, white_box=())
+    walk(plan, 6)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+=======
+    # Stage the box on the tall table using the grasp already in place.
+    append_mode(plan, white_box=())
+    walk(plan, 6)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Approach from -Y while the table supports the box.
+    walk(plan, 4)
+    append_mode(plan, left_ee=(11, 1))
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(18, 1), right_ee=(16, 1))
+
+    # Lift before moving the box across the tabletop to the target.
+    append_mode(plan, white_box=())
+    walk(plan, 4)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+>>>>>>> REPLACE
+</DIFF>

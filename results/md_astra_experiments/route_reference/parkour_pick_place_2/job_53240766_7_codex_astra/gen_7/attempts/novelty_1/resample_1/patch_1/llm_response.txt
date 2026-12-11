@@ -1,0 +1,24 @@
+<NAME>
+stagger_palm_release_after_climb
+</NAME>
+
+<DESCRIPTION>
+Mode 16 releases both palms immediately after the left sole lands on the low table. Release the right palm first, then the left one mode later. With both soles planted, the extra mode gives the optimizer time to transfer load from the remaining palm to the feet before walking. This targets the reported dynamics residual of 0.0118. The proposed plan has 32 modes, and its score remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, right_sole=short_top)
+    append_mode(plan, left_sole=short_top)
+    append_mode(plan, **release)
+
+    walk(plan, 2)
+=======
+    append_mode(plan, right_sole=short_top)
+    append_mode(plan, left_sole=short_top)
+    append_mode(plan, right_ee=())
+    append_mode(plan, left_ee=())
+
+    walk(plan, 2)
+>>>>>>> REPLACE
+</DIFF>

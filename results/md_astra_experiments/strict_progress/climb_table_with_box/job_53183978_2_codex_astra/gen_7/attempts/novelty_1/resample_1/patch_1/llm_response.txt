@@ -1,0 +1,44 @@
+<NAME>
+use_box_as_step
+</NAME>
+
+<DESCRIPTION>
+Use the floor-supported box as a step. After a short approach, brace the right hand on the table and plant the left foot on the box. This puts the left foot about 0.46 m below the tabletop while the right foot steps up. Grasp the box from both sides before transferring support to the right foot and lifting the box. The final two steps give the solver room to position the base and the held box on the table. The sequence satisfies all five discrete goals. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Use the box as a step, then lift it from the table edge."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+    walk(plan, 2)
+
+    # Brace on the tabletop while stepping onto the floor-supported box.
+    append_mode(plan, right_ee=(2, 1))
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(8, 1))
+    append_mode(plan, left_ee=(9, 1))
+
+    # Keep the left foot on the box until the right foot reaches the table.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(2, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(11, 1))
+
+    # Unload the box before lifting it with both hands.
+    append_mode(plan, left_sole=())
+    append_mode(plan, white_box=())
+    append_mode(plan, left_sole=(2, 1))
+    walk(plan, 2)
+    return plan
+>>>>>>> REPLACE
+</DIFF>

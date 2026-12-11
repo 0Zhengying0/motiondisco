@@ -1,0 +1,60 @@
+<NAME>
+tabletop_handoff
+</NAME>
+
+<DESCRIPTION>
+Use the short table as an intermediate support. The robot lifts the box onto it, releases it, and walks toward the table’s negative-Y edge with both feet stepping on the floor. A hand contact on that edge gives the solver a waypoint around the obstacle. The robot then regrasps the box from the side, slides it toward the far end, and carries it to the tall table. The 39-mode plan reaches the required discrete goal. IK feasibility and trajectory convergence remain unverified.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    # Approach the box from -X and grasp its opposing Y faces.
+    walk(plan, 2)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+
+    # Stage the box on the short table so the robot can move independently.
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Approach the -Y edge. The table supports the box during the regrasp.
+    walk(plan, 4)
+    append_mode(plan, left_ee=(5, 1))
+    append_mode(plan, right_ee=(16, 1))
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(18, 1))
+
+    # From -Y, the left hand is on -X and the right hand is on +X.
+    # Keep both palms fixed on the box while its bottom slides on the table.
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 3)
+
+    # Lift from the short table and carry around its far corner.
+    append_mode(plan, white_box=())
+    walk(plan, 8)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Return the generated contact plan and its scene."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

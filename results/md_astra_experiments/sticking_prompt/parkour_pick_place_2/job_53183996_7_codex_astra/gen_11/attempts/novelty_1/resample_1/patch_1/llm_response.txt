@@ -1,0 +1,59 @@
+<NAME>
+brace_and_climb
+</NAME>
+
+<DESCRIPTION>
+Keep modes 0–24 of the prior plan, which passed the prefix IK check. At mode 25, set the box back on the short table. This frees both hands to brace on the tabletop while the robot steps up. From that elevated stance, the tall tabletop is only 0.40 m higher. The robot can then regrasp the box, step toward the target, and place it. The braced climb is the part that still needs solver verification.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+    grasp = {"left_ee": (15, 1), "right_ee": (17, 1)}
+    short_top = (2, 1)
+
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+    walk(plan, 4)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    walk(plan, 4)
+    append_mode(plan, left_ee=(5, 1))
+    append_mode(plan, left_ee=(), right_ee=grasp["right_ee"])
+    append_mode(plan, left_ee=grasp["left_ee"])
+    append_mode(plan, white_box=())
+    walk(plan, 5)
+
+    # Rest the box near the climb and transfer both hands to the tabletop.
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    append_mode(plan, left_ee=short_top, right_ee=short_top)
+
+    # Keep both palms planted through the transfer to the leading foot.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=short_top, left_sole=())
+    append_mode(plan, left_sole=short_top)
+    append_mode(plan, left_ee=(), right_ee=())
+
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    assert all(not contact or contact[-1] == 1
+               for seq in plan.values() for contact in seq)
+    return plan
+>>>>>>> REPLACE
+</DIFF>

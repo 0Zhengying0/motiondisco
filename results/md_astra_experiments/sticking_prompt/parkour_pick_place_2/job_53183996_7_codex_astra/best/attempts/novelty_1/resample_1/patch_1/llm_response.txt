@@ -1,0 +1,67 @@
+<NAME>
+split_stance_ascent
+</NAME>
+
+<DESCRIPTION>
+The current plan reaches the target, so this version retains its box staging, side approach, and final carry. It changes how the robot climbs. The leading foot lands on the short table while the trailing foot and both palms remain planted. The trailing foot then lifts, and the robot releases one palm at a time as it finishes the climb. This gives the optimizer a separate mode to shift weight before lifting the trailing foot. The intended improvement is lower jerk during the ascent. The new trajectory cost is unverified.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+    short_top = (2, 1)
+    box_left = (15, 1)
+    box_right = (17, 1)
+
+    # Stage the box so both palms are available for the climb.
+    append_mode(plan, left_ee=box_left, right_ee=box_right)
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    walk(plan, 5)
+    append_mode(plan, right_ee=(3, 1))
+    append_mode(plan, right_ee=())
+    walk(plan, 3)
+
+    # Establish the leading foothold before unloading the floor foot.
+    append_mode(plan, left_ee=short_top, right_ee=short_top)
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=short_top)
+    append_mode(plan, left_sole=())
+
+    # Keep the left palm available opposite the planted right foot.
+    append_mode(plan, right_ee=())
+    append_mode(plan, left_sole=short_top)
+    append_mode(plan, left_ee=())
+
+    walk(plan, 2)
+    append_mode(plan, left_ee=box_left)
+    append_mode(plan, right_ee=box_right)
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    assert all(c[-1] == 1 for seq in plan.values() for c in seq if c)
+    return plan
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Return the contact plan and its scene."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

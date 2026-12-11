@@ -1,0 +1,22 @@
+<NAME>
+slide_across_short_table
+</NAME>
+
+<DESCRIPTION>
+Keep the solved prefix through mode 15. Set the box on the short table, then switch its bottom contact to sliding while both hands keep their grip. Five steps give the robot room to guide the supported box toward the far edge. After lifting it again, six steps let the robot approach the tall table before placement. The plan uses 34 modes and ends with the required contact. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    walk(plan, 12)
+    append_mode(plan, white_box=(6, 8, 1))
+=======
+    walk(plan, 12)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 5)
+    append_mode(plan, white_box=())
+    walk(plan, 6)
+    append_mode(plan, white_box=(6, 8, 1))
+>>>>>>> REPLACE
+</DIFF>

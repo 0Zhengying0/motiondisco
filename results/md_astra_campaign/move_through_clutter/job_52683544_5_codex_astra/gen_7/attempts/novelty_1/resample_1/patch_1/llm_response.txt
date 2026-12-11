@@ -1,0 +1,31 @@
+<NAME>
+walk_around_outer_table_edge
+</NAME>
+
+<DESCRIPTION>
+Use the outer face of the positive-y table as a waypoint around the blocked center gap. Seven floor steps give the robot room to approach the outer edge. The right hand then holds that edge for four steps while the feet pass the table. After releasing the hand, seven more steps allow the robot to return to the centerline near the goal. The 24-mode plan ends with both soles planted on the floor.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Walk around the positive-y end of the tables to the far-side goal."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    walk(plan, 7)
+    append_mode(plan, right_ee=(3, 1))
+    walk(plan, 4)
+    append_mode(plan, right_ee=())
+    walk(plan, 7)
+    return plan
+>>>>>>> REPLACE
+</DIFF>

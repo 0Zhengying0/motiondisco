@@ -1,0 +1,34 @@
+/scratch/slurm/53183996/md-astra.De0kVj/src
+Launching evaluation of function:
+_target_: examples.loco_manipulation.evaluate.main
+program_path: /ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_experiments/sticking_prompt/parkour_pick_place_2/job_53183996_7_codex_astra/gen_32/main.py
+results_dir: /ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_experiments/sticking_prompt/parkour_pick_place_2/job_53183996_7_codex_astra/gen_32/results
+scene: ${task.scene}
+initial_condition: ${task.initial_condition}
+description: ${task.description}
+score_mode: ${task.score_mode}
+diversity: ${task.diversity}
+
+Evaluating program: /ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_experiments/sticking_prompt/parkour_pick_place_2/job_53183996_7_codex_astra/gen_32/main.py
+Saving results to: /ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_experiments/sticking_prompt/parkour_pick_place_2/job_53183996_7_codex_astra/gen_32/results
+==========Running program evaluation 1/1...==========
+==========Run 1/1 completed in 0.56 seconds==========
+[ik_eval] hard-mode KSO failed; trying soft KSO on full plan
+Plan details saved to /ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_experiments/sticking_prompt/parkour_pick_place_2/job_53183996_7_codex_astra/gen_32/results/extra.json
+[ik_eval] full-plan KSO failed; locating the break (bisect walk)
+[ik_eval] 30-mode none KSO succeeded on attempt 2
+[ik_eval] infeasibility diagnosis: kind=prefix, last_feasible=32, first_infeasible=33, total_modes=35
+Plan details saved to /ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_experiments/sticking_prompt/parkour_pick_place_2/job_53183996_7_codex_astra/gen_32/results/extra.json
+Correctness and error status saved to /ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_experiments/sticking_prompt/parkour_pick_place_2/job_53183996_7_codex_astra/gen_32/results/correct.json
+Metrics saved to /ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/md_astra_experiments/sticking_prompt/parkour_pick_place_2/job_53183996_7_codex_astra/gen_32/results/metrics.json
+Evaluation completed successfully.
+Metrics:
+  combined_score: 0.0
+  public: {'num_modes': 35, 'goal_match': True, 'ik_feasible': False, 'to_converged': None, 'to_valid': None, 'to_cost': None, 'violations': ['KSO infeasible: first break at mode 32 of 35 (right_sole -> floor surface); modes 0–31 solve on their own.', 'mode 31: torso penetrates white_box by 0.03 m (in all 4 solves)'], 'kso_goal_mode': 'soft (hard target missed)', 'kso_feasible_through_mode': 31, 'kso_first_infeasible_mode': 32, 'kso_break_event': 'right_sole -> floor surface'}
+  private: {'well_formed_fraction': 1.0, 'equal_length_bool': 1.0, 'at_least_one_sole_fraction': 1.0, 'no_noop_fraction': 1.0, 'object_passive_fraction': 1.0, 'structure_score': 1.0, 'efficiency': 0.0, 'ik_mode': 'soft', 'ik_hard_failed': True, 'ik_diagnosis': {'kind': 'prefix', 'last_feasible_modes': 32, 'first_infeasible_modes': 33, 'total_modes': 35, 'solver_error': None, 'prefix_attempts': 4, 'prefix_trials': [{'modes': 2, 'feasible': True, 'tries': 1}, {'modes': 18, 'feasible': True, 'tries': 1}, {'modes': 26, 'feasible': True, 'tries': 1}, {'modes': 30, 'feasible': True, 'tries': 2}, {'modes': 32, 'feasible': True, 'tries': 1}, {'modes': 33, 'feasible': False, 'tries': 4}], 'kso_attempts': 3, 'best_max_violation': 0.34664205997151504, 'ik_hard_failed': True, 'prefix_violation_details': [{'solver': 'kso', 'mode': 31, 'subject': 'torso', 'family': 'collision', 'value': 0.0277455746072872, 'unit': 'm', 'sign': 1.0, 'other': 'white_box', 'raw': 'k=38:path:n_6cf0ae5a8bcdf6b6b8f557a986ba24453fcbe668fb6d4b25f7c369b1974c3673_distance[0]', 'attempts': 4}, {'solver': 'kso', 'mode': 31, 'subject': 'right_ee', 'family': 'tilt', 'value': 0.01222855456947429, 'unit': 'rad', 'sign': -1.0, 'other': 'white_box front', 'raw': 'k=38:path:Stage_n_6565_726f626f74_72696768745f6565_kin_eqs[1]', 'attempts': 4}, {'solver': 'kso', 'mode': 31, 'subject': 'torso', 'family': 'collision', 'value': 0.0277455746072872, 'unit': 'm', 'sign': 1.0, 'other': 'white_box', 'raw': 'k=38:path:n_6cf0ae5a8bcdf6b6b8f557a986ba24453fcbe668fb6d4b25f7c369b1974c3673_distance[0]', 'attempts': 4}, {'solver': 'kso', 'mode': 31, 'subject': 'right_ee', 'family': 'tilt', 'value': 0.01222855456947429, 'unit': 'rad', 'sign': -1.0, 'other': 'white_box front', 'raw': 'k=38:path:Stage_n_6565_726f626f74_72696768745f6565_kin_eqs[1]', 'attempts': 4}, {'solver': 'kso', 'mode': 31, 'subject': 'torso', 'family': 'collision', 'value': 0.0277455746072872, 'unit': 'm', 'sign': 1.0, 'other': 'white_box', 'raw': 'k=38:path:n_6cf0ae5a8bcdf6b6b8f557a986ba24453fcbe668fb6d4b25f7c369b1974c3673_distance[0]', 'attempts': 4}, {'solver': 'kso', 'mode': 31, 'subject': 'right_ee', 'family': 'tilt', 'value': 0.01222855456947429, 'unit': 'rad', 'sign': -1.0, 'other': 'white_box front', 'raw': 'k=38:path:Stage_n_6565_726f626f74_72696768745f6565_kin_eqs[1]', 'attempts': 4}, {'solver': 'kso', 'mode': 31, 'subject': 'torso', 'family': 'collision', 'value': 0.0277455746072872, 'unit': 'm', 'sign': 1.0, 'other': 'white_box', 'raw': 'k=38:path:n_6cf0ae5a8bcdf6b6b8f557a986ba24453fcbe668fb6d4b25f7c369b1974c3673_distance[0]', 'attempts': 4}, {'solver': 'kso', 'mode': 31, 'subject': 'right_ee', 'family': 'tilt', 'value': 0.01222855456947429, 'unit': 'rad', 'sign': -1.0, 'other': 'white_box front', 'raw': 'k=38:path:Stage_n_6565_726f626f74_72696768745f6565_kin_eqs[1]', 'attempts': 4}], 'prefix_tries': 4, 'break_event': 'right_sole -> floor surface', 'probe': {'fixed_by': None, 'tried': [{'before_mode': 32, 'n_steps': 2, 'event': 'right_sole -> floor surface', 'result': 'no double support at that mode'}, {'before_mode': 1, 'n_steps': 2, 'event': 'left_ee -> white_box left, right_ee -> white_box right', 'modes': 38, 'result': 'still infeasible'}], 'skipped': None}, 'diagnosis_seconds': 1039.7, 'events_total': 11, 'events_feasible': 9}}
+  text_feedback: <string_too_long_to_display>
+  execution_time_mean: 0.5580212119966745
+  execution_time_std: 0.0
+  num_valid_runs: 1
+  num_invalid_runs: 0
+  all_validation_errors: []

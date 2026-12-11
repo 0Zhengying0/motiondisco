@@ -323,7 +323,7 @@ def _record_native_timing(task):
               initialization_s=timing.initialization_time)
 
 @timed("kso_attempt")
-def _solve_kso(kso_task: Any, cms: Dict[tuple, List[Tuple]], outcome_scorer: Any) -> Any:
+def _solve_kso(kso_task: Any, cms: Dict[tuple, List[Tuple]], outcome_scorer: Any, *, reference=None) -> Any:
     """One KSO solve on a prepared task: False if infeasible, else the
     outcome-scorer cost (0.0 without a scorer)."""
     from faro.cost.kso_state_ctrl_cost import make_ocp_weights
@@ -343,7 +343,12 @@ def _solve_kso(kso_task: Any, cms: Dict[tuple, List[Tuple]], outcome_scorer: Any
     # and down its far side) get a level-aware seed and collisions
     # re-resolved there instead; otherwise the SQP stays in a basin with the
     # stepping foot 0.2 m short.
-    kso_warm_start.apply(kso_task, cms)
+    if reference is None:
+        kso_warm_start.apply(kso_task, cms)
+    else:
+        import route_reuse
+        data, n = reference
+        route_reuse.install_kso(kso_task, data, n, KSO_PAD)
     with phase("kso_native"), linear_solves("kso"):
         status = kso_task.solve(
             nlp_iters=100,
@@ -379,14 +384,15 @@ def _build_pool(kind: str) -> Pool:
     terminal_goal = _kso_goal(task.terminal_goal, kind)
     tasks_by_num_modes: Dict[int, Any] = {}
 
-    def evaluate(cms: Dict[tuple, List[Tuple]]) -> Any:
+    def evaluate(cms: Dict[tuple, List[Tuple]], reference=None) -> Any:
         num_modes = len(next(iter(cms.values())))
         if not 2 <= num_modes <= MAX_NUM_NODES:
             raise ValueError(f"Num modes {num_modes} not in range 2 - {MAX_NUM_NODES}.")
         length = bucket_length(num_modes)
         if length not in tasks_by_num_modes:
             tasks_by_num_modes[length] = _make_kso_task(task, terminal_goal, length)
-        return _solve_kso(tasks_by_num_modes[length], pad_plan(cms, length), task.outcome_scorer)
+        args = tasks_by_num_modes[length], pad_plan(cms, length), task.outcome_scorer
+        return _solve_kso(*args) if reference is None else _solve_kso(*args, reference=reference)
 
     return evaluate, tasks_by_num_modes
 
@@ -748,6 +754,18 @@ def evaluate_ik(
     deadline = started + EVAL_BUDGET_S
     use_hard = terminal_goal is not None and terminal_goal.kso == "hard"
     err_h: Optional[str] = None
+
+    if use_hard and (os.environ.get("MOTIONDISCO_ROUTE_REFERENCE") or os.environ.get("MOTIONDISCO_COMPLETED_ROUTES")):
+        import route_reuse
+        seed = route_reuse.reference(plan, "ik")
+        if seed is not None:
+            evaluate, pool = _get_pool("hard")
+            cost = evaluate(to_faro_plan(load_task().scene, plan), reference=(seed, n))
+            if cost is not False:
+                length = bucket_length(n)
+                results = trim_results(pool[length].get_results(), n, length)
+                print("[ik_eval] original hard goal solved from aligned route", flush=True)
+                return float(cost), results, None, "hard", False
 
     if use_hard:
         cost_h, results_h, err_h = _solve_with_retries(plan, n, "hard")

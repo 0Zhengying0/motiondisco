@@ -1,0 +1,55 @@
+<NAME>
+stage_box_and_brace_climb
+</NAME>
+
+<DESCRIPTION>
+Stage the box on the low table with a two-handed grasp, then release it so the table carries its weight throughout the climb. Brace both hands on the tabletop while the left foot steps up. Once that foot is planted, free the left hand and keep the right hand braced as the right foot follows. Adjust the stance before regrasping, then carry the box toward the edge facing the tall table. Both feet are planted on the low table for the final placement. The sequence uses only sticking contacts. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Stage the box on the low table, climb, and transfer it to the tall table."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+    low_top = (2, 1)
+    box_left = (15, 1)
+    box_right = (17, 1)
+
+    # Pick up the box from the floor and stage it within reach from above.
+    walk(plan, 2)
+    append_mode(plan, left_ee=box_left, right_ee=box_right)
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Approach the rim with free hands, then brace for the first high step.
+    walk(plan, 2)
+    append_mode(plan, left_ee=low_top, right_ee=low_top)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=low_top)
+    append_mode(plan, left_ee=(), right_sole=())
+    append_mode(plan, right_sole=low_top)
+    append_mode(plan, right_ee=())
+
+    # Set the stance before picking up the box for the second transfer.
+    walk(plan, 3)
+    append_mode(plan, left_ee=box_left, right_ee=box_right)
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    assert all(not c or c[-1] == 1 for seq in plan.values() for c in seq)
+    return plan
+>>>>>>> REPLACE
+</DIFF>

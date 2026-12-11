@@ -1,0 +1,30 @@
+<NAME>
+guided_two_hand_slide
+</NAME>
+
+<DESCRIPTION>
+Keep modes 0–12, then reach for the box’s aisle-facing side with the right hand. Close the opposing grasp before sliding the box along the short table. At the end of the slide, keep the right hand on the resting box while the left touches the table’s +X face. This gives the solver a waypoint on the side facing the tall table before the final lift and carry.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, left_ee=(18, 1))
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 4)
+    append_mode(plan, white_box=(6, 2, 1), left_ee=())
+
+    # Regrasp from the aisle and carry the box to the final placement.
+    append_mode(plan, **grasp)
+=======
+    append_mode(plan, right_ee=(17, 1))
+    append_mode(plan, left_ee=(15, 1))
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 4)
+    append_mode(plan, white_box=(6, 2, 1), left_ee=())
+
+    # The right hand keeps the box within reach during the +X face touch.
+    append_mode(plan, left_ee=(4, 1))
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(15, 1))
+>>>>>>> REPLACE
+</DIFF>

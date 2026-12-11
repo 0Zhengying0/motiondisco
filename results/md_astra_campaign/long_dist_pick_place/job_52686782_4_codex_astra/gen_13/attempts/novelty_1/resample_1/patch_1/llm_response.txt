@@ -1,0 +1,18 @@
+<NAME>
+place_on_final_footfall
+</NAME>
+
+<DESCRIPTION>
+Keep the six-step carry and place the box as the final foot returns to the floor. Both hands keep their grip through touchdown and release in the next mode. This reduces the plan from 12 modes to 11 while preserving all six steps for the two-meter carry. The shorter plan may reduce trajectory cost, though its score still needs solver evaluation.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    walk(plan, 6)
+    append_mode(plan, yellow_box=(6, 2, 1))
+=======
+    walk(plan, 6)
+    # Set the box down in the final double-support mode of the walk.
+    plan["yellow_box"][-1] = (6, 2, 1)
+>>>>>>> REPLACE
+</DIFF>

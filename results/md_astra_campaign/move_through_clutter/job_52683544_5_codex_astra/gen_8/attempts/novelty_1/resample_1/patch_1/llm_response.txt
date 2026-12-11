@@ -1,0 +1,47 @@
+<NAME>
+continuous_edge_walk
+</NAME>
+
+<DESCRIPTION>
+Use one continuous 15-step gait around the outer edge of `table_short1`. A step-indexed schedule engages the right hand in sliding contact with the table’s outer face on step 7 and releases it on step 10. Combining hand transitions with footfalls preserves the six approach steps and six return steps while reducing the plan from 21 modes to 17. The shorter plan gives trajectory optimization fewer modes to solve. Its feasibility and cost remain unverified.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    floor = (1, 1)
+    soles = ("right_sole", "left_sole")
+    hand_events = {
+        7: {"right_ee": (3, 2)},
+        10: {"right_ee": ()},
+    }
+
+    for step in range(1, 16):
+        swing = soles[(step - 1) % 2]
+        stance = soles[step % 2]
+        updates = {swing: (), stance: floor}
+        updates.update(hand_events.get(step, {}))
+        append_mode(plan, **updates)
+
+    append_mode(plan, left_sole=floor, right_sole=floor)
+    return plan
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Run the contact-mode-sequence generator. Returns (contact_plan, scene)."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

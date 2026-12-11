@@ -1,0 +1,38 @@
+<NAME>
+slide_clear_then_lift
+</NAME>
+
+<DESCRIPTION>
+Approach the open edge at x = 0.65 and grasp the box on its left and right faces. For an upright box, its center must move from x = 0.90 to below about x = 0.52 to clear the tabletop before rising. Two steps with the box sliding on the floor give the robot room to draw it out. Both hands keep their grip through the lift, and each planted foot stays on the floor. After the box reaches the tabletop, sliding contact lets the robot push it toward the center before releasing it. The 17-mode plan ends with the required sticking contact.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Draw the box through the opening, lift it, and slide it into place."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    walk(plan, 2)
+    append_mode(plan, left_ee=(27, 1), right_ee=(29, 1))
+
+    append_mode(plan, white_box=(6, 1, 2))
+    walk(plan, 2)
+    append_mode(plan, white_box=())
+
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 2, 2))
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(1, 1), white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+>>>>>>> REPLACE
+</DIFF>

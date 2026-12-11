@@ -1,0 +1,24 @@
+<NAME>
+reposition_before_crate_placement
+</NAME>
+
+<DESCRIPTION>
+Give the robot four alternating steps on the tabletop while both hands carry the crate. The extra pair lets both feet reposition before the crate bottom sticks to the table and fixes the location of the final foothold. After releasing the crate, take two tabletop steps so the robot can approach it from a stance suited to climbing. The existing sequence then plants both feet on the crate and grasps the banana. This targets the reported 0.01 m base-position miss while preserving the contact order that passed the kinematic check. The revised plan has 28 modes. Its solver score is unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Carry the crate clear of the edge and place its bottom on the table.
+    walk(plan, 2)
+    append_mode(plan, crate=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+=======
+    # Give both feet room to reposition while the crate can still move.
+    walk(plan, 4)
+    append_mode(plan, crate=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Adjust the climbing stance with the crate supported by the table.
+    walk(plan, 2)
+>>>>>>> REPLACE
+</DIFF>

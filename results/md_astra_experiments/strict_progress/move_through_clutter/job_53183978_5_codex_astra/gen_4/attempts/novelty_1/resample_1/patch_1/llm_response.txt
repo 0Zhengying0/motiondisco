@@ -1,0 +1,32 @@
+<NAME>
+follow_outer_table_edge
+</NAME>
+
+<DESCRIPTION>
+Use the outer edge of `table_short1` to guide the robot around the clutter. Six floor steps allow the robot to approach the table’s positive-y face. The right hand then slides along that face for four steps, keeping the robot within reach of the outer edge during the crossing. Releasing the hand gives the robot six steps to return to the centerline at the goal. The 22-mode plan keeps both boxes resting on the floor and ends with both soles planted. Solver feasibility remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Walk around the outer edge of table_short1 to the far-side goal."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    walk(plan, 6)
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 4)
+    append_mode(plan, right_ee=())
+    walk(plan, 6)
+
+    return plan
+>>>>>>> REPLACE
+</DIFF>

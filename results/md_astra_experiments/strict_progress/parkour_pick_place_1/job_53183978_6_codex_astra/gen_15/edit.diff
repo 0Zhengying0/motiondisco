@@ -1,0 +1,63 @@
+--- a/original.py
++++ b/original.py
+@@ -1,50 +1,42 @@
+ # Fixed (not evolved): rewrites of the block below that dropped their own
+ # typing import failed with "name 'List' is not defined".
+ from __future__ import annotations
+ 
+ from typing import Any, Dict, List, Tuple
+ 
+ # EVOLVE-BLOCK-START
+ def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+     plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+ 
+-    # Approach the box from -X and grasp its opposing Y faces.
+     walk(plan, 2)
+     append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+     append_mode(plan, white_box=())
+ 
+-    # Stage the box on the short table so the robot can move independently.
+-    walk(plan, 2)
+-    append_mode(plan, white_box=(6, 2, 1))
+-    append_mode(plan, left_ee=(), right_ee=())
++    # Carry to a floor waypoint within left-hand reach of the short table.
++    walk(plan, 5)
++    append_mode(plan, white_box=(6, 1, 1))
++    append_mode(plan, left_ee=())
++    append_mode(plan, left_ee=(5, 1))
+ 
+-    # Approach the -Y edge. The table supports the box during the regrasp.
+-    walk(plan, 4)
+-    append_mode(plan, left_ee=(5, 1))
+-    append_mode(plan, right_ee=(16, 1))
++    # The floor supports the box throughout the hand transfer.
+     append_mode(plan, left_ee=())
+-    append_mode(plan, left_ee=(18, 1))
++    append_mode(plan, left_ee=(15, 1))
++    append_mode(plan, white_box=())
+ 
+-    # From -Y, the left hand is on -X and the right hand is on +X.
+-    # Keep both palms fixed on the box while its bottom slides on the table.
+-    append_mode(plan, white_box=(6, 2, 2))
+-    walk(plan, 3)
+-
+-    # Lift from the short table and carry around its far corner.
+-    append_mode(plan, white_box=())
+-    walk(plan, 8)
++    # Keep both hands on the box until its bottom rests on the tall top.
++    walk(plan, 7)
+     append_mode(plan, white_box=(6, 8, 1))
+     append_mode(plan, left_ee=(), right_ee=())
+     return plan
+ # EVOLVE-BLOCK-END
+ 
+ 
+ # This part remains fixed (not evolved)
+ from env import append_mode, get_default_scene, get_initial_mode, walk
+ 
+ 
+ def run_planning():
+     """Run the contact-mode-sequence generator. Returns (contact_plan, scene)."""
+     scene = get_default_scene()
+     contact_plan = generate_contact_plan(scene)
+     return contact_plan, scene

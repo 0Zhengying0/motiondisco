@@ -1,0 +1,47 @@
+<NAME>
+stage_and_round_far_edge
+</NAME>
+
+<DESCRIPTION>
+Stage the box on the short table after two carrying steps. This preserves the pickup, set-down, and four unloaded steps that previously solved through mode 12. Five more steps lead to a brief hand contact on the short table’s +X face, giving the solver a waypoint toward the tall table before the second pickup. Two steps after the final release let the robot reach its base target with the box already stationary. The plan has 37 modes. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    walk(plan, 12)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Follow the negative-y edge while the short table supports the box.
+    walk(plan, 4)
+    append_mode(plan, right_ee=(5, 2))
+    walk(plan, 3)
+    append_mode(plan, right_ee=())
+
+    # Reposition for a two-handed pickup and the final carry.
+    walk(plan, 3)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 6)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+=======
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Walk around the staged box and touch the face toward the tall table.
+    walk(plan, 4)
+    walk(plan, 5)
+    append_mode(plan, right_ee=(4, 1))
+    append_mode(plan, right_ee=())
+
+    walk(plan, 2)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 5)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 2)
+>>>>>>> REPLACE
+</DIFF>

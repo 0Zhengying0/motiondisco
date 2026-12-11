@@ -1,0 +1,45 @@
+<NAME>
+stage_box_and_walk_around_table
+</NAME>
+
+<DESCRIPTION>
+Stage the box on the short table, then walk around its +Y edge while the table supports the load. Touch that edge with the right hand while regrasping the box with the left. This gives the solver a waypoint on the open side of the table. Restore the two-handed grasp and carry the box to the tall table from floor level, avoiding the 0.73 m step up. The plan uses 28 modes. Solver feasibility remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Stage the box on the short table and approach the tall table from the side."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+    box_left = (15, 1)
+    box_right = (17, 1)
+
+    append_mode(plan, left_ee=box_left, right_ee=box_right)
+    append_mode(plan, white_box=())
+    walk(plan, 4)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    walk(plan, 4)
+    append_mode(plan, right_ee=(3, 1), left_ee=box_left)
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=box_right)
+    append_mode(plan, white_box=())
+
+    walk(plan, 6)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    assert all(contact[-1] == 1 for seq in plan.values() for contact in seq if contact)
+    return plan
+>>>>>>> REPLACE
+</DIFF>

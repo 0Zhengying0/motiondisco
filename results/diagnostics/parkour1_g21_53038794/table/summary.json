@@ -1,0 +1,18 @@
+{
+  "arm": "table",
+  "ik_feasible": false,
+  "kso_goal_mode": "soft (hard target missed)",
+  "first_break_mode": 26,
+  "break_event": "left_ee released, right_ee released",
+  "diagnosis": "prefix",
+  "diagnosis_timed_out": true,
+  "feedback": "Solver feedback:\nKSO infeasible: the first break lies between modes 14 and 26 of 27 (the break-point search was cut off by the time budget); modes 0–13 solve on their own.\nThe 27-mode prefix failed 2 of 2 tries. Its violations:\n- modes 20–22: left_sole slides 1.18 m along floor surface although the contact is sticking (in all 2 solves)\n- modes 20–21: right_sole slides 1.16 m along floor surface although the contact is sticking (in all 2 solves)\n- mode 21: left_ee should touch white_box left but stays 0.85 m away from it (in all 2 solves)\n... and 18 smaller problems\n(19 other problems appeared in only one solve each: solver noise, not necessarily a flaw of the plan)\nHint (slip): use a sliding contact (type 2) or re-grasp instead of keeping a sticking contact\nHint (gap): a contact that cannot be reached usually means the body is in the wrong place (walk closer, or put the object down somewhere it can rest)\nFull-plan solves additionally report (later modes; these may follow from the break above):\n- mode 23: right_ee is tilted 29° against white_box right (cannot lie flat on it) (in all 3 solves)\n- modes 22, 24–25: left_ee is pushed 0.34 m into white_box left (in all 3 solves)\n- mode 21: left_ee is tilted 19° against white_box left (cannot lie flat on it) (in all 3 solves)\n... and 20 smaller problems\n(23 other problems appeared in only one solve each: solver noise, not necessarily a flaw of the plan)\nRepair probe skipped (evaluation time budget).",
+  "prefix_mode21_max_floor_gap_m": {
+    "right_sole": 0.017555173319817333,
+    "left_sole": 0.01644812259187991
+  },
+  "full_mode21_max_floor_gap_m": {
+    "left_sole": 0.04471922958979088,
+    "right_sole": 0.01934118328610092
+  }
+}

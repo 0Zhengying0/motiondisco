@@ -1,0 +1,63 @@
+<NAME>
+stage_box_before_descent
+</NAME>
+
+<DESCRIPTION>
+Carry the box onto the short table, then set it down before stepping off. Keeping the box on the table until both feet reach the far floor lets the solver choose a staging position reachable from both heights. It also lets the robot release its original grasp during the 0.73 m descent. After regrasping, give the robot five floor steps to approach the final pose before the first sticking placement fixes the box’s position. The proposed sequence has 34 modes. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Carry over the short table before approaching the high table.
+    for step in range(12):
+        surface = (1, 1) if step < 5 else (2, 1)
+        if step % 2:
+            append_mode(plan, left_sole=(), right_sole=surface)
+        else:
+            append_mode(plan, left_sole=surface, right_sole=())
+    append_mode(plan, left_sole=(2, 1), right_sole=(2, 1))
+    # Descend on the side facing the high table.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(1, 1), left_sole=())
+    append_mode(plan, left_sole=(1, 1), right_sole=())
+    append_mode(plan, right_sole=(1, 1), left_sole=())
+    append_mode(plan, left_sole=(1, 1))
+
+    # Guide the supported box into place while adjusting both footholds.
+    append_mode(plan, white_box=(6, 8, 2))
+    walk(plan, 2)
+=======
+    floor = (1, 1)
+    short_top = (2, 1)
+    walk(plan, 2)
+
+    # Keep one foot planted through each change of support height.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=short_top)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=short_top)
+
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 2)
+
+    # The box stays on the short table throughout the descent.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=floor)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=floor)
+
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+    walk(plan, 5)
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+=======
+    append_mode(plan, left_ee=(), right_ee=())
+    assert all(contact[-1] == 1 for seq in plan.values() for contact in seq if contact)
+    return plan
+>>>>>>> REPLACE
+</DIFF>

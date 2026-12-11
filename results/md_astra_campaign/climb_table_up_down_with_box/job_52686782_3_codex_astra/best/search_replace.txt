@@ -1,0 +1,32 @@
+<NAME>
+slide_box_to_far_corner
+</NAME>
+
+<DESCRIPTION>
+Keep the solved prefix through mode 20. At mode 21, place the left palm on the box lid and use three walking steps to slide the box toward the far corner. The lid gives the hand a horizontal contact surface, avoiding the failed reach to the table’s vertical front face. Stop the box on the tabletop while the right hand takes its side, then move the left hand from the lid to the opposite side. This restores the original carrying grasp before the lift. The resulting 38-mode plan ends with both feet and the box on the floor. The solver still needs to verify reach, sliding friction, and final placement.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Round the negative-y edge, then reach the far (+x) face.
+=======
+    # Walk around the negative-y edge to approach the box from the side.
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    append_mode(plan, left_ee=(4, 1))
+    append_mode(plan, left_ee=())
+
+    # Facing back toward the box reverses which face each palm meets.
+    append_mode(plan, left_ee=(11, 1), right_ee=(9, 1))
+=======
+    # Keep the palm fixed on the lid while the box slides on the tabletop.
+    append_mode(plan, left_ee=(8, 1))
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 3)
+
+    # Stop the box before transferring the left hand from lid to side.
+    append_mode(plan, white_box=(6, 2, 1), right_ee=(11, 1))
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(9, 1))
+>>>>>>> REPLACE
+</DIFF>

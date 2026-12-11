@@ -1,0 +1,66 @@
+<NAME>
+crate_stair_transfer
+</NAME>
+
+<DESCRIPTION>
+The robot uses the crate twice. It first climbs from the floor onto the crate and plants its left foot on the table. From that split stance, it grasps the crate, shifts its weight onto the table, and frees its right foot before lifting the crate. It then places the crate on the table and climbs onto it again. The resulting support height puts the nominal base at about 1.80 m, close to the 1.82 m target. The final mode makes both required banana contacts. IK feasibility and trajectory convergence remain unverified.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    table_top = (2, 1)
+    crate_top = (14, 1)
+    crate_grasp = {"left_ee": (15, 1), "right_ee": (17, 1)}
+
+    def step_onto(sole: str, surface: Tuple[int, int]) -> None:
+        append_mode(plan, **{sole: ()})
+        append_mode(plan, **{sole: surface})
+
+    # Let the feet align with the crate and brace one hand on the table.
+    walk(plan, 2)
+    append_mode(plan, left_ee=table_top)
+    step_onto("right_sole", crate_top)
+    step_onto("left_sole", crate_top)
+    step_onto("left_sole", table_top)
+
+    # Secure the crate while the right foot is still on it. The left foot
+    # then carries the robot while the hands lift the unloaded crate.
+    append_mode(plan, right_ee=crate_grasp["right_ee"])
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=crate_grasp["left_ee"])
+    append_mode(plan, right_sole=())
+    append_mode(plan, crate=())
+    append_mode(plan, right_sole=table_top)
+
+    # Carry the crate into position, set its bottom on the tabletop,
+    # and release it before using its top as the final foothold.
+    walk(plan, 3)
+    append_mode(plan, crate=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    step_onto("right_sole", crate_top)
+    step_onto("left_sole", crate_top)
+
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    return plan
+
+
+# EVOLVE-BLOCK-END
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Return the contact plan and its scene."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

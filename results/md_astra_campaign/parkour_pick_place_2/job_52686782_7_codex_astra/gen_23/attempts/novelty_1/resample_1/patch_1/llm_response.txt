@@ -1,0 +1,46 @@
+<NAME>
+brace_and_climb_short_table
+</NAME>
+
+<DESCRIPTION>
+Keep modes 0–16, which passed the prefix check. At mode 17, plant the left foot and park the box on the short table. This frees both hands to brace on the tabletop while the robot climbs. From there, the tall tabletop is 0.40 m higher, and the robot can use the same opposing grasp for pickup and placement. The main feasibility question is whether the two-hand brace makes the initial 0.73 m climb achievable.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 4)
+
+    # Secure the box again before lifting it to the tall table.
+    append_mode(plan, right_ee=(), white_box=(6, 2, 1))
+    append_mode(plan, right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 4)
+    append_mode(plan, white_box=(6, 8, 1))
+
+    # Push inward from the accessible side, settle the box, and let go.
+    append_mode(plan, right_ee=(), white_box=(6, 8, 2))
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=())
+=======
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 2, 1), left_ee=(), right_ee=())
+
+    # Brace on the short tabletop and climb one foot at a time.
+    append_mode(plan, left_ee=(2, 1), right_ee=(2, 1))
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(2, 1))
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Reposition on the tabletop before picking up the staged box.
+    walk(plan, 2)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+>>>>>>> REPLACE
+</DIFF>

@@ -1,0 +1,41 @@
+<NAME>
+carry_through_descent
+</NAME>
+
+<DESCRIPTION>
+Keep the original two-hand grasp from pickup to final placement. This removes the far-floor regrasp where the right hand repeatedly penetrated the box. Give the robot three approach steps on the floor and four steps on the short tabletop to position both feet for descent. The right foot then lands on the far floor while the left still supports the robot on the tabletop. After both feet land, the existing five walking steps let the solver position the base and box before the box sticks to the tall table. The proposal uses 28 modes. Solver feasibility remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    short_top = (2, 1)
+    walk(plan, 2)
+=======
+    short_top = (2, 1)
+    walk(plan, 3)
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 2)
+
+    # The box stays on the short table throughout the descent.
+=======
+    # Reposition both feet on the tabletop with the box still in hand.
+    walk(plan, 4)
+
+    # Land the right foot on the far floor before lifting the left.
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    append_mode(plan, left_sole=floor)
+
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+    walk(plan, 5)
+=======
+    append_mode(plan, left_sole=floor)
+
+    walk(plan, 5)
+>>>>>>> REPLACE
+</DIFF>

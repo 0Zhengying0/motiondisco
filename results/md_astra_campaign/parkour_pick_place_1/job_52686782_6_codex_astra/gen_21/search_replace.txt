@@ -1,0 +1,34 @@
+<NAME>
+carry_then_slide_into_place
+</NAME>
+
+<DESCRIPTION>
+Keep the grasp and walking sequence through mode 15, which previously passed the prefix check. Carry the box for four more floor steps so the solver can route around the short table without a setdown or regrasp. At the tall table, let the box touch down near the edge and slide while the robot takes two settling steps. This allows the box to reach its target after touchdown and gives each foot a chance to reposition before the final stance. The plan uses 27 modes. Full trajectory feasibility remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Park the box while the robot moves around the short table.
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 6)
+    append_mode(plan, right_ee=(4, 1))
+
+    # Establish the left-hand grasp while releasing the far face.
+    append_mode(plan, left_ee=grasp["left_ee"], right_ee=())
+    append_mode(plan, right_ee=grasp["right_ee"])
+
+    # Lift with both hands and approach the tall table in double support.
+    append_mode(plan, white_box=())
+    walk(plan, 4)
+    append_mode(plan, white_box=(6, 8, 1))
+=======
+    # Keep both hands on the box for the approach to the tall table.
+    walk(plan, 4)
+
+    # Guide the supported box into place while adjusting both footholds.
+    append_mode(plan, white_box=(6, 8, 2))
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 8, 1))
+>>>>>>> REPLACE
+</DIFF>

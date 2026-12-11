@@ -1,0 +1,58 @@
+<NAME>
+stage_and_slide_on_short_table
+</NAME>
+
+<DESCRIPTION>
+Use the short tabletop for the intermediate set-down. This removes the second low placement where the solver repeatedly trapped the box on a forearm. With the box supported and both hands free, the robot can walk around to the table’s −Y side. Its left hand then tracks that side while its right hand guides the box toward the +X edge. The box stops sliding before the left hand regrips it for the final carry. Both feet use the floor throughout, and two steps after release let the base reach its target independently of the box. The proposal expands to 40 modes. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+
+    # Carry to a floor waypoint within left-hand reach of the short table.
+    walk(plan, 5)
+    append_mode(plan, white_box=(6, 1, 1))
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(5, 1))
+
+    # The floor supports the box throughout the hand transfer.
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(15, 1))
+    append_mode(plan, white_box=())
+=======
+    append_mode(plan, right_ee=(17, 1))
+    append_mode(plan, left_ee=(15, 1))
+    append_mode(plan, white_box=())
+
+    # Stage the box on the short top and free both hands for the turn.
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Approach the -Y side and take hold of the outward-facing box face.
+    walk(plan, 5)
+    append_mode(plan, left_ee=(5, 1))
+    append_mode(plan, right_ee=(17, 1))
+
+    # Let the left palm travel along the edge as the box slides on top.
+    append_mode(plan, left_ee=(5, 2), white_box=(6, 2, 2))
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 2, 1), left_ee=())
+    append_mode(plan, left_ee=(15, 1))
+    append_mode(plan, white_box=())
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    walk(plan, 7)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+=======
+    walk(plan, 6)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 2)
+    return plan
+>>>>>>> REPLACE
+</DIFF>

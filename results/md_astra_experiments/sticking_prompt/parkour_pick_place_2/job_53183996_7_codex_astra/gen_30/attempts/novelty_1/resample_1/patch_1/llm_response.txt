@@ -1,0 +1,18 @@
+<NAME>
+step_before_grasp
+</NAME>
+
+<DESCRIPTION>
+Add two walking steps before the first grasp so the solver can position both feet while the box still rests on the floor. The repair probe found the full plan kinematically feasible in one solve with this exact edit. The resulting plan uses 48 of the 50 allowed modes and retains the sticking contacts and final placement. Trajectory feasibility remains unverified, particularly during the climb when both soles are free.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Stage the box, then regrasp it from the side of the short table.
+    append_mode(plan, left_ee=box_left, right_ee=box_right)
+=======
+    # Adjust the stance before grasping the box from the floor.
+    walk(plan, 2)
+    append_mode(plan, left_ee=box_left, right_ee=box_right)
+>>>>>>> REPLACE
+</DIFF>

@@ -1,0 +1,50 @@
+<NAME>
+carry_from_table_side
+</NAME>
+
+<DESCRIPTION>
+Keep the initial two-hand grasp and give the robot four steps to position its feet for the first set-down. With the box resting on the short table, use its +Y face as a hand contact to guide the robot around the near corner. From that side, the left hand can grasp the box’s +X face and the right hand its −X face. This replaces the one-handed push with a two-handed carry and gives the robot ten steps to clear the far corner and approach the elevated table. Two unloaded steps after placement let the base reach its target independently of the box.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 2, 1))
+=======
+    walk(plan, 4)
+    append_mode(plan, white_box=(6, 2, 1))
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    # Approach the +Y side with the box resting in place.
+    walk(plan, 4)
+    append_mode(plan, left_ee=(18, 1), right_ee=(3, 2))
+
+    # Push toward +X. The box bottom and the rail hand can both slide.
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 4)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Round the far corner before taking the load off the short table.
+    walk(plan, 3)
+    append_mode(plan, **side_grasp)
+    append_mode(plan, white_box=())
+    walk(plan, 5)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+=======
+    # Round the near corner while the short table supports the box.
+    walk(plan, 5)
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 2)
+    append_mode(plan, right_ee=())
+
+    # Face the box from +Y and grasp its opposing X faces.
+    append_mode(plan, left_ee=(16, 1), right_ee=(18, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 10)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 2)
+>>>>>>> REPLACE
+</DIFF>

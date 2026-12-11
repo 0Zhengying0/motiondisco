@@ -1,0 +1,30 @@
+<NAME>
+step_clear_before_regrasp
+</NAME>
+
+<DESCRIPTION>
+Keep modes 0–17 intact. At mode 18, release the left hand as the right foot lifts, so the solver can move the base during the release. Use four floor steps to approach the box, then grasp it with both hands using the face assignment from the feasible prior plan. This removes the far-face table contact that produced wrist and waist collisions. The revised sequence has 31 modes and preserves all three final contacts. Its solver score is unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, left_ee=())
+    walk(plan, 3)
+    append_mode(plan, left_ee=(4, 1))
+
+    # From the far end, the robot's right hand faces the box's +y side.
+    # Establish that contact while releasing the table with the left hand.
+    append_mode(plan, left_ee=(), right_ee=(9, 1))
+    append_mode(plan, left_ee=(11, 1))
+=======
+    # Release the table on the first swing and round the corner hands-free.
+    append_mode(plan, left_ee=(), right_sole=())
+    append_mode(plan, right_sole=(1, 1), left_sole=())
+    append_mode(plan, left_sole=(1, 1), right_sole=())
+    append_mode(plan, right_sole=(1, 1), left_sole=())
+    append_mode(plan, left_sole=(1, 1))
+
+    # Grasp both sides of the supported box before lifting.
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+>>>>>>> REPLACE
+</DIFF>

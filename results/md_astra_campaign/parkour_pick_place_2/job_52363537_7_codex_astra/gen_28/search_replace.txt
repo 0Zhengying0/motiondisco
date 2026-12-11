@@ -1,0 +1,35 @@
+<NAME>
+slide_to_transfer_corner
+</NAME>
+
+<DESCRIPTION>
+Keep modes 0–15, which already pass the prefix check. At mode 16, slide the box across the short table with both hands. Stop it and briefly touch the tall table’s negative-y face with the left hand while the right hand stays on the box. This gives the solver a waypoint where the robot must be able to reach both the staged box and the destination before lifting. At touchdown, release the far hand so the right hand can push the supported box inward. The plan has 39 modes and ends with the required sticking contact. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    def carry_and_place():
+        append_mode(plan, white_box=())
+        walk(plan, 8)
+        append_mode(plan, white_box=on_tall_table)
+
+        # The table bears the weight while the negative-y hand pushes inward.
+        append_mode(plan, left_ee=(), white_box=sliding_on_tall_table)
+=======
+    def carry_and_place():
+        # Move the box toward the corner while the short table carries its weight.
+        append_mode(plan, white_box=(6, 2, 2))
+        walk(plan, 4)
+        append_mode(plan, white_box=on_short_table, left_ee=())
+
+        # Keep the staged box within reach while locating the tall table's near side.
+        append_mode(plan, left_ee=(11, 1))
+        append_mode(plan, left_ee=())
+        append_mode(plan, left_ee=box_left)
+        append_mode(plan, white_box=())
+        walk(plan, 4)
+
+        # Release the far hand at touchdown and push inward with the right hand.
+        append_mode(plan, left_ee=(), white_box=sliding_on_tall_table)
+>>>>>>> REPLACE
+</DIFF>

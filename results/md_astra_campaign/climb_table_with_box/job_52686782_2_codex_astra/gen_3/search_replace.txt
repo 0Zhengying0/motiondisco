@@ -1,0 +1,42 @@
+<NAME>
+use_box_as_step
+</NAME>
+
+<DESCRIPTION>
+Use the box as an intermediate step. Its top is 0.27 m above the floor, leaving a 0.46 m rise to the tabletop. Brace the right hand on the table while stepping up, then grasp the box with both hands while the feet are still at different heights. Lift the left foot clear before picking up the box, and finish with both feet on the table.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    # Approach the near edge and brace before transferring weight to the box.
+    walk(plan, 2)
+    append_mode(plan, right_ee=(2, 1))
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(8, 1))
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(2, 1))
+
+    # Establish the grasp while the left foot is still on the box.
+    append_mode(plan, left_ee=(9, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(11, 1))
+
+    # Shift onto the tabletop foot, lift the box, and complete the ascent.
+    append_mode(plan, left_sole=())
+    append_mode(plan, white_box=())
+    append_mode(plan, left_sole=(2, 1))
+    return plan
+>>>>>>> REPLACE
+</DIFF>

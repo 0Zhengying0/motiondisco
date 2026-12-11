@@ -194,9 +194,12 @@ def _codex_env() -> dict[str, str]:
 
 
 def check_codex_login() -> None:
+    timeout = int(os.environ.get("SHINKA_CODEX_LOGIN_TIMEOUT", "30"))
+    if timeout <= 0:
+        raise ValueError("SHINKA_CODEX_LOGIN_TIMEOUT must be positive")
     try:
         result = subprocess.run(["codex", "login", "status"], env=_codex_env(),
-                                capture_output=True, text=True, timeout=30)
+                                capture_output=True, text=True, timeout=timeout)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise ValueError(f"Cannot check Codex CLI login: {exc}") from exc
     if result.returncode or "logged in using chatgpt" not in (result.stdout + result.stderr).lower():

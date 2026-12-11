@@ -436,6 +436,15 @@ def solve_to(
                                     kso_results=kso_results)
         print(f"[to_eval] {n}-mode plan has no eligible cut for {seg}-mode segments; solving it whole",
               flush=True)
+    if os.environ.get("MOTIONDISCO_ROUTE_REFERENCE") or os.environ.get("MOTIONDISCO_COMPLETED_ROUTES"):
+        import route_reuse
+        reference = route_reuse.reference(plan, "to")
+        if reference is not None:
+            prob = _build_problem(task, plan, nodes_per_mode=nodes_per_mode, time_per_mode=time_per_mode,
+                                  weight_scale=weight_scale, presolve=0)
+            print("[to_eval] using aligned archived trajectory", flush=True)
+            solved = _solve_problem(prob, guess=route_reuse.to_guess(prob, reference))
+            return _finalize(prob, solved)
     prob = _build_problem(task, plan, nodes_per_mode=nodes_per_mode, time_per_mode=time_per_mode,
                           weight_scale=weight_scale)
     return _finalize(prob, _solve_problem(prob, kso_results=kso_results))
@@ -562,7 +571,10 @@ def _solve_problem(prob: _Problem, *, kso_results: Optional[Mapping[str, Any]] =
         import to_warm_start
 
         x0, u0 = to_warm_start.build_guess(to_task, kso_results, prob.plan, prob.num_modes,
-                                           prob.nodes_per_mode, with_velocities=TO_WARM_START != "pose")
+                                           prob.nodes_per_mode, with_velocities=TO_WARM_START not in ("pose", "contacts"))
+        if TO_WARM_START == "contacts":
+            import to_contact_projection
+            to_contact_projection.project(prob.task, prob.plan, (x0, u0), prob.nodes_per_mode, to_task.dt_traj)
         if start is not None:
             import to_segments
 

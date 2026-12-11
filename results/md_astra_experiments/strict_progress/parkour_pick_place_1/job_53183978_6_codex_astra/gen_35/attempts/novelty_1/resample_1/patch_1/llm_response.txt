@@ -1,0 +1,61 @@
+<NAME>
+tabletop_crossing
+</NAME>
+
+<DESCRIPTION>
+Use the short table as a foothold. Both soles previously ended up about 0.72 m above their required floor contact, close to the short tabletop height of 0.73 m. The robot parks the box on that tabletop, braces both palms, and climbs one foot at a time. Three steps on top let it slide the box toward the tall table. It parks the box again for the descent, then lifts it once both feet are back on the floor. The plan uses 46 modes. The main unverified motion is the 0.73 m height change with hand support.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """Carry the box around the short table using a supported floor waypoint."""
+=======
+    """Cross the short table with the box supported during ascent and descent."""
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    # Carry around the near corner and park the box on the floor. The next
+    # hand contact locates this set-down beside the short table's -Y face.
+    walk(plan, 6)
+    append_mode(plan, white_box=(6, 1, 1))
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(5, 1))
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(15, 1))
+
+    # Leave the floor waypoint with both hands engaged and approach the
+    # low-X edge of the tall table. Both soles use the floor throughout.
+    append_mode(plan, white_box=())
+    walk(plan, 8)
+=======
+    # Park the box at the near edge and brace both palms for the climb.
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    append_mode(plan, left_ee=(2, 1), right_ee=(2, 1))
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(2, 1))
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(2, 1))
+
+    # Guide the box across the top toward the +X edge facing the tall table.
+    append_mode(plan, left_ee=(), right_ee=())
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 2, 1))
+
+    # The table carries the parked box. Brace the left palm for the descent.
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(2, 1))
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(1, 1))
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(1, 1))
+
+    # Recover the two-sided grasp from the floor for the final carry.
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(15, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 6)
+>>>>>>> REPLACE
+</DIFF>

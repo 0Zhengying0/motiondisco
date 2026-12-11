@@ -1,0 +1,44 @@
+<NAME>
+step_via_box_and_lift
+</NAME>
+
+<DESCRIPTION>
+Use the box as an intermediate step. Its top divides the 0.73 m climb into rises of about 0.27 m and 0.46 m. The robot braces its right hand on the table while stepping its left foot onto the box and its right foot onto the table. It then grasps both sides of the box, takes its weight off the box, and lifts it before bringing the left foot onto the table. This gives the solver a chance to establish the low grasp while the robot is still in a split stance. The 17-mode plan matches all five final contact requirements. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Climb using the grounded box as a step, then lift it onto the table."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+    walk(plan, 2)
+
+    append_mode(plan, right_ee=(2, 1))
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(8, 1))
+    append_mode(plan, left_ee=(9, 1))
+
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(2, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(11, 1))
+
+    append_mode(plan, left_sole=())
+    append_mode(plan, white_box=())
+    append_mode(plan, left_sole=(2, 1))
+
+    # Adjust the carrying stance on the tabletop to reach the terminal pose.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(2, 1))
+    return plan
+>>>>>>> REPLACE
+</DIFF>

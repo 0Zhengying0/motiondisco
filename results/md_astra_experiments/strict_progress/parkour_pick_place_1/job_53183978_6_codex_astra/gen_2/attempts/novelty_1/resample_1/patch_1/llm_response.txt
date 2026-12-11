@@ -1,0 +1,47 @@
+<NAME>
+stage_box_and_walk_around
+</NAME>
+
+<DESCRIPTION>
+Use the short table to support the box while the robot walks around it on the floor. A brief right-hand contact with the table’s +Y face gives the solver a waypoint on the open side. The robot then regrasps the box, carries it toward the tall table, and releases it after its bottom face makes sticking contact with surface 8. The 34-mode plan meets the discrete goal. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    # Adjust the stance, grasp the opposing box faces, then lift.
+    walk(plan, 2)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+
+    # Stage the box on the short table before freeing the hands.
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Reach the +Y side of the short table, then round the corner.
+    walk(plan, 5)
+    append_mode(plan, right_ee=(3, 1))
+    append_mode(plan, right_ee=())
+    walk(plan, 5)
+
+    # Regrasp from the destination side and carry to the tall table.
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 4)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+>>>>>>> REPLACE
+</DIFF>

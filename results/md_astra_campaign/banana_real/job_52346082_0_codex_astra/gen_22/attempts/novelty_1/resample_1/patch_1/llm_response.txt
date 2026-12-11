@@ -1,0 +1,43 @@
+<NAME>
+place_crate_before_climbing
+</NAME>
+
+<DESCRIPTION>
+Grasp and lift the crate while both feet are on the floor. The earlier floor-carry plan reached every contact and finished within 1 cm of the base target. This version lets the crate slide on the tabletop while both hands guide it, giving the solver room to center it beneath the banana before it sticks. For the climb, both palms brace on the table and the leading foot lands before the trailing foot lifts. The final mode retains both feet on the crate and both hands on the banana.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=crate_top)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=table_top)
+
+    # Transfer weight to the table before lifting the crate.
+    append_mode(plan, right_sole=())
+    append_mode(plan, crate=())
+    append_mode(plan, right_sole=table_top)
+    append_mode(plan, crate=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+=======
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, crate=())
+    walk(plan, 3)
+
+    # Guide the supported crate into position before releasing it.
+    append_mode(plan, crate=(6, 2, 2))
+    walk(plan, 2)
+    append_mode(plan, crate=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    walk(plan, 2)
+    append_mode(plan, left_ee=table_top, right_ee=table_top)
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=table_top)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=table_top)
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 2)
+>>>>>>> REPLACE
+</DIFF>

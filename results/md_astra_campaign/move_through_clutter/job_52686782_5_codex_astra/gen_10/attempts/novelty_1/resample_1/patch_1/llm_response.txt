@@ -1,0 +1,30 @@
+<NAME>
+round_table_end
+</NAME>
+
+<DESCRIPTION>
+Use the outer end of the positive-y table as a waypoint. Seven floor steps give the robot room to approach it. A sliding right-hand contact on the table’s outer face guides three crossing steps while allowing the hand to advance along the edge. After release, seven more steps let the robot turn back toward the goal at (2, 0) and finish with both feet planted on the floor.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Walk around the positive-y end of table_short1 to the far side."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+    walk(plan, 7)
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 3)
+    append_mode(plan, right_ee=())
+    walk(plan, 7)
+    return plan
+>>>>>>> REPLACE
+</DIFF>

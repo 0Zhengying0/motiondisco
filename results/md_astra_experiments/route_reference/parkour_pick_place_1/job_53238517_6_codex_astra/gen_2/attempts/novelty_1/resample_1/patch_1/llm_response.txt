@@ -1,0 +1,47 @@
+<NAME>
+stage_box_for_braced_descent
+</NAME>
+
+<DESCRIPTION>
+Grasp both sides together to remove the left-hand-only phase preceding the wrist violation. Keep the existing ascent, then set the box on the low table at its far edge. With the box supported, the robot can brace its left palm on the tabletop and plant its right foot on the floor before lifting its left foot. This gives it a full mode to transfer weight at the edge where the hip collision and longest step occurred. Regrasp from the floor and allow six approach steps before placing the box on the tall table. The existing palm push and final sticking contact are preserved. The proposal expands to 45 modes. Its trajectory feasibility is unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, left_ee=(15, 1))
+    append_mode(plan, right_ee=(17, 1))
+=======
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    # Carry the box over the low table and step down on its far side.
+=======
+    # Carry the box up and reposition both feet on the low table.
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=floor, left_sole=())
+    append_mode(plan, left_sole=floor, right_sole=())
+    append_mode(plan, right_sole=floor, left_sole=())
+    append_mode(plan, left_sole=floor)
+
+    # Approach the high table before placing the box. Keep the left hand on
+    # its outer face while it slides towards the goal, then release and settle.
+    walk(plan, 4)
+=======
+    # Stage the box within reach of the far floor and brace for the descent.
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    append_mode(plan, left_ee=low_top)
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=floor)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=floor)
+
+    # Recover the box with both feet planted, then approach the high table.
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 6)
+>>>>>>> REPLACE
+</DIFF>

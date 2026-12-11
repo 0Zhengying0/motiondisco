@@ -1,0 +1,27 @@
+<NAME>
+direct_lift_at_far_edge
+</NAME>
+
+<DESCRIPTION>
+After the far-side regrasp, lift the box directly from its sticking tabletop contact. This removes the sliding phase responsible for the largest reported friction residual. Use three loaded steps before setting the box down, matching the carry length of the lower-cost valid plan. The approach and regrasp stay intact. The revised plan has 30 modes and satisfies the final contact requirements. Its TO cost is unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Regrip, draw the supported box toward the far edge, and lift.
+    append_mode(plan, **box_grasp)
+    append_mode(plan, white_box=(6, 2, 2))
+    append_mode(plan, white_box=())
+=======
+    # Establish the far-side grasp while the box rests on the table, then lift.
+    append_mode(plan, **box_grasp)
+    append_mode(plan, white_box=())
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    # Move clear of the tabletop before lowering and releasing the box.
+    walk(plan, 5)
+=======
+    # Carry the box clear of the far edge before setting it down.
+    walk(plan, 3)
+>>>>>>> REPLACE
+</DIFF>

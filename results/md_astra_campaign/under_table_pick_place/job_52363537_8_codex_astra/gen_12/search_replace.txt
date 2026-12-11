@@ -1,0 +1,38 @@
+<NAME>
+slide_box_clear_then_lift
+</NAME>
+
+<DESCRIPTION>
+Approach the opening in double support before grasping the box on its left and right faces. Keep the floor under the load while drawing the box out, then switch the floor contact back to sticking to mark the end of the pull. A second pair of steps gives the solver room to raise the box past the near edge and approach the tabletop. Place the box on its bottom face before releasing the grasp.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    walk(plan, 3)
+    append_mode(plan, left_ee=(27, 1), right_ee=(29, 1))
+
+    # Pull through the opening with the box supported by the floor.
+    append_mode(plan, white_box=(6, 1, 2))
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 1, 1))
+
+    # Keep both hands on the box through the lift and set-down.
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+>>>>>>> REPLACE
+</DIFF>

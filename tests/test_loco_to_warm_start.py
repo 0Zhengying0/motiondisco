@@ -92,3 +92,29 @@ def test_interp_pose_endpoints():
     b = np.r_[1.0, 2.0, 0.5, pin.Quaternion(pin.utils.rpyToMatrix(0, 0, 1.0)).coeffs()]
     assert tw._interp_pose(a, b, 0.0) == pytest.approx(a)
     assert tw._interp_pose(a, b, 1.0) == pytest.approx(b, abs=1e-9)
+
+
+def test_padding_cannot_move_the_fixed_initial_state():
+    """The first retained KSO frame can be later than the scene's pinned start."""
+    from types import SimpleNamespace
+    pytest.importorskip('pinocchio')
+    pytest.importorskip('faro')
+    from _task_loader import load_task
+
+    task = load_task('motiondisco.parkour_pick_place_1', 'default', 'place_box_on_table')
+    resolved = task.resolved_state
+    robot = resolved.robots[task.robot_id]
+    box = resolved.env_objects['white_box']
+    qs = np.tile(robot.q, (3, 1))
+    boxes = np.tile(box.q, (3, 1))
+    qs[0, 0] += .2
+    boxes[0, 0] -= .1
+    retained = {'robot_xs': {task.robot_id: qs}, 'obj_xs': {'white_box': boxes}}
+    plan = {'left_sole': [(1, 1)]*2, 'right_sole': [(1, 1)]*2,
+            'left_ee': [()]*2, 'right_ee': [()]*2, 'white_box': [(6, 1, 1)]*2}
+    native = SimpleNamespace(scene=task.scene, resolved=resolved, dt_traj=np.full(4, .5))
+    x, _ = tw.build_guess(native, retained, plan, 2, 2, with_velocities=True)
+    np.testing.assert_allclose(x['robots'][task.robot_id][0], robot.x, atol=1e-10)
+    np.testing.assert_allclose(x['objects']['white_box'][0], box.x, atol=1e-10)
+    np.testing.assert_allclose(x['objects']['white_box'][1, :3], box.q[:3], atol=1e-10)
+    assert qs[0, 0] == pytest.approx(robot.q[0]+.2)

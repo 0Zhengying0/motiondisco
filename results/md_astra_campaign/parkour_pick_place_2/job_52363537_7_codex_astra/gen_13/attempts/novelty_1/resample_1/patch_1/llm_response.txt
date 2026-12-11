@@ -1,0 +1,58 @@
+<NAME>
+side_access_relay
+</NAME>
+
+<DESCRIPTION>
+The plan preserves modes 0–13, which passed the kinematic check. At mode 14, it sets the box on the short table. With both hands free, the robot can walk around the table, using a sliding hand contact on its positive-y face to guide the approach. It then regrasps the box and carries it to the tall table from the side. Once the tabletop supports the box, the robot releases the far hand so the near hand can push the box inward toward the target. Solver feasibility for this new sequence is unverified.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    box_left = (15, 1)
+    box_right = (17, 1)
+
+    # Preserve the solved pickup and carry through mode 13.
+    append_mode(plan, left_ee=box_left, right_ee=box_right)
+    append_mode(plan, white_box=())
+    walk(plan, 10)
+
+    # Park the box while the robot rounds the short table's corner.
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 4)
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 3)
+    append_mode(plan, right_ee=())
+
+    # Retrieve the box from the accessible side and carry it to the tall table.
+    append_mode(plan, left_ee=box_left, right_ee=box_right)
+    append_mode(plan, white_box=())
+    walk(plan, 5)
+    append_mode(plan, white_box=(6, 8, 1))
+
+    # From positive y, the left hand can push inward on the box's near face.
+    append_mode(plan, right_ee=(), white_box=(6, 8, 2))
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=())
+    return plan
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Return the contact plan and its scene."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

@@ -1,0 +1,48 @@
+<NAME>
+low_carry_transfer
+</NAME>
+
+<DESCRIPTION>
+Lift the box just off the floor with a two-handed side grasp, then carry it through the opening. Two short stepping bouts give the solver a double-support stance between extraction and placement. Both hands stay attached until the box rests on the tabletop. This removes the floor-sliding phase that produced the reported friction residual. The new trajectory cost and feasibility still require solver evaluation.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    # Approach the opening and secure both side faces while the floor
+    # still supports the box.
+    walk(plan, 3)
+    append_mode(plan, left_ee=(27, 1), right_ee=(29, 1))
+
+    # Lift in double support. The low tabletop limits the initial lift
+    # height while the box is still inside the opening.
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+
+    # Both feet are planted again, giving the solver a stance in which
+    # to raise the box once clear of the lip. Reposition for setdown.
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+
+
+# EVOLVE-BLOCK-END
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Return the contact plan and its scene."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

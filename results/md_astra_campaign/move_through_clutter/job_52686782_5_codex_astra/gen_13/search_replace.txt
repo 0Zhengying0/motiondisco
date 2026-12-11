@@ -1,0 +1,29 @@
+<NAME>
+continuous_gait_around_table
+</NAME>
+
+<DESCRIPTION>
+Keep the positive-y route and the sliding right-hand contact on face 3. Use six approach steps, four steps along the table, and six departure steps in one continuous gait. The hand makes and releases contact during foot transitions, reducing the plan from 24 modes to 18 while preserving all four sliding steps. The shorter sequence targets the trajectory optimizer’s timeout. Its feasibility and runtime remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    walk(plan, 7)
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 4)
+    append_mode(plan, right_ee=())
+    walk(plan, 7)
+=======
+    floor = (1, 1)
+    for step in range(1, 17):
+        right_swings = step % 2 == 1
+        append_mode(
+            plan,
+            left_sole=floor if right_swings else (),
+            right_sole=() if right_swings else floor,
+            right_ee=(3, 2) if 7 <= step <= 10 else (),
+        )
+
+    append_mode(plan, left_sole=floor)
+>>>>>>> REPLACE
+</DIFF>

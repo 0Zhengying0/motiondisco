@@ -1,0 +1,45 @@
+<NAME>
+stage_box_and_walk_around
+</NAME>
+
+<DESCRIPTION>
+Use both hands to lift the box and set it on the short table. The table then supports the box while the robot walks around it on the floor. A sliding left-hand contact on the table’s −Y face gives the solver a waypoint on that side. After regrasping the box, the robot has seven steps to reach the tall table. It places the box before releasing either hand. The plan uses 37 modes and satisfies the discrete goal. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    # Adjust the floor stance before grasping the low box.
+    walk(plan, 2)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # With the box resting, move around the short table's negative-y edge.
+    walk(plan, 4)
+    append_mode(plan, left_ee=(5, 2))
+    walk(plan, 3)
+    append_mode(plan, left_ee=())
+
+    # Regrasp from the new stance and carry to the tall table.
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 7)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+>>>>>>> REPLACE
+</DIFF>

@@ -1,0 +1,23 @@
+<NAME>
+guide_exit_with_far_face_contact
+</NAME>
+
+<DESCRIPTION>
+Keep the feasible approach around the positive-y end of the table. After releasing the outer face, take three free-hand steps and briefly touch the far face at x = 1.35 m with the right hand. This gives the solver a waypoint around the corner before the final six floor steps toward the base target. The 26-mode plan ends with both soles planted. Its effect on the hard-target miss and trajectory cost still needs solver evaluation.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    walk(plan, 3)
+
+    append_mode(plan, right_ee=(), left_sole=())
+=======
+    walk(plan, 3)
+
+    append_mode(plan, right_ee=())
+    walk(plan, 3)
+    append_mode(plan, right_ee=(4, 1))
+
+    append_mode(plan, right_ee=(), left_sole=())
+>>>>>>> REPLACE
+</DIFF>

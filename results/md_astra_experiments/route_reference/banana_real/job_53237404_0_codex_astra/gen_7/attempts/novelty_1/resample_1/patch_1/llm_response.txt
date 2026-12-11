@@ -1,0 +1,23 @@
+<NAME>
+reposition_lead_foot_and_stagger_grasp
+</NAME>
+
+<DESCRIPTION>
+Give the right foot one adjustment on the crate after the left foot lands. The right foot first lands while the left hand is braced on the table. Replanting it after that brace is released gives the solver room to center the base under the banana. With both feet planted, establish the left-hand grasp first, then close the right hand in its own mode to address the reported 2 cm slip. The revised plan uses 29 modes. Its solver performance is unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    transfer_foot("left_sole", crate_top)
+
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+=======
+    transfer_foot("left_sole", crate_top)
+
+    # Refine the braced landing while the left foot supports the robot.
+    transfer_foot("right_sole", crate_top)
+
+    append_mode(plan, left_ee=(9, 1))
+    append_mode(plan, right_ee=(11, 1))
+>>>>>>> REPLACE
+</DIFF>

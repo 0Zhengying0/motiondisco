@@ -1,0 +1,65 @@
+<NAME>
+tabletop_slide_alignment
+</NAME>
+
+<DESCRIPTION>
+The robot sets the crate on the table near the edge, then keeps both hands on its sides and takes two adjustment steps while the crate can slide. This gives the solver a chance to correct the reported 4 cm base-position error before the crate becomes a fixed foothold. During the climb, the lead foot lands before the trailing foot lifts. The final grasp closes one hand at a time. Solver performance remains unverified.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    table_top = (2, 1)
+    crate_top = (14, 1)
+
+    def transfer_foot(sole, destination):
+        append_mode(plan, **{sole: ()})
+        append_mode(plan, **{sole: destination})
+
+    # Carry the crate to the near edge using the previously feasible approach.
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, crate=())
+    walk(plan, 3)
+
+    # Let the table bear the load while both hands guide the crate into place.
+    append_mode(plan, crate=(6, 2, 2))
+    walk(plan, 2)
+    append_mode(plan, crate=(6, 2, 1))
+
+    # Transfer the grip to the table, keeping one hand planted throughout.
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=table_top)
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=table_top)
+
+    transfer_foot("right_sole", table_top)
+    transfer_foot("left_sole", table_top)
+    append_mode(plan, left_ee=(), right_ee=())
+
+    walk(plan, 2)
+    transfer_foot("right_sole", crate_top)
+    transfer_foot("left_sole", crate_top)
+
+    append_mode(plan, left_ee=(9, 1))
+    append_mode(plan, right_ee=(11, 1))
+    return plan
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Run the contact-mode-sequence generator. Returns (contact_plan, scene)."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

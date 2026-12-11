@@ -1,0 +1,59 @@
+<NAME>
+supported_slide_transfer
+</NAME>
+
+<DESCRIPTION>
+The robot keeps its original two-handed grasp and uses the short tabletop to support the box while walking it toward the far edge. This removes the front-face regrasp that repeatedly caused 0.35 m of hand penetration. On the tall table, a second sliding phase lets the robot set the box down near the edge before moving it toward the target. Solver feasibility and cost remain unverified.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    # Pick up the box by its opposing lateral faces.
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 2, 1))
+
+    # Keep one hand on the resting box while the other locates the
+    # positive-y flank. This gives the walking sequence a lateral waypoint.
+    append_mode(plan, right_ee=())
+    walk(plan, 4)
+    append_mode(plan, right_ee=(3, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(17, 1))
+
+    # Guide the supported box along the tabletop with both hands.
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 5)
+    append_mode(plan, white_box=(6, 2, 1))
+
+    # Lift across the height change, then use the tall top for the
+    # final adjustment before releasing the box in double support.
+    append_mode(plan, white_box=())
+    walk(plan, 4)
+    append_mode(plan, white_box=(6, 8, 2))
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Run the contact-mode-sequence generator. Returns (contact_plan, scene)."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

@@ -1,0 +1,48 @@
+<NAME>
+pull_clear_then_lift
+</NAME>
+
+<DESCRIPTION>
+The plan uses the supplied walking helper for three short moves. The robot approaches the opening, grips the box on opposite sides, and steps back while the box slides on the floor. A box centered near x = 0.50 m can clear the tabletop’s front edge at x = 0.65 m. The floor contact then switches to sticking so the robot can finish the pull in double support before lifting. Both hands keep their grip through the return approach and release after the box rests on the tabletop. The plan has 19 modes and matches the final contact goal. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<CODE>
+
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    # Approach the open end and grasp the two side faces in double support.
+    walk(plan, 3)
+    append_mode(plan, left_ee=(27, 1), right_ee=(29, 1))
+
+    # Keep the weight on the floor while stepping back with the box.
+    append_mode(plan, white_box=(6, 1, 2))
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 1, 1))
+
+    # Lift with both feet planted, then approach the tabletop with the box.
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Run the contact-mode-sequence generator. Returns (contact_plan, scene)."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+
+</CODE>

@@ -1,0 +1,36 @@
+<NAME>
+regrasp_from_far_side
+</NAME>
+
+<DESCRIPTION>
+Keep modes 0–15 and park the box on the short table. With both hands free, the robot can walk around the table. Touching its +X face gives the solver a waypoint on the side facing the destination. The robot then regrips the stationary box and carries it to the tall table. This removes the tabletop sliding phase and reduces the plan from 47 modes to 35. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    walk(plan, 4)
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 3)
+    append_mode(plan, right_ee=())
+
+    # Reposition the box with its weight still supported by the tabletop.
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 3)
+
+    # Lift from the short table and carry to the tall table.
+    append_mode(plan, white_box=())
+    walk(plan, 8)
+=======
+    walk(plan, 6)
+    append_mode(plan, right_ee=(4, 1))
+
+    # Establish the left-hand grasp while releasing the far face.
+    append_mode(plan, left_ee=grasp["left_ee"], right_ee=())
+    append_mode(plan, right_ee=grasp["right_ee"])
+
+    # Lift with both hands and approach the tall table in double support.
+    append_mode(plan, white_box=())
+    walk(plan, 4)
+>>>>>>> REPLACE
+</DIFF>

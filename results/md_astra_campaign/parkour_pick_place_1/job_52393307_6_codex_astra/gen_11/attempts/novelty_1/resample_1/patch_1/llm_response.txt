@@ -1,0 +1,33 @@
+<NAME>
+stage_box_and_walk_around_table
+</NAME>
+
+<DESCRIPTION>
+Keep modes 0–15 intact. At mode 16, set the box on the short table. The reported sole gaps of 0.72–0.73 m match that table’s height, suggesting the solver is trying to route the robot over it. With the box supported, use the right hand’s sliding contact on the table’s +Y face as a waypoint around the side, then touch the +X face to establish that the robot has reached the far end. Regrasp the box there and carry it to the tall table. The proposed sequence uses 46 modes. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    walk(plan, 12)
+    append_mode(plan, white_box=(6, 8, 1))
+=======
+    walk(plan, 12)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Round the short table on its +Y side while it supports the box.
+    walk(plan, 4)
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 4)
+    append_mode(plan, right_ee=())
+    walk(plan, 3)
+    append_mode(plan, right_ee=(4, 1))
+
+    # Regrasp at the far end before lifting for the final carry.
+    append_mode(plan, right_ee=(), left_ee=(15, 1))
+    append_mode(plan, right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 5)
+    append_mode(plan, white_box=(6, 8, 1))
+>>>>>>> REPLACE
+</DIFF>

@@ -1,0 +1,31 @@
+<NAME>
+carry_box_around_short_table
+</NAME>
+
+<DESCRIPTION>
+Grasp the box on its left and right faces before lifting it. Twelve alternating floor steps give the solver room to route the robot around the short table while maintaining the grasp. At the tall table, establish sticking contact between the box bottom and the tabletop before releasing both hands. The plan uses 18 modes and ends with the required `(6, 8, 1)` contact.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 12)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    return plan
+>>>>>>> REPLACE
+</DIFF>

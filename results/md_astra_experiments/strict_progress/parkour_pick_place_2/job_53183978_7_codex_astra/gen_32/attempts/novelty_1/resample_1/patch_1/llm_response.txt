@@ -1,0 +1,28 @@
+<NAME>
+slide_from_near_face
+</NAME>
+
+<DESCRIPTION>
+Keep the climb and two-handed set-down, since every contact in that sequence was feasible. The reported placement was 10 cm short in x and 10 cm off center in y. After releasing the box, take two steps on the short table to line up behind it. Use the back face for the final push because it faces the robot and sits about 13 cm closer than the box center. Let the box slide on the tall table during the push, then restore sticking contact before releasing the hand. This gives the solver a separate opportunity to reach the exact target. The revised plan has 35 modes. Its IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+=======
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Adjust the stance while the tall table supports the stationary box.
+    walk(plan, 2)
+    append_mode(plan, right_ee=(18, 1))
+    append_mode(plan, white_box=(6, 8, 2))
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, right_ee=())
+    return plan
+>>>>>>> REPLACE
+</DIFF>

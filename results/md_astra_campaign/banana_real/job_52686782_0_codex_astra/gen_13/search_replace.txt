@@ -1,0 +1,17 @@
+<NAME>
+release_at_touchdown
+</NAME>
+
+<DESCRIPTION>
+Keep modes 0–15 intact. At mode 16, release both hands as the crate lands on the table. This lets the solver choose a landing pose without requiring both palms to stay flat against the crate at touchdown. Move the two adjustment steps to immediately after touchdown by adding a second walk there, so the robot can reposition its feet before climbing onto the crate. Solver feasibility remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, crate=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+=======
+    append_mode(plan, crate=(6, 2, 1), left_ee=(), right_ee=())
+    walk(plan, 2)
+>>>>>>> REPLACE
+</DIFF>

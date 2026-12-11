@@ -1,0 +1,68 @@
+<NAME>
+two_palm_descent
+</NAME>
+
+<DESCRIPTION>
+Carry the box onto the short table and set it down near the far edge. Release both hands and give each foot a separate step on the tabletop before planting both palms. The second palm provides support while the right foot clears the edge. Once the right foot lands, release the right palm and keep the left palm planted until the left foot reaches the floor. Regrasp the supported box, lift it, and take four floor steps before placing it on the tall table. The plan uses 37 modes. Dynamic feasibility still requires solver evaluation.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+    floor = (1, 1)
+    short_top = (2, 1)
+    box_left = (15, 1)
+    box_right = (17, 1)
+
+    # Secure the box before lifting it and approaching the near edge.
+    append_mode(plan, left_ee=box_left, right_ee=box_right)
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+
+    # Keep one foot planted during each step up.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=short_top)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=short_top)
+
+    # Stage the box where it can later be reached from the far floor.
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=short_top)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=short_top)
+
+    # Brace with both palms for the first drop, then unload the right palm.
+    append_mode(plan, left_ee=short_top)
+    append_mode(plan, right_ee=short_top)
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=floor)
+    append_mode(plan, right_ee=())
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=floor)
+    append_mode(plan, left_ee=())
+
+    # Regrasp from the floor while the short table still supports the box.
+    append_mode(plan, right_ee=box_right)
+    append_mode(plan, left_ee=box_left)
+    append_mode(plan, white_box=())
+    walk(plan, 4)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    assert all(not contact or contact[-1] == 1
+               for seq in plan.values() for contact in seq)
+    return plan
+>>>>>>> REPLACE
+</DIFF>

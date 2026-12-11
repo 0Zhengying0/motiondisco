@@ -1,0 +1,46 @@
+<NAME>
+stage_box_before_descent
+</NAME>
+
+<DESCRIPTION>
+Grasp both sides together to remove the left-hand-only pickup mode associated with the wrist-limit violation. Keep the existing ascent. Once both feet are on the low table, set the box down and release it for the descent. Regrasping from the far floor requires the solver to choose a staging position reachable from both heights. Give the loaded robot two additional floor steps before the high-table placement, then retain the existing palm push and final sticking contact.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, left_ee=(15, 1))
+    append_mode(plan, right_ee=(17, 1))
+=======
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    # Carry the box over the low table and step down on its far side.
+=======
+    # Carry the box onto the low table and across its top.
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    append_mode(plan, left_sole=low_top, right_sole=low_top)
+    append_mode(plan, right_sole=())
+=======
+    append_mode(plan, left_sole=low_top, right_sole=low_top)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Descend while the low table supports the box.
+    append_mode(plan, right_sole=())
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    append_mode(plan, left_sole=floor)
+
+    # Approach the high table before placing the box. Keep the left hand on
+    # its outer face while it slides towards the goal, then release and settle.
+    walk(plan, 4)
+=======
+    append_mode(plan, left_sole=floor)
+
+    # Pick up from the far floor with both feet planted.
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 6)
+>>>>>>> REPLACE
+</DIFF>

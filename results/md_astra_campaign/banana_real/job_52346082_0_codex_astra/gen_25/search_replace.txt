@@ -1,0 +1,30 @@
+<NAME>
+release_crate_before_mount
+</NAME>
+
+<DESCRIPTION>
+Keep modes 0–19, which passed the prefix check. At mode 20, switch the crate to sticking contact with the table and release both hands while the left foot stays planted. This removes the right-hand contact that repeatedly penetrated the crate. The raised right foot can then land directly on the crate. Plant the left foot beside it before grasping the banana. The proposed sequence has 25 modes.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, crate=(6, 2, 2))
+    walk(plan, 2)
+    append_mode(plan, crate=crate_on_table)
+    append_mode(plan, left_ee=free, right_ee=free)
+
+    # Mount the aligned crate one foot at a time before grasping.
+    for sole in ("right_sole", "left_sole"):
+        append_mode(plan, **{sole: free})
+        append_mode(plan, **{sole: crate_top})
+=======
+    append_mode(plan, crate=(6, 2, 2))
+    append_mode(plan, right_sole=free)
+    append_mode(plan, crate=crate_on_table, left_ee=free, right_ee=free)
+
+    # Keep the left foot on the table until the right foot lands on the crate.
+    append_mode(plan, right_sole=crate_top)
+    append_mode(plan, left_sole=free)
+    append_mode(plan, left_sole=crate_top)
+>>>>>>> REPLACE
+</DIFF>

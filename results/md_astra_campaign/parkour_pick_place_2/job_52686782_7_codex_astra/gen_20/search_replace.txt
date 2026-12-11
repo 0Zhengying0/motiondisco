@@ -1,0 +1,47 @@
+<NAME>
+brace_and_climb_short_table
+</NAME>
+
+<DESCRIPTION>
+Keep the existing carry and set the box on the short table. With the box supported, plant both palms on the tabletop and climb one foot at a time. This gives the robot hand support during the 0.73 m ascent, which is the main feasibility uncertainty. From the tabletop, the remaining height difference is 0.40 m. Reuse the initial side grasp so the robot can carry the box to the tall table without reaching across it for the front face.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    walk(plan, 6)
+
+    # Approach from negative y. Brace while the right hand takes the +x face.
+    append_mode(plan, left_ee=(11, 1))
+    append_mode(plan, right_ee=(16, 1))
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(18, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+
+    # Set down near the accessible edge, then push inward from the -y face.
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    append_mode(plan, right_ee=(17, 1))
+    append_mode(plan, white_box=(6, 8, 2))
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, right_ee=())
+=======
+    walk(plan, 3)
+
+    # Brace on the short table before lifting either foot from the floor.
+    append_mode(plan, left_ee=(2, 1), right_ee=(2, 1))
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(2, 1))
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Position both feet for the side grasp, then carry to the adjoining table.
+    walk(plan, 2)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+>>>>>>> REPLACE
+</DIFF>

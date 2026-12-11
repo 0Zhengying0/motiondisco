@@ -1,0 +1,46 @@
+<NAME>
+tabletop_handoff
+</NAME>
+
+<DESCRIPTION>
+Use the tabletop as an intermediate support. The robot lifts the box with both hands and sets it on the table. It then walks around the table’s +Y end, using a sliding right-hand contact on that end face to guide the route. From the far side, it grasps the box again and lowers it to the floor. This keeps both feet on floor-level supports throughout and gives the solver a surface contact that distinguishes the intended route.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Stage the box on the tabletop and retrieve it from the far side."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+    grasp = {"left_ee": (9, 1), "right_ee": (11, 1)}
+
+    walk(plan, 2)
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Approach the +Y end, then follow its face toward the far corner.
+    walk(plan, 4)
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 5)
+    append_mode(plan, right_ee=())
+    walk(plan, 4)
+
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 1, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+>>>>>>> REPLACE
+</DIFF>

@@ -1,0 +1,53 @@
+<NAME>
+reuse_crate_as_step
+</NAME>
+
+<DESCRIPTION>
+Use the crate twice. First climb onto it and brace a hand on the tabletop for the 0.425 m rise to the table. Grasp the crate while one foot is still on it, then transfer weight to the table foot and lift the crate onto the tabletop. Standing on the raised crate puts the nominal base height at 1.80 m, close to the 1.82 m target for the two-handed banana grasp.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Use the crate as a step on the floor and again on the tabletop."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+    table_top = (2, 1)
+    crate_top = (14, 1)
+
+    walk(plan, 2)
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=crate_top)
+    append_mode(plan, left_ee=table_top)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=crate_top)
+
+    # Keep the table brace until the leading foot is planted on the table.
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=table_top)
+    append_mode(plan, left_ee=(), right_ee=(17, 1))
+    append_mode(plan, left_ee=(15, 1))
+
+    # Unload the crate before lifting it, then plant the trailing foot.
+    append_mode(plan, right_sole=())
+    append_mode(plan, crate=())
+    append_mode(plan, right_sole=table_top)
+    append_mode(plan, crate=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=crate_top)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=crate_top)
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    return plan
+>>>>>>> REPLACE
+</DIFF>

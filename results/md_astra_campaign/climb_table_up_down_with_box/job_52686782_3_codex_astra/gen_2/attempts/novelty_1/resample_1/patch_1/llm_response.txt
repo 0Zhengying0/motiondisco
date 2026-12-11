@@ -1,0 +1,46 @@
+<NAME>
+tabletop_handoff
+</NAME>
+
+<DESCRIPTION>
+Use the tabletop as a temporary support. The robot lifts the box with both hands, steps closer, and sets it down. It then walks around the table with its hands free. Two brief left-hand contacts guide the walk past the negative-y edge and onto the far side. From there, the robot reverses its grasp to face the box, lifts it, steps clear of the table, and lowers it to the floor. The sequence uses 32 modes and ends with both feet and the box planted on the floor.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Transfer the box across the table using the tabletop as a support."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Round the negative-y edge, then reach the far (+x) face.
+    walk(plan, 4)
+    append_mode(plan, left_ee=(5, 1))
+    append_mode(plan, left_ee=())
+    walk(plan, 5)
+    append_mode(plan, left_ee=(4, 1))
+    append_mode(plan, left_ee=())
+
+    # Facing back toward the box reverses which face each palm meets.
+    append_mode(plan, left_ee=(11, 1), right_ee=(9, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 4)
+    append_mode(plan, white_box=(6, 1, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+>>>>>>> REPLACE
+</DIFF>

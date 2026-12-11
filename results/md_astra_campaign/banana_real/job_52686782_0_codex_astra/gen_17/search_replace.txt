@@ -1,0 +1,24 @@
+<NAME>
+guide_crate_after_setdown
+</NAME>
+
+<DESCRIPTION>
+Keep modes 0–20, which reached the tabletop setdown in the prefix solve. At mode 21, release the right hand and let the crate slide on the table while the left hand guides it. This gives the solver room to align the crate under the banana with both feet planted. Stop the crate before releasing the left hand, then take two tabletop steps to approach it for the climb. The plan uses 32 modes and retains the required final grasp. IK and trajectory feasibility still need evaluation.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, crate=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    append_mode(plan, right_sole=())
+=======
+    append_mode(plan, crate=(6, 2, 1))
+    append_mode(plan, right_ee=(), crate=(6, 2, 2))
+    append_mode(plan, crate=(6, 2, 1))
+    append_mode(plan, left_ee=())
+
+    walk(plan, 2)
+    append_mode(plan, right_sole=())
+>>>>>>> REPLACE
+</DIFF>

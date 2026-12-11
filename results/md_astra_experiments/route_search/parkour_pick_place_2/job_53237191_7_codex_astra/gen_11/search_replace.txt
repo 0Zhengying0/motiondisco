@@ -1,0 +1,60 @@
+<NAME>
+rest_box_before_final_reach
+</NAME>
+
+<DESCRIPTION>
+After staging the box, release both hands and take two floor steps so the solver can choose a stance for the climb before either palm sticks to the table. Lead with the right foot and keep the left hand braced until both feet reach the low tabletop.
+
+For the transfer that failed at mode 24, use the intermediate set-down from the prior plan that reached the hard target. Rest the box on the low table again after carrying it, freeing both feet to reposition toward the edge facing the tall table. Regrasp one side at a time while the table supports the weight, then make the final lift with both feet planted. The proposed sequence has 37 modes. Its IK feasibility and TO cost are unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Transfer the hands one at a time while the box rests on the low table.
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=low_top, left_ee=())
+    append_mode(plan, left_ee=low_top)
+
+    # Brace with both hands for the high first step. Keep the right brace
+    # until the trailing foot has joined the left foot on the tabletop.
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=low_top)
+    append_mode(plan, left_ee=(), right_sole=())
+    append_mode(plan, right_sole=low_top)
+    append_mode(plan, right_ee=())
+=======
+    # Let the floor stance adjust before fixing either palm to the table.
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 2)
+    append_mode(plan, left_ee=low_top, right_ee=low_top)
+
+    # Lead with the right foot and keep the left palm braced for the climb.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=low_top)
+    append_mode(plan, right_ee=(), left_sole=())
+    append_mode(plan, left_sole=low_top)
+    append_mode(plan, left_ee=())
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    walk(plan, 2)
+    append_mode(plan, left_ee=box_left, right_ee=box_right)
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 8, 1))
+=======
+    walk(plan, 3)
+    append_mode(plan, right_ee=box_right)
+    append_mode(plan, left_ee=box_left)
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+
+    # Rest the box while the feet reposition for the reach across the edge.
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 2)
+    append_mode(plan, left_ee=box_left)
+    append_mode(plan, right_ee=box_right)
+    append_mode(plan, white_box=())
+    append_mode(plan, white_box=(6, 8, 1))
+>>>>>>> REPLACE
+</DIFF>

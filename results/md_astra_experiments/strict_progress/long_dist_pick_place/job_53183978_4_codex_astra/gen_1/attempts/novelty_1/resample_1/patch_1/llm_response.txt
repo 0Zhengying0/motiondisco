@@ -1,0 +1,53 @@
+<NAME>
+grasp_carry_settle
+</NAME>
+
+<DESCRIPTION>
+The plan uses the supplied alternating-step gait in two phases. Two setup steps let the solver position the feet for a low, two-handed grasp while the box rests on the floor. The robot then lifts in double support and takes six carrying steps, sized for the 2 m trip to a stance about 0.5 m short of the target. Both hands keep their grip until the box rests on the tabletop. The 15-mode sequence ends with the requested `(6, 2, 1)` contact. IK and trajectory convergence remain unverified.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    from math import ceil
+
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    # Adjust the stance while the floor still carries the box.
+    walk(plan, 2)
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    append_mode(plan, yellow_box=())
+
+    # Budget the carry from the initial base to the placement stance.
+    target_x = 2.50
+    grasp_offset = 0.50
+    initial_base_x = 0.00
+    carry_distance = target_x - grasp_offset - initial_base_x
+    carry_steps = ceil(carry_distance / 0.40) + 1
+    walk(plan, carry_steps)
+
+    # Transfer the load to the table before opening the grasp.
+    append_mode(plan, yellow_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+
+
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Return the contact plan and its scene."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

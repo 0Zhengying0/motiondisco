@@ -1,0 +1,57 @@
+<NAME>
+stage_and_regrasp_near_tall_table
+</NAME>
+
+<DESCRIPTION>
+Keep modes 0–21 of the prior plan. At mode 22, plant the right foot and set the box back on the short table. This lets the robot release the front-face contact that repeatedly penetrated the box. With the box supported, walk toward the tall table and touch its positive-y face to guide the approach. Reuse the left/right grasp that worked for the floor pickup, then carry the box to the tall tabletop. The plan uses 42 modes. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Stage the box on the short table and regrasp it near the tall table."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    walk(plan, 5)
+    append_mode(plan, right_ee=(3, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, left_ee=(16, 1), right_ee=(18, 1))
+    append_mode(plan, white_box=())
+
+    # Preserve the three solved carrying steps through mode 21.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(1, 1), left_sole=())
+    append_mode(plan, left_sole=(1, 1), right_sole=())
+
+    # End the carry in double support so both hands can release the box.
+    append_mode(plan, right_sole=(1, 1), white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 4)
+    append_mode(plan, right_ee=(9, 1))
+    append_mode(plan, right_ee=())
+
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 6)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    assert all(c[-1] == 1 for seq in plan.values() for c in seq if c)
+    return plan
+>>>>>>> REPLACE
+</DIFF>

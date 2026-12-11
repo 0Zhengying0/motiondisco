@@ -1,0 +1,46 @@
+<NAME>
+keep_near_hand_and_slide
+</NAME>
+
+<DESCRIPTION>
+Keep the right hand on the box’s south face from pickup through placement. This removes the front-face regrasp that repeatedly put the right hand through the box. Both feet stay on the floor. After staging the box on the short table, the robot steps around its southwest corner, locates the south edge with its left hand, and restores the original two-hand grasp. The short table supports the box as it slides toward the east edge. Both hands then carry it across the height change. Once the tall table supports the box, the right hand can push it inward to the target after the left hand releases. The proposed sequence expands to 38 modes. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Use the negative-y face to guide the approach to the second grasp.
+    walk(plan, 5)
+    append_mode(plan, left_ee=(5, 1))
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(18, 1), right_ee=(16, 1))
+    append_mode(plan, white_box=())
+
+    walk(plan, 5)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+=======
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=())
+
+    # Keep the south face in hand while stepping around the staged box.
+    walk(plan, 4)
+    append_mode(plan, left_ee=(5, 1))
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(15, 1))
+
+    # Advance alongside the short table with the box supported.
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 4)
+    append_mode(plan, white_box=())
+
+    # Carry to the tall table, then push inward from the accessible face.
+    walk(plan, 5)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), white_box=(6, 8, 2))
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, right_ee=())
+>>>>>>> REPLACE
+</DIFF>

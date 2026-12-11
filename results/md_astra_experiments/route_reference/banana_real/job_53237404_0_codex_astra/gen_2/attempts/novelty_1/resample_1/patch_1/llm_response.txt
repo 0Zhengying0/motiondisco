@@ -1,0 +1,49 @@
+<NAME>
+brace_first_step_pair_grasp
+</NAME>
+
+<DESCRIPTION>
+Carry the crate into position and set it down with sticking contact while both hands still hold it. Keep the existing two-hand brace for the climb from floor to table. After repositioning on the table, lead with the left foot onto the crate and keep the right hand braced until that foot lands. Once both feet are planted on the crate, close both hands on the banana in one mode. This removes the transition that required the right hand to stay fixed on the small banana face while the left hand closed. The effect on trajectory convergence still needs a solver run.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Carry the crate to the table, then slide it into climbing position.
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, crate=free)
+    walk(plan, 2)
+    append_mode(plan, crate=(6, 2, 2))
+    walk(plan, 2)
+    append_mode(plan, crate=(6, 2, 1), left_ee=free)
+=======
+    # Give the feet room to position the carried crate before setting it down.
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, crate=free)
+    walk(plan, 3)
+    append_mode(plan, crate=(6, 2, 1))
+    append_mode(plan, left_ee=free)
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    walk(plan, 2)
+    step_onto(crate_top)
+
+    # Keep both soles planted as each hand closes on its banana face.
+    append_mode(plan, right_ee=(11, 1))
+    append_mode(plan, left_ee=(9, 1))
+    return plan
+=======
+    walk(plan, 2)
+    append_mode(plan, right_ee=table_top)
+    append_mode(plan, left_sole=free)
+    append_mode(plan, left_sole=crate_top)
+    append_mode(plan, right_ee=free)
+    append_mode(plan, right_sole=free)
+    append_mode(plan, right_sole=crate_top)
+
+    # Close both hands from the established two-foot stance.
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    assert all(not contact or contact[-1] == 1
+               for seq in plan.values() for contact in seq)
+    return plan
+>>>>>>> REPLACE
+</DIFF>

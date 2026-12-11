@@ -1,0 +1,40 @@
+<NAME>
+slide_clear_then_lift
+</NAME>
+
+<DESCRIPTION>
+Approach the open edge at x = 0.65 and grasp the box on its opposing side faces. Keep the floor supporting the box during extraction. Two steps with sliding box contact give the solver room to draw it clear of the overhang before lifting. Both hands then carry the box while the robot repositions its feet on the floor. Set the box on the tabletop, slide it inward toward the target, and release it once its bottom face has sticking contact. The final contact matches the discrete goal. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Extract the box through the open side and place it on the tabletop."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    walk(plan, 3)
+    append_mode(plan, left_ee=(27, 1), right_ee=(29, 1))
+
+    # Keep the box supported while drawing it out from under the tabletop.
+    append_mode(plan, white_box=(6, 1, 2))
+    walk(plan, 2)
+
+    # Lift in double support, then reposition while keeping the side grasp.
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+
+    append_mode(plan, white_box=(6, 2, 2))
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+>>>>>>> REPLACE
+</DIFF>

@@ -1,0 +1,19 @@
+<NAME>
+stick_during_right_step
+</NAME>
+
+<DESCRIPTION>
+Use a sticking right-palm contact on the table’s +Y face during the right-foot step. The solver can choose a palm placement that stays fixed until the foot lands. This directly targets the reported sliding-friction residual in modes 13–14 while preserving the 31-mode schedule and the box transfer. The score change remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Reach the +Y end, then follow that face toward the far corner.
+    walk(plan, 4)
+    append_mode(plan, right_ee=(3, 2))
+=======
+    # Brace the right palm on the +Y face during the right-foot step.
+    walk(plan, 4)
+    append_mode(plan, right_ee=(3, 1))
+>>>>>>> REPLACE
+</DIFF>

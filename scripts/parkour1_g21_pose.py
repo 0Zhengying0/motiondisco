@@ -80,7 +80,9 @@ def continuation(source, kso):
 
 
 def inspect(arm, output):
-    raw = json.loads((output / "inputs" / f"{arm}.json").read_text())
+    descent = arm in ("start_side", "target_side")
+    plan_name = "table" if descent else arm
+    raw = json.loads((output / "inputs" / f"{plan_name}.json").read_text())
     plan = {key: [tuple(v) for v in seq] for key, seq in raw.items()}
     if {len(seq) for seq in plan.values()} != {27} or ik_eval.bucket_length(21) != ik_eval.bucket_length(22):
         raise ValueError("Expected the archived 27-mode plan and matched KSO horizons")
@@ -98,6 +100,19 @@ def inspect(arm, output):
         np.savez(dest / "mode20_trajectory.npz", robot_q=states["robot_xs"][task.robot_id],
                  white_box_q=states["obj_xs"]["white_box"])
         summary.update(pose_geometry(task, states))
+        if descent:
+            # Use state 18 from the same accepted 0..20 trajectory in both arms.
+            # A separate 0..18 solve could land somewhere else.
+            at18 = {key: {k: v[18:19] for k, v in states[key].items()}
+                    for key in ("robot_xs", "obj_xs")}
+            feet = pose_geometry(task, at18)["sole_xyz_m"]
+            far_edge = float(task.resolved_state.fixed_env_objects["table_short"].q[0]
+                             + task.scene.objects["table_short"].half_extents[0])
+            summary["mode18_sole_xyz_m"] = feet
+            summary["short_table_far_edge_x_m"] = far_edge
+            summary["mode18_both_on_far_floor"] = all(
+                xyz[0] > far_edge and abs(xyz[2]) <= 0.01 for xyz in feet.values()
+            )
         (dest / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
 
         # trim_results trims the physical q arrays but deliberately preserves

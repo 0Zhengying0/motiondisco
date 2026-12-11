@@ -1,0 +1,21 @@
+<NAME>
+extend_approach_and_slide_box
+</NAME>
+
+<DESCRIPTION>
+Keep modes 0–15, which passed the kinematic check. Add four floor steps before the failed set-down so the solver can adjust the carrying stance. At set-down, allow the box to slide on the tall table while both hands guide it through two final steps. The robot can then release the box at its target with both feet planted. The plan uses 26 modes and ends with the required sticking contact.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    walk(plan, 12)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+=======
+    walk(plan, 12)
+    walk(plan, 4)
+    append_mode(plan, white_box=(6, 8, 2))
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 8, 1), left_ee=(), right_ee=())
+>>>>>>> REPLACE
+</DIFF>

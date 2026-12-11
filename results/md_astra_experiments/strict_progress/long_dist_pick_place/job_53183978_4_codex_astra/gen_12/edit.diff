@@ -1,0 +1,46 @@
+--- a/original.py
++++ b/original.py
+@@ -1,41 +1,42 @@
+ # Fixed (not evolved): rewrites of the block below that dropped their own
+ # typing import failed with "name 'List' is not defined".
+ from __future__ import annotations
+ 
+ from typing import Any, Dict, List, Tuple
+ 
+ # EVOLVE-BLOCK-START
+ def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+     from math import ceil
+ 
+     plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+ 
+     # Adjust the stance while the floor still carries the box.
+     walk(plan, 2)
+     append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+     append_mode(plan, yellow_box=())
+ 
+     # With a similar grasp offset at each end, the base travels about
+     # the same horizontal distance as the box.
+     carry_distance = 2.50 - 0.50
+     carry_steps = ceil(carry_distance / 0.40) + 1
+     walk(plan, carry_steps)
+ 
+-    # Transfer the load to the tabletop before opening the grasp.
++    # Let the tabletop support the box during its final horizontal motion.
++    append_mode(plan, yellow_box=(6, 2, 2))
+     append_mode(plan, yellow_box=(6, 2, 1))
+     append_mode(plan, left_ee=(), right_ee=())
+     return plan
+ 
+ 
+ # EVOLVE-BLOCK-END
+ 
+ 
+ # This part remains fixed (not evolved)
+ from env import append_mode, get_default_scene, get_initial_mode, walk
+ 
+ 
+ def run_planning():
+     """Run the contact-mode-sequence generator. Returns (contact_plan, scene)."""
+     scene = get_default_scene()
+     contact_plan = generate_contact_plan(scene)
+     return contact_plan, scene

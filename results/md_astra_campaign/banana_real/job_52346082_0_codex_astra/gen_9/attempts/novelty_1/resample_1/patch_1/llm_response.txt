@@ -1,0 +1,63 @@
+<NAME>
+crate_relay
+</NAME>
+
+<DESCRIPTION>
+The plan uses the crate twice. It first serves as a step from the floor to the table. With one foot on each surface, the robot grasps the crate before moving its trailing foot, keeping the crate within reach during the transfer. The robot then places the crate on the table and stands on it. That gives a nominal base height of 1.80 m, close to the 1.82 m target. The final mode makes both requested banana contacts. IK feasibility and trajectory cost remain unverified.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    table_top = (2, 1)
+    crate_top = (14, 1)
+
+    def step_onto(sole, surface):
+        append_mode(plan, **{sole: ()})
+        append_mode(plan, **{sole: surface})
+
+    # Approach the near edge and use the table as a handhold for the climb.
+    walk(plan, 2)
+    append_mode(plan, right_ee=table_top)
+    step_onto("right_sole", crate_top)
+    step_onto("left_sole", crate_top)
+    step_onto("left_sole", table_top)
+
+    # Secure the crate while the right foot is still on it.
+    append_mode(plan, left_ee=(15, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(17, 1))
+
+    # Unload the crate before hoisting it past the table edge.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=table_top, crate=())
+    append_mode(plan, crate=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Reposition on the table, mount the crate, and close the grasp.
+    walk(plan, 2)
+    step_onto("right_sole", crate_top)
+    step_onto("left_sole", crate_top)
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+
+    return plan
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Run the contact-mode-sequence generator. Returns (contact_plan, scene)."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

@@ -1,0 +1,53 @@
+<NAME>
+reuse_crate_as_step
+</NAME>
+
+<DESCRIPTION>
+Use the crate twice. First, brace one hand on the table and climb onto the crate, splitting the ascent into rises of 0.30 m and 0.43 m. With one foot on each surface, grasp the crate before lifting the trailing foot. Carry the crate onto the tabletop, set it beneath the banana, and climb onto it again. The stacked support puts the nominal base height near 1.80 m, close to the 1.82 m target. The two-handed banana grasp comes last, with both feet planted. Solver feasibility remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    # Approach the crate and use the tabletop for balance during the ascent.
+    walk(plan, 2)
+    append_mode(plan, left_ee=(2, 1))
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(14, 1))
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(14, 1))
+
+    # Establish a foothold on the table while the crate is still on the floor.
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(2, 1))
+    append_mode(plan, right_ee=(17, 1))
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(15, 1))
+
+    # Lift the crate as the trailing foot leaves it, then bring that foot up.
+    append_mode(plan, right_sole=(), crate=())
+    append_mode(plan, right_sole=(2, 1))
+    walk(plan, 2)
+    append_mode(plan, crate=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Step onto the stacked crate and grasp opposite sides of the banana.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(14, 1))
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(14, 1))
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    return plan
+>>>>>>> REPLACE
+</DIFF>

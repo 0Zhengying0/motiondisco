@@ -1,0 +1,69 @@
+<NAME>
+table_braced_crate_slide
+</NAME>
+
+<DESCRIPTION>
+The 27-mode plan uses the hand-braced ascent from the prior run that reached every contact and finished 2 cm from the base target. It changes the crate placement by keeping both hands on the crate while its bottom slides on the tabletop. Two tabletop steps give the solver room to position the crate beneath the banana before the robot fixes it in place, climbs, and grasps faces 9 and 11. Exact target attainment and trajectory cost remain unverified.
+</DESCRIPTION>
+
+<CODE>
+```python
+# Fixed (not evolved): rewrites of the block below that dropped their own
+# typing import failed with "name 'List' is not defined".
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    """Climb with table support, position the crate, and grasp the banana."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+    table_top = (2, 1)
+    crate_top = (14, 1)
+
+    # Brace on the table while climbing the floor-supported crate.
+    walk(plan, 2)
+    append_mode(plan, right_ee=table_top)
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=crate_top)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=crate_top)
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=table_top)
+
+    # Transfer the brace to a two-handed grip before unloading the crate.
+    append_mode(plan, left_ee=(15, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=(17, 1))
+    append_mode(plan, left_sole=(), crate=())
+    append_mode(plan, left_sole=table_top)
+
+    # Support the crate's weight on the table while adjusting its position.
+    append_mode(plan, crate=(6, 2, 2))
+    walk(plan, 2)
+    append_mode(plan, crate=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Establish both footholds before reaching for the banana.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=crate_top)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=crate_top)
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    return plan
+
+
+# EVOLVE-BLOCK-END
+
+
+# This part remains fixed (not evolved)
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Run the contact-mode-sequence generator. Returns (contact_plan, scene)."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

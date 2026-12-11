@@ -1,0 +1,56 @@
+<NAME>
+floor_relay
+</NAME>
+
+<DESCRIPTION>
+Carry the box around the short table in two legs, with a temporary floor placement beside its negative‑Y edge. While the floor supports the box, the right hand keeps its grasp and the left hand touches the table’s side. This gives the solver a lateral waypoint and lets it reposition the feet before the second lift. Both feet use the floor throughout. After placement on the tall table, two free-hand steps allow the base to settle at its target. The plan uses 37 modes. IK and trajectory convergence remain unverified.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    # Establish each palm separately while the floor supports the box.
+    walk(plan, 2)
+    append_mode(plan, left_ee=(15, 1))
+    append_mode(plan, right_ee=(17, 1))
+    append_mode(plan, white_box=())
+
+    # Carry to the outboard waypoint. The subsequent side contact lets
+    # the solver choose a set-down position relative to the short table.
+    walk(plan, 6)
+    append_mode(plan, white_box=(6, 1, 1))
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(5, 2))
+
+    # Adjust the stance with the right palm still on the parked box.
+    walk(plan, 2)
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(15, 1))
+    append_mode(plan, white_box=())
+
+    # Carry past the far corner and establish support before letting go.
+    walk(plan, 8)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 2)
+    return plan
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Return the contact plan and its scene."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

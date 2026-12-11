@@ -1,0 +1,20 @@
+<NAME>
+slide_to_table_center
+</NAME>
+
+<DESCRIPTION>
+Keep the existing grasp, extraction, and lift through touchdown. The current plan fixes the box wherever it first lands. Allow it to slide on the tabletop while both hands guide it and the robot takes two steps. This lets the solver choose a landing near the front edge and reach the center with the box’s weight supported. Restore sticking contact before releasing the grasp. The effect on the score is unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+=======
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+>>>>>>> REPLACE
+</DIFF>

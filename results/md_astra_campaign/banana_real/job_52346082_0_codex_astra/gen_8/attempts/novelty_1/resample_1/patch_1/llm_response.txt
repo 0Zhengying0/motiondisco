@@ -1,0 +1,60 @@
+<NAME>
+tabletop_alignment
+</NAME>
+
+<DESCRIPTION>
+The plan keeps the original two-step carry, then gives the solver two more floor steps while both hands guide the crate across the tabletop. This lets it adjust the crate’s position under the banana before fixing the crate in place. A shared stepping routine handles both climbs and keeps one sole planted in every mode. The 27-mode plan ends with the requested grasp. Exact base-target attainment and trajectory cost remain unverified.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    free = ()
+    table_top = (2, 1)
+    crate_top = (14, 1)
+
+    def step_onto(surface: Tuple[int, int]) -> None:
+        # Land the leading foot before lifting the trailing foot.
+        for sole in ("right_sole", "left_sole"):
+            append_mode(plan, **{sole: free})
+            append_mode(plan, **{sole: surface})
+
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, crate=free)
+    walk(plan, 2)
+
+    # The tabletop carries the load while the hands guide the crate.
+    append_mode(plan, crate=(6, 2, 2))
+    walk(plan, 2)
+    append_mode(plan, crate=(6, 2, 1), left_ee=free)
+
+    # Transfer the palms to the tabletop and brace for the higher step.
+    append_mode(plan, left_ee=table_top, right_ee=free)
+    append_mode(plan, right_ee=table_top)
+    step_onto(table_top)
+    append_mode(plan, left_ee=free, right_ee=free)
+
+    walk(plan, 2)
+    step_onto(crate_top)
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    return plan
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Run the contact-mode-sequence generator. Returns (contact_plan, scene)."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

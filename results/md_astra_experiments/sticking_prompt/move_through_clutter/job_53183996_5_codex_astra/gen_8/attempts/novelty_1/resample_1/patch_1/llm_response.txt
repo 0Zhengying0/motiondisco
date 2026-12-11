@@ -1,0 +1,33 @@
+<NAME>
+walk_around_outer_edge
+</NAME>
+
+<DESCRIPTION>
+Use the right hand on the outer face of the positive-y table as a waypoint. This gives the solver a reason to route the feet around the 0.20 m central gap. Seven approach steps allow for the lateral detour. Three steps with the hand planted let the robot pass the edge, then seven more let it return toward the goal at (2, 0). The final mode has both soles planted on the floor. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Walk around table_short1 using its outer face as a handhold."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    walk(plan, 7)
+    append_mode(plan, right_ee=(3, 1))
+    walk(plan, 3)
+    append_mode(plan, right_ee=())
+    walk(plan, 7)
+
+    assert all(contact[-1] == 1 for seq in plan.values() for contact in seq if contact)
+    return plan
+>>>>>>> REPLACE
+</DIFF>

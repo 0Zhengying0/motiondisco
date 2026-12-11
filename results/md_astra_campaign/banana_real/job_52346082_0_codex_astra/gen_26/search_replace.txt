@@ -1,0 +1,29 @@
+<NAME>
+balance_crate_approach
+</NAME>
+
+<DESCRIPTION>
+Use four carrying steps so each foot advances twice before the crate is set down. The extra left-foot step gives the solver room to center the crate under the banana, addressing the reported 0.01 m lateral miss. During the climb, land the right foot on the table in the same mode that the left foot leaves the floor. Both palms stay planted through the transfer, and every mode retains at least one sole contact. The exact final base position still needs solver verification.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    walk(plan, 3)
+    append_mode(plan, crate=(6, 2, 1))
+=======
+    walk(plan, 4)
+    append_mode(plan, crate=(6, 2, 1))
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    # Tuck the legs during palm support to clear the 0.73 m table edge.
+    append_mode(plan, right_sole=())
+    append_mode(plan, left_sole=())
+    append_mode(plan, right_sole=table)
+    append_mode(plan, left_sole=table)
+=======
+    # Keep both palms planted as support transfers from floor to table.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=table, left_sole=())
+    append_mode(plan, left_sole=table)
+>>>>>>> REPLACE
+</DIFF>

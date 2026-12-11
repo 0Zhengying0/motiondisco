@@ -1,0 +1,21 @@
+<NAME>
+coordinate_touchdown_and_placement
+</NAME>
+
+<DESCRIPTION>
+Keep the eight-step carry and the opposing grasp. On the final step, plant the swinging foot and establish tabletop support in the same mode. This removes mode 13, where the box still depended entirely on the grasp and the optimizer reported a 0.0123 N force imbalance. Both hands release one mode after placement. The revised plan has 15 modes and preserves the required final contact. Its effect on cost is unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+        if step in (1, steps - 1, steps):
+            append_mode(plan, left_sole=floor, right_sole=floor)
+
+    append_mode(plan, yellow_box=(6, 2, 1))
+=======
+        if step in (1, steps - 1):
+            append_mode(plan, left_sole=floor, right_sole=floor)
+
+    append_mode(plan, left_sole=floor, right_sole=floor, yellow_box=(6, 2, 1))
+>>>>>>> REPLACE
+</DIFF>

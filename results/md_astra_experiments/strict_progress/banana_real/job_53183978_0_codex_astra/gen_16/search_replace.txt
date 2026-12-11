@@ -1,0 +1,20 @@
+<NAME>
+align_before_setdown
+</NAME>
+
+<DESCRIPTION>
+Add two tabletop steps while both hands carry the crate. This lets the solver reposition both feet before it fixes the crate beneath the banana. The change targets the reported 0.01 m final base error and preserves the climb and grasp contacts that passed IK. Whether it reaches the exact target still needs a solver run.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, crate=())
+    append_mode(plan, left_sole=table_top)
+    append_mode(plan, crate=(6, 2, 1))
+=======
+    append_mode(plan, crate=())
+    append_mode(plan, left_sole=table_top)
+    walk(plan, 2)
+    append_mode(plan, crate=(6, 2, 1))
+>>>>>>> REPLACE
+</DIFF>

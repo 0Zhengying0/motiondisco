@@ -1,0 +1,41 @@
+<NAME>
+brace_and_climb_short_table
+</NAME>
+
+<DESCRIPTION>
+Keep the initial two-hand pickup and temporary placement on the short table. With the box supported, approach the west edge, brace both hands on the tabletop, and transfer one sole at a time from the floor to the top. From there, reuse the original left/right grasp and carry the box toward the east edge, which faces the tall table. This removes the front-face regrasp that repeatedly caused 0.35 m of hand penetration. The main feasibility uncertainty is the hand-assisted 0.73 m climb. Once both soles are up, the remaining placement requires only a 0.40 m rise.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Leave the box supported while rounding the northwest corner on the floor.
+    walk(plan, 6)
+    append_mode(plan, left_ee=(3, 1))
+
+    # From the north side, face the box and grip its west and east faces.
+    append_mode(plan, right_ee=(18, 1))
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=(16, 1))
+    append_mode(plan, white_box=())
+
+    # Carry the box along the open side to the narrower, taller table.
+    walk(plan, 6)
+=======
+    # Brace on the west edge while the box rests on the short table.
+    walk(plan, 3)
+    append_mode(plan, left_ee=(2, 1), right_ee=(2, 1))
+
+    # Keep both hands planted until the leading foot takes support.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(2, 1))
+    append_mode(plan, left_sole=(), right_ee=())
+    append_mode(plan, left_sole=(2, 1))
+    append_mode(plan, left_ee=())
+
+    # Position both feet for the side grasp, then carry toward the east edge.
+    walk(plan, 2)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+>>>>>>> REPLACE
+</DIFF>

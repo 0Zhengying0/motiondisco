@@ -1,0 +1,21 @@
+<NAME>
+stabilize_midcarry
+</NAME>
+
+<DESCRIPTION>
+Add the two-step approach that lowered the reported cost from 18.82 to 17.88 while preserving convergence. Split the six loaded steps into four and two, adding one mode with both soles on the floor. This gives the optimizer time to transfer weight before the fifth step while both hands hold the box. Four is even, so the second walk continues the original foot order. The box still reaches sticking contact with the tabletop before either hand releases. The cost effect of the added support mode is untested.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    append_mode(plan, yellow_box=())
+    walk(plan, 6)
+=======
+    walk(plan, 2)
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    append_mode(plan, yellow_box=())
+    walk(plan, 4)
+    walk(plan, 2)
+>>>>>>> REPLACE
+</DIFF>

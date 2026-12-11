@@ -1,0 +1,12 @@
+--- a/examples/loco_manipulation/kso_warm_start.py
++++ b/examples/loco_manipulation/kso_warm_start.py
+@@ -164,6 +164,9 @@
+         prev = levels[j] if j >= 0 else {}
+         descending = bool(prev) and max(prev.values()) >= z_hi - 1e-6
+         src = goal_xy if (descending and goal_xy is not None) else start_xy
++        if descending and goal_xy is None:
++            # Parkour 1: surface 8 is the high tabletop. Seed only the descent.
++            src = centres[8][:2]
+         yaw = _heading(src, hi_xy)
+         pelvis = min(z_lo + MAX_LEG_EXTENSION, z_hi + MIN_LEG_FOLD)
+         legs = {hi_patch.split("_")[0]: FOLDED_LEG, lo_patch.split("_")[0]: STRAIGHT_LEG}

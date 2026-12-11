@@ -1,0 +1,19 @@
+<NAME>
+alternate_steps_through_turn
+</NAME>
+
+<DESCRIPTION>
+Add one step while the right hand braces against the north table. Each call to `walk` lifts the right foot first, so the current three-step segment ends with a right-foot step and the departure begins with another. Four steps let the left foot advance before hand release. This may reduce the weight shift and jerk at departure while preserving the approach and final floor contacts. The plan expands to 22 modes. Its trajectory cost is unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, right_ee=(3, 1))
+    walk(plan, 3)
+    append_mode(plan, right_ee=())
+=======
+    append_mode(plan, right_ee=(3, 1))
+    walk(plan, 4)
+    append_mode(plan, right_ee=())
+>>>>>>> REPLACE
+</DIFF>

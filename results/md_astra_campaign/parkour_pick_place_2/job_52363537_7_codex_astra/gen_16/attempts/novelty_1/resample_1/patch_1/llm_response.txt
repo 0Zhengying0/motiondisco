@@ -1,0 +1,73 @@
+<NAME>
+staged_box_transfer
+</NAME>
+
+<DESCRIPTION>
+The plan stages the box on the short table, braces both hands on the tabletop to climb, then regrasps the box for the final carry. It preserves modes 0–23 of the staging plan and inserts the two-step walk immediately before set-down that made the whole plan IK-feasible in one repair probe. The resulting plan has 29 modes. Trajectory optimization remains unverified.
+
+Three phase sequences specify the contacts and walking steps. A single loop expands them, so placement timing can be tuned without rewriting the climb or the grasp.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    short_top = (2, 1)
+    grasp = {"left_ee": (15, 1), "right_ee": (17, 1)}
+    release = {"left_ee": (), "right_ee": ()}
+    lift = {"white_box": ()}
+
+    # Each integer is one complete walk ending in double support.
+    # Each dictionary changes contacts in a single mode.
+    stage_box = (
+        grasp,
+        lift,
+        3,
+        {"white_box": (6, 2, 1)},
+        release,
+    )
+    climb = (
+        {"left_ee": short_top, "right_ee": short_top},
+        {"right_sole": ()},
+        {"left_sole": ()},
+        {"right_sole": short_top},
+        {"left_sole": short_top},
+        release,
+        2,
+    )
+    transfer_box = (
+        grasp,
+        lift,
+        3,
+        2,  # Start the repair walk from the preceding double-support stance.
+        {"white_box": (6, 8, 1)},
+        release,
+    )
+
+    for phase in (stage_box, climb, transfer_box):
+        for action in phase:
+            if isinstance(action, int):
+                walk(plan, action)
+            else:
+                append_mode(plan, **action)
+
+    return plan
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Return the contact plan and its scene."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

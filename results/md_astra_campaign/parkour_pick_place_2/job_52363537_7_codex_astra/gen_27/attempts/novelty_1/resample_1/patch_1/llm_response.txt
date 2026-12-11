@@ -1,0 +1,48 @@
+<NAME>
+release_far_hand_at_touchdown
+</NAME>
+
+<DESCRIPTION>
+Reuse the positive-y approach that solved through mode 34. At mode 35, let the box contact the tall table in sliding mode and release the far-side right hand as the table takes the weight. This lets the solver choose a touchdown point near the accessible edge. Two subsequent steps let the left hand guide the supported box inward before it settles at the target. The proposed sequence has 41 modes. Its final contact matches the goal, but solver feasibility is unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    short_table_right = (5, 1)
+=======
+    short_table_left = (3, 2)
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+        walk(plan, 2)
+        append_mode(plan, white_box=on_short_table)
+=======
+        walk(plan, 10)
+        append_mode(plan, white_box=on_short_table)
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+        append_mode(plan, left_ee=short_table_right)
+        append_mode(plan, left_ee=(), right_ee=box_right)
+        append_mode(plan, left_ee=box_left)
+=======
+        append_mode(plan, right_ee=short_table_left)
+        walk(plan, 3)
+        append_mode(plan, right_ee=())
+        append_mode(plan, left_ee=box_left, right_ee=box_right)
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+        walk(plan, 8)
+        append_mode(plan, white_box=on_tall_table)
+
+        # The table bears the weight while the negative-y hand pushes inward.
+        append_mode(plan, left_ee=(), white_box=sliding_on_tall_table)
+        walk(plan, 2)
+        append_mode(plan, white_box=on_tall_table)
+        append_mode(plan, right_ee=())
+=======
+        walk(plan, 5)
+        append_mode(plan, white_box=sliding_on_tall_table, right_ee=())
+        walk(plan, 2)
+        append_mode(plan, white_box=on_tall_table)
+        append_mode(plan, left_ee=())
+>>>>>>> REPLACE
+</DIFF>

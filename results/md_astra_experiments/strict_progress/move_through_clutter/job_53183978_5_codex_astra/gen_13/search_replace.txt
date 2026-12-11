@@ -1,0 +1,33 @@
+<NAME>
+release_on_landing
+</NAME>
+
+<DESCRIPTION>
+Keep the right hand on the table’s outer face for one step past the midpoint. Release it when the left foot lands in double support. This gives the solver a step to move around the table edge before starting the seven-step return toward the goal. The change targets the prior IK goal miss and adds two modes, for 19 total. Both feet finish planted on the floor, and both boxes stay on their original supports. The score gain remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    for step in range(2 * steps_per_leg):
+=======
+    for step in range(2 * steps_per_leg + 1):
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+        if step == steps_per_leg:
+            updates["right_ee"] = ()
+        append_mode(plan, **updates)
+
+        if step + 1 == steps_per_leg:
+            # Land in double support and touch the table's outer (+y) face.
+            append_mode(plan, **{swing: floor}, right_ee=(3, 1))
+=======
+        append_mode(plan, **updates)
+
+        if step + 1 == steps_per_leg:
+            # Land in double support and touch the table's outer (+y) face.
+            append_mode(plan, **{swing: floor}, right_ee=(3, 1))
+        elif step == steps_per_leg:
+            # Release the hand as the crossing step lands.
+            append_mode(plan, **{swing: floor}, right_ee=())
+>>>>>>> REPLACE
+</DIFF>

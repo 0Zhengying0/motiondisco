@@ -1,0 +1,48 @@
+<NAME>
+stage_box_and_climb
+</NAME>
+
+<DESCRIPTION>
+Place the box on the tabletop while both feet are on the floor, then use both palms on the tabletop to support the climb at the near edge. The lead foot lands as the trailing foot releases, avoiding a sustained stance across the 0.73 m height difference. Once both feet are on the table, take two positioning steps, regrasp the box, and lift it. The sequence has 24 modes and matches all five final contact requirements. The hand-supported ascent remains the main unverified feasibility constraint.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Stage the box on the table, climb with hand support, and lift it again."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+    tabletop = (2, 1)
+    grasp = {"left_ee": (9, 1), "right_ee": (11, 1)}
+
+    walk(plan, 2)
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 2, 1))
+
+    # Transfer each hand from the supported box to the tabletop.
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=tabletop, left_ee=())
+    append_mode(plan, left_ee=tabletop)
+
+    # Keep both palms planted through the transfer from floor to table.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=tabletop, left_sole=())
+    append_mode(plan, left_sole=tabletop)
+
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 2)
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+    return plan
+>>>>>>> REPLACE
+</DIFF>

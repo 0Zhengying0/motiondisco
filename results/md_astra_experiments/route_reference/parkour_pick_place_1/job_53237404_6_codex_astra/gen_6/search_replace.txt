@@ -1,0 +1,39 @@
+<NAME>
+settle_feet_before_placement
+</NAME>
+
+<DESCRIPTION>
+Keep the existing grasp and ascent. During descent, plant the right foot on the far floor while the left still supports the robot on the low table. This gives the robot a mode to transfer its weight before lifting the left foot. Once both feet reach the floor, take four walking steps while carrying the box so each foot can reposition twice. The first contact with the tall table then fixes the box at its intended location. The revised plan has 27 modes and uses sticking contacts throughout. Solver feasibility remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Descend on the side facing the high table.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(1, 1), left_sole=())
+    append_mode(plan, left_sole=(1, 1), right_sole=())
+    append_mode(plan, right_sole=(1, 1), left_sole=())
+    append_mode(plan, left_sole=(1, 1))
+
+    # Guide the supported box into place while adjusting both footholds.
+    append_mode(plan, white_box=(6, 8, 2))
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+=======
+    # Transfer weight to the far floor before lifting the trailing foot.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(1, 1))
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(1, 1))
+
+    # Approach the placement with the box still free to move in the grasp.
+    walk(plan, 4)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    assert all(not contact or contact[-1] == 1
+               for seq in plan.values() for contact in seq)
+    return plan
+>>>>>>> REPLACE
+</DIFF>

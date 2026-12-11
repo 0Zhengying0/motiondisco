@@ -1,0 +1,59 @@
+<NAME>
+floor_push_regrasp
+</NAME>
+
+<DESCRIPTION>
+The plan preserves the pickup and floor-push sequence whose first 30 modes passed the prefix IK check. After parking the box, the robot takes two steps with both hands free to align for a side grasp. It then has eight carrying steps to approach the tall table before setting the box down. This removes the tall-table hand contact that missed by 1.37 m in the crossover parent. The plan uses 48 modes and ends with the required box contact. Full-plan feasibility and cost remain unverified.
+</DESCRIPTION>
+
+<CODE>
+```python
+# Fixed (not evolved): rewrites of the block below that dropped their own
+# typing import failed with "name 'List' is not defined".
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+    grasp = {"left_ee": (15, 1), "right_ee": (17, 1)}
+    release = {"left_ee": (), "right_ee": ()}
+
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+    walk(plan, 12)
+
+    # Transfer the load to the floor before changing to a rear push.
+    append_mode(plan, white_box=(6, 1, 1))
+    append_mode(plan, **release)
+    append_mode(plan, left_ee=(18, 1), right_ee=(3, 2))
+    append_mode(plan, white_box=(6, 1, 2))
+    walk(plan, 3)
+    append_mode(plan, right_ee=())
+    walk(plan, 5)
+
+    # Keep the box stationary while the feet line up for the side grasp.
+    append_mode(plan, white_box=(6, 1, 1), left_ee=())
+    walk(plan, 2)
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+
+    walk(plan, 8)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, **release)
+    return plan
+# EVOLVE-BLOCK-END
+
+
+# This part remains fixed (not evolved)
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Run the contact-mode-sequence generator. Returns (contact_plan, scene)."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

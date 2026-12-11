@@ -69,6 +69,22 @@ def test_flat_plan_is_left_alone():
     assert not any(ws.plan_guess(stages, cms, CENTRES, START, GOAL, STANDING))
 
 
+def test_prefix_descent_hint_seeds_far_edge_without_adding_a_terminal_anchor():
+    cms = _plan()
+    stages = ws.state_modes(len(cms[L]), True, False)
+    half = {TABLE: [0.35, 0.55, 0.365]}
+    baseline = ws.plan_guess(stages, cms, CENTRES, START, None, STANDING, half_extents=half)
+    guided = ws.plan_guess(stages, cms, CENTRES, START, None, STANDING,
+                           half_extents=half, descent_xy=GOAL)
+    straddles = [i for i, g in enumerate(guided) if g is not None and g.legs]
+    assert len(straddles) == 4
+    for i in straddles[:2]:
+        np.testing.assert_allclose(baseline[i].xy, guided[i].xy)
+    for i in straddles[2:]:
+        assert baseline[i].xy[0] < CENTRES[TABLE][0] < guided[i].xy[0]
+    assert not np.allclose(guided[-1].xy, GOAL)
+
+
 def test_climb_faces_the_table_from_the_start_and_descends_backwards():
     cms = _plan()
     stages = ws.state_modes(len(cms[L]), True, True)

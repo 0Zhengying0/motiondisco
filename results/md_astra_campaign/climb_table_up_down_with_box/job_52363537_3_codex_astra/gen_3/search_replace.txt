@@ -1,0 +1,45 @@
+<NAME>
+tabletop_handoff
+</NAME>
+
+<DESCRIPTION>
+Use the tabletop as an intermediate support. The robot lifts the box with both hands, takes two steps toward the table, and sets it down. It then walks around the table’s positive-y end, using a sliding right-hand contact on that face to guide the route. After regrasping the box from the far side, it takes three steps to make room to lower it to the floor. Staging the box lets the robot turn the corner empty-handed.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    # Keep both hands on the box until its bottom rests on the tabletop.
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Reach the positive-y end, follow it, then round the far corner.
+    walk(plan, 4)
+    append_mode(plan, right_ee=(3, 2))
+    walk(plan, 4)
+    append_mode(plan, right_ee=())
+    walk(plan, 4)
+
+    # Carry the box clear of the far edge before setting it down.
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 1, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+>>>>>>> REPLACE
+</DIFF>

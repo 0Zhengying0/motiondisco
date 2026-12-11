@@ -1,0 +1,51 @@
+<NAME>
+floor_draw_table_slide
+</NAME>
+
+<DESCRIPTION>
+The plan uses the supplied alternating steps to approach the open side of the table and grasp the box on opposite faces. It splits the transfer into a floor-supported pull, a two-handed lift around the table lip, and a tabletop-supported slide toward the target. Keeping both hands attached until the box settles gives the solver control of the box through both support changes. The 21-mode sequence meets the discrete goal. IK feasibility and trajectory cost remain unverified.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    # Approach the opening and grip the box while it rests on the floor.
+    walk(plan, 3)
+    append_mode(plan, left_ee=(27, 1), right_ee=(29, 1))
+
+    # Allow the box to slide out as the robot repositions its feet.
+    append_mode(plan, white_box=(6, 1, 2))
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 1, 1))
+
+    # Lift from double support, then reposition for the tabletop landing.
+    append_mode(plan, white_box=())
+    walk(plan, 2)
+
+    # Let the tabletop carry the load during the final inward motion.
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    return plan
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Run the contact-mode-sequence generator. Returns (contact_plan, scene)."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

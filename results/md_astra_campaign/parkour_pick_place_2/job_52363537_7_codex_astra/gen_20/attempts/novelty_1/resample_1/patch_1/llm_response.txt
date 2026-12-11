@@ -1,0 +1,28 @@
+<NAME>
+plant_lead_foot_before_transfer
+</NAME>
+
+<DESCRIPTION>
+Plant the right foot on the short table while the left foot and both palms still support the robot. This adds a split-stance mode so the robot can transfer its weight before lifting the left foot. For the final carry, add the two walking steps immediately before set-down that made the repair probe KSO-feasible. The combined plan has 29 modes and ends with the box resting on the tall table at contact `(6, 8, 1)`. Its trajectory cost is unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+        walk(plan, steps)
+        append_mode(plan, white_box=(6, *destination))
+=======
+        walk(plan, steps)
+        if destination == tall_top:
+            walk(plan, 2)
+        append_mode(plan, white_box=(6, *destination))
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+        # Both palms support the robot as the trailing foot leaves the floor.
+        append_mode(plan, left_sole=())
+        append_mode(plan, right_sole=short_top)
+=======
+        # Plant the lead foot before lifting the trailing foot.
+        append_mode(plan, right_sole=short_top)
+        append_mode(plan, left_sole=())
+>>>>>>> REPLACE
+</DIFF>

@@ -1,0 +1,48 @@
+<NAME>
+stage_box_at_descent_edge
+</NAME>
+
+<DESCRIPTION>
+Keep the ascent from the prefix that passed IK. At the far edge of the short table, set the box down and release both hands so the 0.73 m descent does not strain the grasp. Give each foot a chance to reposition on top, then brace with one hand while lowering one foot at a time. Once both feet reach the floor, regrasp the box and take five steps toward the tall table before making the final sticking placement. The solver chooses the staging position subject to the box being reachable again from the floor. The revised plan has 37 modes and has not been solver-tested.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Descend on the side facing the high table.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(1, 1), left_sole=())
+    append_mode(plan, left_sole=(1, 1), right_sole=())
+    append_mode(plan, right_sole=(1, 1), left_sole=())
+    append_mode(plan, left_sole=(1, 1))
+
+    # Guide the supported box into place while adjusting both footholds.
+    append_mode(plan, white_box=(6, 8, 2))
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+=======
+    # Stage within reach of both the tabletop stance and the far-floor stance.
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 2)
+
+    # Keep a palm on the short table until both feet have landed.
+    append_mode(plan, left_ee=(2, 1))
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(1, 1))
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(1, 1))
+    append_mode(plan, left_ee=())
+
+    # Establish a fresh grasp from the floor and carry to the placement pose.
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+    walk(plan, 5)
+    append_mode(plan, white_box=(6, 8, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    assert all(contact[-1] == 1 for seq in plan.values() for contact in seq if contact)
+    return plan
+>>>>>>> REPLACE
+</DIFF>

@@ -1,0 +1,32 @@
+<NAME>
+two_hand_carry
+</NAME>
+
+<DESCRIPTION>
+Grasp the box by its left and right faces while both feet are planted, then lift it clear of the floor. Seven alternating steps give the solver room to cover the roughly 2 m approach while both hands hold the box. Set it on the tabletop in double support, then release both hands.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Carry the yellow box from the floor to the distant table."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    append_mode(plan, yellow_box=())
+    walk(plan, 7)
+    append_mode(plan, yellow_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    return plan
+>>>>>>> REPLACE
+</DIFF>

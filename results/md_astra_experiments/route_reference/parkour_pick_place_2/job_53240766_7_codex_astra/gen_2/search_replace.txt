@@ -1,0 +1,21 @@
+<NAME>
+right_palm_braces_first
+</NAME>
+
+<DESCRIPTION>
+Stage the palm release at mode 8, where the solver reports a dynamics residual. Once the box rests on the low table, release the right hand while the left maintains contact with the box. Establish the right palm brace as the left hand releases, then plant the left palm before either foot lifts. This gives the solver a continuous hand contact through the transition and preserves the successful two-palm climb, stance adjustment, and final carry. The edit adds one mode and uses only sticking contacts. Its effect on TO cost is unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, **release)
+
+    append_mode(plan, left_ee=short_top, right_ee=short_top)
+=======
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=short_top, left_ee=())
+    append_mode(plan, left_ee=short_top)
+>>>>>>> REPLACE
+</DIFF>

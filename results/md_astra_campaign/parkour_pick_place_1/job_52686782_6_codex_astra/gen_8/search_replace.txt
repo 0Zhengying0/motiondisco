@@ -1,0 +1,29 @@
+<NAME>
+slide_box_along_short_table
+</NAME>
+
+<DESCRIPTION>
+Use the short table to support the box during the detour. After setting it down, the robot walks to the table’s positive-y side. Its left palm then sticks to the box lid while its right hand slides along the table’s side. This gives the solver a waypoint outside the obstacle and lets the robot move the box toward the far end before regrasping it for the final carry. The plan uses 31 modes. IK and trajectory feasibility remain unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    walk(plan, 12)
+=======
+    walk(plan, 2)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    walk(plan, 4)
+    append_mode(plan, left_ee=(14, 1), right_ee=(3, 2))
+    append_mode(plan, white_box=(6, 2, 2))
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 2, 1), right_ee=())
+    append_mode(plan, left_ee=())
+
+    walk(plan, 2)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+>>>>>>> REPLACE
+</DIFF>

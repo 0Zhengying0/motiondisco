@@ -1,0 +1,46 @@
+<NAME>
+stable_transfer_gait
+</NAME>
+
+<DESCRIPTION>
+The robot takes two unloaded steps to adjust its pickup stance, grasps both sides of the box, and lifts with both feet planted. It carries the box in two walking bouts, with a double-support mode between them for weight transfer. This removes the floor-sliding contact responsible for the reported friction violation. The seven carrying steps give the solver room to position the box over the table before release. The resulting 17-mode plan meets the discrete goal. Its trajectory cost and convergence remain unverified.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    # Adjust both foot placements while the floor still carries the box.
+    walk(plan, 2)
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    append_mode(plan, yellow_box=())
+
+    # Each bout ends with both feet on the floor and both hands on the box.
+    for steps in (4, 3):
+        walk(plan, steps)
+
+    # Transfer the load to the tabletop before opening the grasp.
+    append_mode(plan, yellow_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+
+
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

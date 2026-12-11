@@ -1,0 +1,25 @@
+<NAME>
+retain_diagonal_brace
+</NAME>
+
+<DESCRIPTION>
+Keep the right palm on the low table through the first right-foot adjustment. The left sole and right palm then support the robot across a diagonal while the box rests on the table. Release the palm when the right sole lands and the left foot begins its step. This changes the load transfer without adding a mode and may reduce the effort of balancing on one foot. The cost improvement is unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, left_sole=short_top)
+    append_mode(plan, left_ee=(), right_ee=())
+
+    # Adjust the stance before closing the two-handed grasp.
+    walk(plan, 2)
+=======
+    append_mode(plan, left_sole=short_top)
+    append_mode(plan, left_ee=())
+
+    # Keep the right palm braced until the right sole lands.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=short_top, right_ee=(), left_sole=())
+    append_mode(plan, left_sole=short_top)
+>>>>>>> REPLACE
+</DIFF>

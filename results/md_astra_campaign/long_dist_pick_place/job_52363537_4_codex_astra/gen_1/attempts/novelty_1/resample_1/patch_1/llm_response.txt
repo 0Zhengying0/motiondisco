@@ -1,0 +1,46 @@
+<NAME>
+balanced_carry
+</NAME>
+
+<DESCRIPTION>
+The plan uses the supplied alternating-step gait in two four-step bouts. The box starts within grasping reach, so the robot grips its opposite side faces and lifts it with both feet planted. Eight steps give the solver room to cover the roughly 2 m carry, with a double-support mode halfway through for balance. At the table, both hands keep their grip until the box bottom makes sticking contact with the tabletop.
+</DESCRIPTION>
+
+<CODE>
+```python
+from __future__ import annotations
+
+from typing import Any, Dict, List, Tuple
+
+
+# EVOLVE-BLOCK-START
+def generate_contact_plan(scene: List[Dict[str, Any]]) -> Dict[str, List[Tuple]]:
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+
+    # Establish the grip while the floor still supports the box.
+    append_mode(plan, left_ee=(9, 1), right_ee=(11, 1))
+    append_mode(plan, yellow_box=())
+
+    # Each bout ends with both feet planted and both hands still gripping.
+    for _ in range(2):
+        walk(plan, 4)
+
+    # Transfer the load to the tabletop before opening the grip.
+    append_mode(plan, yellow_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    return plan
+
+
+# EVOLVE-BLOCK-END
+
+
+from env import append_mode, get_default_scene, get_initial_mode, walk
+
+
+def run_planning():
+    """Run the contact-mode-sequence generator. Returns (contact_plan, scene)."""
+    scene = get_default_scene()
+    contact_plan = generate_contact_plan(scene)
+    return contact_plan, scene
+```
+</CODE>

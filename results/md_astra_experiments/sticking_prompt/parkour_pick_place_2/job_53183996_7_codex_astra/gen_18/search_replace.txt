@@ -1,0 +1,34 @@
+<NAME>
+brace_and_climb_before_placement
+</NAME>
+
+<DESCRIPTION>
+Keep modes 0–23, which passed IK on their own. At mode 24, rest the box on the short table again to free both hands. Brace on the tabletop and climb one foot at a time, then regrasp the box for the 0.40 m transfer between tabletops. This gives the robot elevated support where the floor-based placement repeatedly left both soles about 0.19 m above the floor. The main unverified motion is the braced 0.73 m climb.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Carry alongside the tables, set the box down, then release it.
+    walk(plan, 5)
+    append_mode(plan, white_box=(6, 8, 1))
+=======
+    # Stage the box again so both hands can support the climb.
+    walk(plan, 5)
+    append_mode(plan, white_box=(6, 2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+    append_mode(plan, left_ee=(2, 1), right_ee=(2, 1))
+
+    # From the +Y side, plant the inside foot first.
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=(2, 1))
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(2, 1))
+    append_mode(plan, left_ee=(), right_ee=())
+
+    walk(plan, 2)
+    append_mode(plan, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 8, 1))
+>>>>>>> REPLACE
+</DIFF>

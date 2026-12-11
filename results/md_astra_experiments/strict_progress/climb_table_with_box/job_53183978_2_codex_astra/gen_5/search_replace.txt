@@ -1,0 +1,55 @@
+<NAME>
+box_step_and_regrasp
+</NAME>
+
+<DESCRIPTION>
+Use the box as a 0.27 m step. With both hands braced on the tabletop, plant the left foot on the box and the right foot on the table. Return the left foot to the floor beside the box so the robot can crouch and grasp it, keeping one hand braced until the other reaches the box. Stage the box on the tabletop, bring the left foot up, then regrasp and lift. The final mode matches all five contact goals. The split stance during pickup remains the main unverified reach constraint.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    """
+    Build a contact_mode_seq for the active task — see the system
+    prompt for scene-specific goals.
+
+    The body below returns the initial mode unchanged (1 mode, which
+    scores 0 since a plan needs at least 2 modes); evolution is
+    expected to extend it into a full plan.
+    """
+    return get_initial_mode()
+=======
+    """Use the box as a step, then transfer it to the tabletop and lift it."""
+    plan = {ch: list(seq) for ch, seq in get_initial_mode().items()}
+    table = (2, 1)
+    box_left = (9, 1)
+    box_right = (11, 1)
+
+    walk(plan, 2)
+    append_mode(plan, left_ee=table, right_ee=table)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(8, 1))
+    append_mode(plan, right_sole=())
+    append_mode(plan, right_sole=table)
+
+    # Keep the right foot on the table while freeing the box for pickup.
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=(1, 1))
+    append_mode(plan, left_ee=())
+    append_mode(plan, left_ee=box_left)
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=box_right)
+    append_mode(plan, white_box=())
+    append_mode(plan, white_box=(6, 2, 1))
+
+    # Brace on the table again while bringing the trailing foot up.
+    append_mode(plan, left_ee=(), right_ee=())
+    append_mode(plan, left_ee=table, right_ee=table)
+    append_mode(plan, left_sole=())
+    append_mode(plan, left_sole=table)
+    append_mode(plan, left_ee=(), right_ee=())
+    walk(plan, 2)
+    append_mode(plan, left_ee=box_left, right_ee=box_right)
+    append_mode(plan, white_box=())
+    return plan
+>>>>>>> REPLACE
+</DIFF>

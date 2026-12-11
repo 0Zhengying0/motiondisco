@@ -1,0 +1,23 @@
+<NAME>
+regrasp_from_table_side
+</NAME>
+
+<DESCRIPTION>
+Keep modes 0–16, including the right hand’s contact with the positive-y side of the short table. Release that hand before reaching for the box, which removes the simultaneous table brace and box reach at mode 17 where the right arm collided with the torso. Give the robot two steps to turn toward the box while it rests on the table. Facing inward from positive y puts the box’s +x face on the robot’s left and its −x face on its right, so the hands can grasp opposing faces without crossing. The existing six-step carry and final sticking contact on the tall table are preserved. Solver feasibility remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    append_mode(plan, right_ee=(3, 1))
+    append_mode(plan, left_ee=grasp["left_ee"])
+    append_mode(plan, right_ee=())
+    append_mode(plan, right_ee=grasp["right_ee"])
+=======
+    append_mode(plan, right_ee=(3, 1))
+    append_mode(plan, right_ee=())
+    walk(plan, 2)
+
+    # Face inward from +y and grip the box across its x axis.
+    append_mode(plan, left_ee=(16, 1), right_ee=(18, 1))
+>>>>>>> REPLACE
+</DIFF>

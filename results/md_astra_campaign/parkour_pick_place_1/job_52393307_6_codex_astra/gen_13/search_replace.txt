@@ -1,0 +1,41 @@
+<NAME>
+stage_then_round_table
+</NAME>
+
+<DESCRIPTION>
+Move the first two steps before the grasp so the solver can choose a stance that reaches both the box and the near edge of the short table. Both feet then stay planted during the lift and first placement, avoiding the loaded step where a prior solve reported torso–box penetration.
+
+While the short table supports the box, use a sliding left-hand contact along its negative-y side. After rounding the corner, touch the positive-x face before regrasping. This gives the solver a waypoint on the far side of the obstruction before the final carry. The proposal expands to 37 modes and ends with the box sticking to the tall tabletop. Solver feasibility remains unverified.
+</DESCRIPTION>
+
+<DIFF>
+<<<<<<< SEARCH
+    # Lift from the floor and stage the box within reach of the side aisle.
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+    walk(plan, 3)
+    append_mode(plan, white_box=(6, 2, 1))
+=======
+    # Choose the staging stance while the floor still supports the box.
+    walk(plan, 2)
+    append_mode(plan, **grasp)
+    append_mode(plan, white_box=())
+    append_mode(plan, white_box=(6, 2, 1))
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+    # The short table supports the box while the robot rounds its corner.
+    walk(plan, 5)
+    append_mode(plan, left_ee=(5, 1))
+    append_mode(plan, left_ee=())
+    walk(plan, 3)
+=======
+    # Follow the negative-y side, then round the corner to the positive-x face.
+    walk(plan, 4)
+    append_mode(plan, left_ee=(5, 2))
+    walk(plan, 3)
+    append_mode(plan, left_ee=())
+    walk(plan, 2)
+    append_mode(plan, left_ee=(4, 1))
+    append_mode(plan, left_ee=())
+>>>>>>> REPLACE
+</DIFF>
