@@ -41,8 +41,8 @@ def verify(task, path, grid=20):
                             velocity_max=float(np.abs(actual[7:]-state.x[7:]).max(initial=0.)))
     physical = check(task, plan, results, grid)
     position_error_m = {}
-    for key, targets in (('robot_xs', task.terminal_goal.robots),
-                         ('obj_xs', task.terminal_goal.objects)):
+    for key, targets in (('robot_xs', getattr(task.terminal_goal, 'robots', None)),
+                         ('obj_xs', getattr(task.terminal_goal, 'objects', None))):
         for name, target in (targets or {}).items():
             residual = np.asarray(_target_error(target, results[key][name][-1])).ravel()
             position_error_m[name] = float(np.linalg.norm(residual[:3]))
@@ -52,7 +52,8 @@ def verify(task, path, grid=20):
                 discrete_goal=all(tuple(plan[k][-1])==tuple(v) for k,v in task.discrete_goal.items()),
                 continuous_goal=goal_check(task,results), final_position_error_m=position_error_m,
                 physical_pass=bool(physical['pass']),
-                physical_failures=physical['fails'],worst_physical=physical['worst'])
+                physical_failures=physical['fails'], worst_physical=physical['worst'],
+                physical_locations=physical.get('where', {}))
 
 
 if __name__ == '__main__':

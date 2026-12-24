@@ -25,6 +25,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import copy
+import os
 from typing import Any, Callable, Dict, Optional
 
 CONVERGED, MAX_ITERS, FAILED = 0, 1, 2
@@ -83,6 +84,9 @@ def solve(to_task: Any, max_nlp_iters: int, rescue_iters: int = 10, max_rescues:
     info = SolveInfo(status=MAX_ITERS)
     rescued = [False]
     say = log or (lambda _msg: None)
+    trace = os.getenv("SHINKA_TO_TRACE") == "1"
+    if trace:
+        from shinka.performance import event
 
     def keep_best(outer: int, res: Any, results: Dict[str, Any]) -> None:
         prim = float(getattr(res, "inf_prim_res", float("inf")))
@@ -126,6 +130,11 @@ def solve(to_task: Any, max_nlp_iters: int, rescue_iters: int = 10, max_rescues:
     for outer in range(1, max_nlp_iters + 1):
         info.outer_iters = outer
         res = update(to_task.sqp_coll, batch)
+        if trace:
+            prim = float(getattr(res, "inf_prim_res", float("inf")))
+            event("to_iteration", outer=outer, rescues=info.rescues,
+                  result=result_name(moto, getattr(res, "result", None)),
+                  primal=prim if abs(prim) < float("inf") else None)
         if to_task._sqp_update_failed(res):
             return failed("collision", res)
         results = to_task.moto_wrap.get_results(to_task.sqp_coll)
