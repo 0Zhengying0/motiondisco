@@ -1,0 +1,30 @@
+Segment construction def _segment_task(task: TaskContext, start: Any, goal: Any) -> TaskContext:
+    """Copy of *task* with *goal* as terminal goal and, given a start, a
+    resolved state at the start pose (velocities zero there: the state-cost
+    reference is the segment's start at rest; the true velocity enters only
+    through node 0 of the warm start)."""
+    import copy
+
+    seg = copy.copy(task)
+    seg.terminal_goal = goal
+    if start is None:
+        return seg
+    from faro.configs.scene import Pose, RobotConfiguration, StateSpec
+
+    scene, rs = task.scene, task.resolved_state
+    nq = scene.robots[task.robot_id].nq
+    objects = {}
+    for name in scene.objects:
+        if name in scene.env_objects:
+            objects[name] = Pose(q=tuple(float(v) for v in start.obj_x[name][:7]))
+        else:
+            objects[name] = Pose(q=tuple(float(v) for v in rs.fixed_env_objects[name].q))
+    robot = RobotConfiguration(q=tuple(float(v) for v in start.robot_x[:nq]))
+    seg.resolved_state = scene.resolve(StateSpec(robots={task.robot_id: robot}, objects=objects))
+    return seg
+
+Native goal usage ['goal, kind = (task.terminal_goal, "task") if last else _segment_goal(task, kso_results, e)', 'seg_task = _segment_task(task, start, goal)', 'o.status, o.goal = 2, kind', 'o.goal, o.build_time_s, o.solve_time_s = kind, prob.build_time_s, solved.solve_time_s', 'iterate=agg["iterate"], goal=goal_check(task, stitched), segments=[o.to_dict() for o in outcomes],']
+Seed arrays {'robot_xs': {'robot': (281, 80)}, 'obj_xs': {'crate': (281, 13)}, 'step_ts': (280,)}
+Retained goal fields ['discrete_goal', 'terminal_goal', 'discrete_goal_name', 'terminal_goal_name', 'goal_offset'] segment task fields ['scene', 'resolved_state', 'robot_id', 'discrete_goal', 'terminal_goal', 'outcome_scorer', 'description', 'scene_name', 'ic_name', 'discrete_goal_name', 'terminal_goal_name', 'outcome_scorer_name', 'goal_offset']
+Suffix status, best, final, junction 1 3.8373000836910443 9.180855965557573 1.1102230246251565e-16
+Queued 0000.json

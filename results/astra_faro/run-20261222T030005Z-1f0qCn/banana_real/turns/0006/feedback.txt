@@ -1,0 +1,86 @@
+Python exit 0 after 101.4s (124=timeout)
+Previous contact sequence [(0, ((1, 1), (1, 1))), (1, ((1, 1), (1, 1))), (2, ((1, 1), (1, 1))), (3, ((1, 1), (1, 1))), (4, ((1, 1), (1, 1))), (5, ((), (1, 1))), (6, ((1, 1), (1, 1))), (7, ((1, 1), ())), (8, ((1, 1), (2, 1))), (9, ((), (2, 1))), (10, ((2, 1), (2, 1))), (11, ((2, 1), ())), (12, ((2, 1), (14, 1))), (13, ((), (14, 1))), (14, ((14, 1), (14, 1))), (15, ((14, 1), (14, 1)))]
+[AcadosBuildConfig] Missing build artifacts for 'n_6b736f_6d6f74696f6e646973636f2e62616e616e615f7265616c_3134_68617264_5d74797d4a0aff93' while force_recompile=False. Enabling recompilation.
+KSO free left foot False violation 0.21113352650365835
+KSO free left foot True violation 0.21131178311491894
+Queued 0000.json
+Previous best base positions [[ 0.     0.     0.775]
+ [ 0.013  0.019  0.626]
+ [-0.034  0.047  0.621]
+ [ 0.36   0.021  0.67 ]
+ [ 0.365  0.052  0.663]
+ [-0.053 -0.071  0.773]
+ [-0.061  0.028  0.757]
+ [-0.05   0.187  0.743]
+ [ 0.136  0.4    0.803]
+ [ 0.29   0.395  0.779]
+ [ 0.813  0.495  1.531]
+ [ 0.978  0.536  1.502]
+ [ 1.075  0.431  1.538]
+ [ 1.057  0.24   1.49 ]
+ [ 1.086  0.011  1.796]
+ [ 1.11   0.062  1.858]
+ [ 0.994  0.006  1.828]]
+TO build @timed("to_build")
+def _build_problem(task: TaskContext, plan: Dict[str, List[Tuple]], *, nodes_per_mode: int,
+                   time_per_mode: float, weight_scale: Optional[Mapping[str, float]] = None,
+                   name_suffix: str = "", presolve: Optional[int] = None,
+                   weight_fn: Optional[Callable[[Dict[str, Any]], Any]] = None) -> _Problem:
+    import time
+
+    prepare_linear_solver()
+    from faro.cost.state_ctrl_cost import make_ocp_weights
+    from faro.search.evaluation import num_modes_cms
+    from faro.solvers.moto import MotoBuildConfig
+    from faro.tasks.to_task import ToTask
+
+    t0 = time.time()
+    faro_plan = to_faro_plan(task.scene, plan)
+    num_modes = num_modes_cms(faro_plan)
+    num_nodes = num_modes * nodes_per_mode
+    if presolve is None and TO_PRESOLVE:
+        presolve = int(TO_PRESOLVE)
+
+    # One codegen folder per scene and TO goal mode under moto_gen/. The
+    # generated code does not depend on the horizon (node count and contact
+    # schedule are runtime parameters: the 800- and 820-node truck folders
+    # held identical code for all 348 functions), and moto reuses a compiled
+    # function when its code hash matches, recompiling only what changed.
+    base, rest = codegen_name(task, name_suffix)
+    _seed_codegen(base, rest)
+    name = base + rest
+    to_task = ToTask(
+        scene=task.scene,
+        resolved_state=task.resolved_state,
+        terminal_goal=task.terminal_goal,
+    )
+    configure_geometry(to_task)
+    to_task.build_solver(
+        cfg=MotoBuildConfig(
+            name=name,
+            num_modes=num_modes,
+            nodes_per_mode=nodes_per_mode,
+            time_per_mode=time_per_mode,
+            tol=1e-2,
+            feasibility_tol=TO_FEASIBILITY_TOL,
+            n_job=TO_N_JOB,
+            **({"presolve_max_iters": int(presolve)} if presolve is not None else {}),
+        ),
+    )
+    to_task.initialize_solver(faro_plan)
+    to_task.update_mode_oh_via_tup(faro_plan)
+    weights = make_ocp_weights(task.scene.robots)
+    if weight_scale:
+        scale_weights(weights, weight_scale)
+    if weight_fn is not None:   # in-place edits beyond whole-entry scales (to_static.rest_weights)
+        weight_fn(weights)
+    to_task.set_fixed_params(n_nodes=num_nodes, weights=weights)
+    return _Problem(to_task, task, plan, faro_plan, num_modes, num_nodes, nodes_per_mode,
+                    time_per_mode, build_time_s=time.time() - t0)
+
+Turn 1 plans [('/history/0001/0000/plan.json', '{\n  "left_sole": [\n    [\n      1,\n      1\n    ],\n    [\n      1,\n      1\n    ],\n    [\n      1,\n      1\n    ],\n    [],\n    [\n      14,\n      1\n    ],\n    [\n      14,\n      1\n    ],\n    [\n      14,\n      1\n    ],\n    [],\n    [\n      2,\n      1\n    ],\n    [],\n    []\n  ],\n  "right_sole": [\n    [\n      1,\n      1\n    ],\n    [],\n    [\n      14,\n      1\n    ],\n    [\n      14,\n      1\n    ],\n    [\n      14,\n      1\n    ],\n    [],\n    [\n      2,\n      1\n    ],\n    [\n      2,\n      1\n    ],\n    [\n      2,\n      1\n    ],\n    [],\n    []\n  ],\n  "left_ee": [\n    [],\n    [],\n    [],\n    [],\n    [],\n    [],\n    [],\n    [],\n    [],\n    [],\n    [\n      9,\n      1\n    ]\n  ],\n  "right_ee": [\n    [],\n    [],\n    [],\n    [],\n    [],\n    [],\n    [],\n    [],\n    [],\n    [],\n    [\n      11,\n      1\n    ]\n  ],\n  "crate": [\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ]\n  ]\n}\n'), ('/history/0001/0001/plan.json', '{\n  "left_sole": [\n    [\n      1,\n      1\n    ],\n    [\n      1,\n      1\n    ],\n    [\n      1,\n      1\n    ],\n    [],\n    [\n      14,\n      1\n    ],\n    [\n      14,\n      1\n    ],\n    [\n      14,\n      1\n    ],\n    [],\n    [\n      2,\n      1\n    ],\n    [\n      2,\n      1\n    ],\n    []\n  ],\n  "right_sole": [\n    [\n      1,\n      1\n    ],\n    [],\n    [\n      14,\n      1\n    ],\n    [\n      14,\n      1\n    ],\n    [\n      14,\n      1\n    ],\n    [],\n    [\n      2,\n      1\n    ],\n    [\n      2,\n      1\n    ],\n    [\n      2,\n      1\n    ],\n    [\n      2,\n      1\n    ],\n    []\n  ],\n  "left_ee": [\n    [],\n    [],\n    [],\n    [],\n    [],\n    [],\n    [],\n    [],\n    [],\n    [\n      9,\n      1\n    ],\n    [\n      9,\n      1\n    ]\n  ],\n  "right_ee": [\n    [],\n    [],\n    [],\n    [],\n    [],\n    [],\n    [],\n    [],\n    [],\n    [\n      11,\n      1\n    ],\n    [\n      11,\n      1\n    ]\n  ],\n  "crate": [\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ]\n  ]\n}\n')]
+
+Fontconfig error: Cannot load default config file: File not found
+<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.
+
+Candidate 0000: {"accepted": false, "scene": "motiondisco.banana_real", "stage": "TO", "start_unix": 1797919741.2072446, "modes": 16, "discrete": true, "kso": {"passed": true, "max_violation": 0.007446168674198341, "seconds": 2.4382683129952056, "violations": []}, "to": {"status": 1, "fail_reason": "", "outer_iters": 400, "rescues": 3, "best_prim": 1.7514878285985986, "max_violation": 9.936003735225508, "total_violation": 727.8651926002486, "cost": 263.2097161882649, "build_s": 6.012294769287109, "solve_s": 1237.2226176261902, "seconds": 1243.7435118100111, "violations": [{"solver": "to", "mode": 15, "subject": "left_ee", "family": "friction", "value": 9.936003735225508, "unit": "N", "sign": 1.0, "other": "banana left", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 15, "subject": "left_ee", "family": "friction", "value": 8.762296499723108, "unit": "N", "sign": 1.0, "other": "banana left", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 15, "subject": "left_ee", "family": "pulling", "value": 4.358253031954341, "unit": "N", "sign": 1.0, "other": "banana left", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 15, "subject": "left_ee", "family": "pulling", "value": 3.7118447389780584, "unit": "N", "sign": 1.0, "other": "banana left", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 15, "subject": "left_sole", "family": "friction", "value": 3.4454426076379576, "unit": "N", "sign": 1.0, "other": "crate top", "raw": "n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 15, "subject": "left_ee", "family": "friction", "value": 3.076805604514681, "unit": "N", "sign": 1.0, "other": "banana left", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 15, "subject": "crate", "family": "object_balance", "value": 3.002824125964155, "unit": "N", "sign": 1.0, "other": "", "raw": "crate_obj_f_eq_ma", "attempts": 1}, {"solver": "to", "mode": 15, "subject": "right_ee", "family": "friction", "value": 2.7225471340257403, "unit": "N", "sign": 1.0, "other": "banana right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 15, "subject": "robot", "family": "torque", "value": 2.4575254912824107, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 15, "subject": "robot", "family": "torque", "value": 2.457229368540162, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 15, "subject": "left_ee", "family": "friction", "value": 2.4421722051883314, "unit": "N", "sign": 1.0, "other": "banana left", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 15, "subject": "right_ee", "family": "friction", "value": 2.441329826053317, "unit": "N", "sign": 1.0, "other": "banana right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}], "passed": false}, "end_unix": 1797920988.5989637, "stderr": "<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}

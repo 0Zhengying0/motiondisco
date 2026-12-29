@@ -1,0 +1,829 @@
+You are Gemini Hydrogen High running an independent FARO robot motion experiment for ONE scene. Find the first physically valid motion as soon as possible. You control the entire strategy. Use any algorithm, code, number of modes, direct FARO calls, trajectory construction, optimization, geometric reasoning, sampling, intermediate tasks or batch experiments. There is no search tree, edit template, parent plan, proposal score, or generation budget. Use your own previous numerical results. Do not look up or copy archived solutions. Keep solving until independent acceptance or deadline. Avoid spending all your time on diagnosis. Submit promising candidates promptly. A solver failure is data, not a reason to stop.
+
+Each reply contains three strings. "strategy" is a concise public experiment rationale (hypothesis, intended change, evidence, expected effect). "note" is a concise updated lab notebook for the next turn including useful files, observations and next steps. "code" is executable Python, no Markdown. The controller runs it immediately in an isolated persistent /lab, with fresh Python each turn, FARO, NumPy, Pinocchio, MuJoCo and compilers. Use print for observations. Save programs/data in /lab for later. You may inspect installed source with inspect, run subprocesses locally or invoke FARO directly. No network. You get recent code, notes, reports and tails of stdout and stderr. Older actions, full logs, plans, metrics and trusted results are available under /history/0001/, /history/0002/, etc. Your current code is /action.py. Do not modify the benchmark, the verifier, scene physics, goals or start state for acceptance.
+
+Optional convenience API (inspect lab.py for implementation):
+from lab import *  # task, hard (TO hard goals), get_initial_mode, append_mode, walk, probe, optimize, submit, previous
+p=get_initial_mode()  # dict of channel -> list of tuples, includes original first mode
+append_mode(p, left_sole=())  # in place; other channels persist
+walk(p, n_steps)  # in place; alternating same-surface steps, right first, ends in double support
+Each row of faces is [global_id, local_id, face_name]. Limb entries are (global_id, type); movable-object contacts are (own_local_id, supporting_global_id, type); () means free. 1 sticks, 2 slides where supported. Insert free intervals for contact changes as required by FARO. Keep the original initial mode. Only channels listed in discrete_goal are prescribed at the end.
+ok, kin, metrics, solver = probe(p, kso=None, terminal=True, solver=None) runs KSO for the whole plan or a subproblem. Reuse solver for the same horizon and terminal setting. kin is a FARO result dict, metrics['max_violation'] is diagnostic. optimize(p,kin,...) returns (attempt, info, prob) for exploratory TO. Large TO calls can be slow. You may write your own search loop and use lower-level FARO APIs without these helpers. Strategy is up to you.
+
+To request independent validation, call submit(p) in your Python program. Each call queues a candidate after this action finishes. You may queue multiple candidates in priority order, including ones whose solver calls you have not run yourself. Each is solved from scratch or with your numeric seeds, first KSO then whole-trajectory TO then physics. You can avoid duplicate work by submitting directly. Only independently validated results count. If you solved a motion yourself, submit(p,kso=kin,to=attempt.results) to initialize the independent solvers. No need to wait or poll in Python. Queue order 0000,0001,... within a turn.
+submit(p, kso=None, to=None, warm='pose', seconds=1., presolve=None, iterations=300, hard_to=True, weights=None). kso is an optional FARO result dict with robot_xs and obj_xs mapping names to physical keyframe arrays (xyz,quat xyzw,joints). to is an optional full FARO TO results dict with states and controls, used to warm start. Both are resampled in time. Supply finite numbers. warm: 'pose', 'contacts', 'velocities', or 'cold'. seconds is nominal duration per mode. Default presolve is 0 for seeded TO, native for cold. hard_to=False keeps the scene's native TO goal setting; final target checks always apply. weights scales positive named objective weights. previous(turn, candidate=0, stage='ik') loads a previous independent solver result dict; stage 'to' or 'best' for TO where available. Example /history/0002/0000/report.json contains solver diagnostics and timings. Check available files.
+
+Acceptance: identical true initial robot/object state, all discrete goal contacts, KSO with native goal and max violation <=0.01, independent TO status 0 and max violation <=0.05, 20 intervals per mode, each target component within its scene tolerance plus TO solver slack 0.05, and trajectory_check physical tests (dynamics, power, joints, friction, contact gap and slip <=2 cm, MuJoCo replay penetration <=3 cm). For box_stacking there is no position target: require at least two boxes in a released stack on the table with increased top height, bottom-to-top supporting contacts, centers supported, surfaces aligned and touching within 2 cm, each stack member's final speed <=0.05 m/s. Higher is better.
+
+Stop on the first independent full TO pass. Replay is reported separately.
+Scene (SI units)
+{"scene": "motiondisco.banana_real", "task": "Reach and grasp the banana.", "bodies": {"floor": {"xyz_quat": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0], "movable": false, "half_extents": [5.0, 3.5], "mass": null}, "table_short": {"xyz_quat": [1.0, 0.0, 0.365, 0.0, 0.0, 0.0, 1.0], "movable": false, "half_extents": [0.35, 0.7, 0.365], "mass": null}, "banana": {"xyz_quat": [1.0, 0.0, 2.5, 0.0, 0.0, 0.0, 1.0], "movable": false, "half_extents": [0.03, 0.03, 0.075], "mass": null}, "crate": {"xyz_quat": [0.4, 0.0, 0.15, 0.0, 0.0, 0.0, 1.0], "movable": true, "half_extents": [0.15, 0.2, 0.15], "mass": 2.078}}, "faces": {"floor": [[1, 1, "surface"]], "table_short": [[2, 1, "top"], [3, 2, "left"], [4, 3, "front"], [5, 4, "right"], [6, 5, "back"], [7, 6, "bottom"]], "banana": [[8, 1, "top"], [9, 2, "left"], [10, 3, "front"], [11, 4, "right"], [12, 5, "back"], [13, 6, "bottom"]], "crate": [[14, 1, "top"], [15, 2, "left"], [16, 3, "front"], [17, 4, "right"], [18, 5, "back"], [19, 6, "bottom"]]}, "initial": {"left_sole": [[1, 1]], "right_sole": [[1, 1]], "left_ee": [[]], "right_ee": [[]], "crate": [[6, 1, 1]]}, "robot_initial_q": [0.0, 0.0, 0.7746849933798136, 0.0, 0.0, 0.0, 1.0, -0.15, 0.0, 0.0, 0.45, -0.3, 0.0, -0.15, 0.0, 0.0, 0.45, -0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "discrete_goal": {"left_ee": [9, 1], "right_ee": [11, 1]}, "final_targets": {"robot": {"xyz": [0.988, 0.0, 1.82], "tolerance": [0.0, 0.0, 0.0]}}, "native_kso": "hard", "native_to": "off"}
+Turn 7. About 23405 seconds remain, including model and solver runtime.
+Recent experiment notes
+Turn 1: Turn 1: Inspecting lab.py, task structure, robot kinematics/joint limits, and FARO setup for motiondisco.banana_real. Next turn: design contact mode sequence based on robot reach/step limits and probe KSO.
+Turn 2: Turn 2: Inspecting env.py, ik_eval.py, to_eval.py, scene geometry/faces/collision rules, G1 joint limits/kinematics, and running 3 quick KSO probes (direct floor->table, floor->crate->table, and lifting crate onto table while standing on table). Next: analyze KSO results and TO/physics constraints to construct full valid motion plan.
+Turn 3: Turn 3: Inspecting ik_eval/to_eval details and running full 18-mode KSO probe (floor -> crate -> table -> lift crate to table -> release -> step onto crate -> grasp banana) with terminal=True. Submitting KSO-passing trajectory for independent KSO+TO+physics validation. Next: inspect TO report/diagnostics from Turn 3 submission or refine KSO/mode timings if TO fails.
+Turn 4: Turn 4: Inspecting lab.py, ik_eval.py, to_eval.py, and Candidate 3/0000's KSO keyframes/pose at k=18, plus checking G1 leg/arm reachability at target robot.xyz=[0.988, 0.0, 1.82] and banana z=2.5. Next turn: construct/seed an exact feasible KSO trajectory (with crate placed near x=1.00 on table_short) and submit for full KSO+TO validation.
+Turn 5: Turn 5: Inspecting lab.py, ik_eval.py, to_eval.py (lines 180-290), G1 joint limits, and solving exact Pinocchio terminal IK at pelvis=[0.988, 0.0, 1.82] with soles at z=1.030 and hands on banana faces. Next turn: use exact geometry & solver APIs to solve KSO cleanly and submit for independent TO validation.
+Turn 6: Turn 6: Inspecting lab.py, Turn 3 plan/report, G1 leg geometry/effort limits, and Pinocchio 0->0.73 m step-up IK; probing and submitting clean 17-mode Plan A (walk -> grasp crate -> walk holding crate -> place crate on table -> release -> step onto table -> step onto crate -> grasp banana). Next: inspect independent KSO+TO result for Plan A and refine KSO seeding or stepping-stone strategy if needed.
+Recent actions and observations, oldest to newest
+from scipy.optimize import minimize
+import lab
+import ik_eval
+import to_eval
+from lab import *
+
+print("=== LAB.PY ===")
+for i, l in enumerate(inspect.getsource(lab).splitlines(), 1):
+    print(f"{i:3d}: {l}")
+
+print("\n=== IK_EVAL (_solve_kso / _make_kso_task) ===")
+ik_lines = inspect.getsource(ik_eval).splitlines()
+print(f"ik_eval total lines: {len(ik_lines)}")
+for i, l in enumerate(ik_lines, 1):
+    if "def " in l or "max_violation" in l or "kso" in l.lower() or "seed" in l.lower() or "warm" in l.lower() or "goal" in l.lower():
+        print(f"{i:3d}: {l}")
+
+print("\n=== TO_EVAL (lines 180-300) ===")
+to_lines = inspect.getsource(to_eval).splitlines()
+for i in range(180, min(len(to_lines), 290)):
+    print(f"{i+1:3d}: {to_lines[i]}")
+
+# Check joint limits and terminal IK feasibility in Pinocchio
+model = task.scene.robots[task.robot_id].pin_model
+data = model.createData()
+print("\n=== JOINT LIMITS ===")
+for jid in range(2, model.njoints):
+    j = model.joints[jid]
+    nm = model.names[jid]
+    iq = j.idx_q
+    print(f"q[{iq:2d}] {nm:28s}: [{model.lowerPositionLimit[iq]:6.3f}, {model.upperPositionLimit[iq]:6.3f}]")
+
+# Try numerical IK at pelvis=[0.988, 0.0, 1.82], crate=[0.988, 0.0, 0.88]
+# Check sole and ee frame orientations at q0
+q0 = np.array(task.resolved_state.robots[task.robot_id].q)
+pin.forwardKinematics(model, data, q0)
+pin.updateFramePlacements(model, data)
+for fn in ["left_sole", "right_sole", "left_ee", "right_ee"]:
+    M = data.oMf[model.getFrameId(fn)]
+    print(f"init {fn:10s}: pos={np.round(M.translation,4)} R_diag={np.round(np.diag(M.rotation),3)} z_col={np.round(M.rotation[:,2],3)}")
+
+# Numerical IK for terminal pose: pelvis=[0.988,0,1.82], soles at z=1.030 flat, left_ee at [1.0,0.03,2.48], right_ee at [1.0,-0.03,2.48]
+# Note: check what orientation left_ee/right_ee had in k=18 of Candidate 3/0000:
+# k=18 left_ee rpy=[1.559, -0.002, 0.007], right_ee rpy=[-1.502, -0.006, -0.007]
+# Let's check what R that corresponds to: z-axis of ee points inward (left_ee z -> -y, right_ee z -> +y)!
+R_sole = data.oMf[model.getFrameId("left_sole")].rotation.copy()
+R_le_target = pin.rpy.rpyToMatrix(np.array([np.pi/2, 0.0, 0.0]))   # z-col = [0, -1, 0]
+R_re_target = pin.rpy.rpyToMatrix(np.array([-np.pi/2, 0.0, 0.0]))  # z-col = [0, +1, 0]
+
+q_seed = q0.copy()
+q_seed[0:3] = [0.988, 0.0, 1.82]
+q_seed[3:7] = [0.0, 0.0, 0.0, 1.0]
+q_seed[7:] = 0.0
+# Set shoulder pitch up
+for jid in range(2, model.njoints):
+    if "shoulder_pitch" in model.names[jid]:
+        q_seed[model.joints[jid].idx_q] = -2.2
+
+lb = model.lowerPositionLimit[7:].copy()
+ub = model.upperPositionLimit[7:].copy()
+bounds = list(zip(lb, ub))
+
+id_ls = model.getFrameId("left_sole")
+id_rs = model.getFrameId("right_sole")
+id_le = model.getFrameId("left_ee")
+id_re = model.getFrameId("right_ee")
+
+def ik_loss(qj):
+    q = q_seed.copy()
+    q[7:] = qj
+    pin.forwardKinematics(model, data, q)
+    pin.updateFramePlacements(model, data)
+    ls = data.oMf[id_ls]
+    rs = data.oMf[id_rs]
+    le = data.oMf[id_le]
+    re = data.oMf[id_re]
+    err = 0.0
+    # soles: z=1.030, x near 0.988, y near +/-0.11, orientation R_sole
+    err += 100.0 * ((ls.translation[2] - 1.030)**2 + (rs.translation[2] - 1.030)**2)
+    err += 10.0 * ((ls.translation[0] - 0.988)**2 + (rs.translation[0] - 0.988)**2)
+    err += 10.0 * (np.sum((ls.rotation - R_sole)**2) + np.sum((rs.rotation - R_sole)**2))
+    # ees: banana at [1.0, 0.0, 2.5], half_extents [0.03, 0.03, 0.075]
+    # left_ee y=+0.03, right_ee y=-0.03, x=1.0, z in [2.425, 2.575] (aim 2.45)
+    err += 100.0 * ((le.translation[0] - 1.0)**2 + (le.translation[1] - 0.03)**2 + max(0.0, 2.435 - le.translation[2])**2 + max(0.0, le.translation[2] - 2.565)**2)
+    err += 100.0 * ((re.translation[0] - 1.0)**2 + (re.translation[1] + 0.03)**2 + max(0.0, 2.435 - re.translation[2])**2 + max(0.0, re.translation[2] - 2.565)**2)
+    err += 10.0 * (np.sum((le.rotation[:, 2] - R_le_target[:, 2])**2) + np.sum((re.rotation[:, 2] - R_re_target[:, 2])**2))
+    return err
+
+res = minimize(ik_loss, q_seed[7:], method="L-BFGS-B", bounds=bounds, options={"maxiter": 400})
+q_sol = q_seed.copy()
+q_sol[7:] = res.x
+pin.forwardKinematics(model, data, q_sol)
+pin.updateFramePlacements(model, data)
+print(f"\n=== PINOCCHIO TERMINAL IK (loss={res.fun:.2e}) ===")
+for fn in ["left_sole", "right_sole", "left_ee", "right_ee"]:
+    M = data.oMf[model.getFrameId(fn)]
+    print(f"  {fn:10s}: pos={np.round(M.translation,4)} z_col={np.round(M.rotation[:,2],3)}")
+print("  joints:", np.round(q_sol[7:], 3))
+
+Python exit 0 after 0.9s (124=timeout)
+Score a contact_mode_seq with the KSO evaluator.
+734:     ``terminal_goal.kso == "hard"``, then soft); the goal-miss check,
+755:     use_hard = terminal_goal is not None and terminal_goal.kso == "hard"
+760:         seed = route_reuse.reference(plan, "ik")
+761:         if seed is not None:
+763:             cost = evaluate(to_faro_plan(load_task().scene, plan), reference=(seed, n))
+767:                 print("[ik_eval] original hard goal solved from aligned route", flush=True)
+774:         print("[ik_eval] hard-mode KSO failed; trying soft KSO on full plan")
+782:     def with_full(diag: Dict[str, Any]) -> Dict[str, Any]:
+785:             diag["kso_attempts"] = full["attempts"]
+786:             diag["best_max_violation"] = full["best_max_violation"]
+804:         if _has_kso_goal(terminal_goal) and not _past(deadline):
+805:             # Without the goal: do the contacts work at all?
+806:             cost_n, results_n, err_n = _solve_with_retries(plan, n, "none", GOAL_CHECK_ATTEMPTS)
+808:                 diag = {"kind": "goal_missed", "total_modes": n, "last_feasible_modes": n,
+810:                         "goal_residuals": _goal_residuals(results_n or {}, terminal_goal)}
+829:         def solve_once(edited: Dict[str, List[Tuple]]) -> bool:
+846: def _walk(plan: Dict[str, List[Tuple]], n: int, deadline: Optional[float] = None) -> Dict[str, Any]:
+847:     print(f"[ik_eval] full-plan KSO failed; locating the break ({WALK_MODE} walk)")
+
+=== TO_EVAL (lines 180-300) ===
+181:     status: int
+182:     converged: bool
+183:     cost: float
+184:     results: Dict[str, Any]
+185:     num_modes: int
+186:     num_nodes: int
+187:     # Raw cost components: summed / max constraint violation and the
+188:     # finite-difference jerk cost, before the per-node / per-mode
+189:     # normalization folded into ``cost``.
+190:     constraint_violation: float = 0.0
+191:     max_constraint_violation: float = 0.0
+192:     jerk_cost: float = 0.0
+193:     # Violations above violation_feedback.REPORT_TOL, translated to plan
+194:     # vocabulary (Violation.to_dict() records, worst first).
+195:     violations: List[Dict[str, Any]] = field(default_factory=list)
+196:     # "<phase>: <moto result>" when status is 2 (to_solve.SolveInfo), and
+197:     # how often restoration was given a budget during the solve.
+198:     fail_reason: str = ""
+199:     rescues: int = 0
+200:     # trajectory_check report of the trajectory in ``results`` (None when
+201:     # the check is off or failed to run), and which iterate that is.
+202:     physical: Optional[Dict[str, Any]] = None
+203:     iterate: str = "final"
+204:     # Final state of ``results`` against the terminal goal's TO targets
+205:     # (goal_check; None when there is no goal or the check could not run).
+206:     goal: Optional[Dict[str, Any]] = None
+207:     # Segmented solves: one record per segment (to_segments.SegmentOutcome
+208:     # dicts) and the optional full-horizon polish; None for a single solve.
+209:     segments: Optional[List[Dict[str, Any]]] = None
+210:     polish: Optional[Dict[str, Any]] = None
+211:     # Segmented solves: modes solved before the first segment that neither
+212:     # converged nor passed the physical check (num_modes when none did), for
+213:     # the partial-credit score; None for a single solve.
+214:     solved_modes: Optional[int] = None
+215:     # Walking-step repairs applied during the solve (_step_repair records)
+216:     # and the plan they produced, which is the plan this result describes;
+217:     # ``plan`` is None when nothing was changed.
+218:     repairs: List[Dict[str, Any]] = field(default_factory=list)
+219:     plan: Optional[Dict[str, List[Tuple]]] = None
+220:     # Incremental evaluation: whether the first window had a kinematic
+221:     # solution (None when KSO ran on the whole plan instead), and how many
+222:     # leading modes were reused from the run's window cache.
+223:     kso_feasible: Optional[bool] = None
+224:     cached_modes: int = 0
+225: 
+226:     @property
+227:     def physically_valid(self) -> bool:
+228:         return bool(self.physical and self.physical.get("pass"))
+229: 
+230:     @property
+231:     def goal_met(self) -> bool:
+232:         """The terminal goal's hard TO targets reached within the solve's
+233:         feasibility slack (True when the TO goal is soft / off or unchecked)."""
+234:         return not (self.goal and self.goal.get("mode") == "hard" and not self.goal.get("met"))
+235: 
+236:     @property
+237:     def valid(self) -> bool:
+238:         """A usable trajectory: converged, or physically valid without
+239:         converging (trajectory_check), and either way at the hard TO goal
+240:         (the physical check knows nothing about the task goal)."""
+241:         return (self.converged or self.physically_valid) and self.goal_met
+242: 
+243:     @property
+244:     def effective_max_violation(self) -> float:
+245:         """Violation used for scoring: the solver's for a converged solve;
+246:         for a physically valid one, the physical check's worst metric
+247:         relative to its threshold, scaled to the feasibility tolerance
+248:         (TO_FEASIBILITY_TOL, so it never exceeds a converged solve's);
+249:         otherwise the solver's."""
+250:         if self.converged or not self.physically_valid:
+251:             return self.max_constraint_violation
+252:         import trajectory_check
+253: 
+254:         return TO_FEASIBILITY_TOL * trajectory_check.normalized(self.physical["worst"])
+255: 
+256: 
+257: def to_mode(task: TaskContext) -> str:
+258:     """The TO treatment of the task's terminal goal: soft / hard / off."""
+259:     return task.terminal_goal.to if task.terminal_goal is not None else "off"
+260: 
+261: 
+262: def goal_check(task: Any, results: Mapping[str, Any], slack: Optional[float] = None,
+263:                error_fn: Optional[Callable[[Any, np.ndarray], np.ndarray]] = None) -> Optional[Dict[str, Any]]:
+264:     """The trajectory's final state against every target of the task's
+265:     terminal goal, with the solver's own residual (faro's target error:
+266:     position, rotation log in the target frame, joints) and the targets'
+267:     componentwise TO tolerances. ``met`` allows ``slack`` (default
+268:     TO_FEASIBILITY_TOL, the primal residual at which a solve counts as
+269:     converged) beyond the tolerance, so a trajectory that did not converge
+270:     is held to the same standard as one that did. None when the task has
+271:     no terminal goal or no target could be checked; never raises."""
+272:     goal = getattr(task, "terminal_goal", None)
+273:     if goal is None:
+274:         return None
+275:     if error_fn is None:
+276:         try:
+277:             from faro.search.goal import _target_error as error_fn
+278:         except Exception as e:  # noqa: BLE001
+279:             print(f"[to_eval] goal check unavailable: {type(e).__name__}: {e}", flush=True)
+280:             return None
+281:     slack = TO_FEASIBILITY_TOL if slack is None else float(slack)
+282:     targets: Dict[str, Dict[str, Any]] = {}
+283:     for key, group in (("obj_xs", getattr(goal, "objects", None) or {}),
+284:                        ("robot_xs", getattr(goal, "robots", None) or {})):
+285:         states = results.get(key) or {}
+286:         for name, target in group.items():
+287:             try:
+288:                 state = np.asarray(states[name], dtype=float)[-1]
+289:                 err = np.abs(np.asarray(error_fn(target, state), dtype=float).reshape(-1))
+290:                 tol = np.asarray(target.tolerance("to"), dtype=float).reshape(-1)
+
+=== JOINT LIMITS ===
+q[ 7] left_hip_pitch_joint        : [-2.531,  2.880]
+q[ 8] left_hip_roll_joint         : [-0.524,  2.967]
+q[ 9] left_hip_yaw_joint          : [-2.758,  2.758]
+q[10] left_knee_joint             : [-0.087,  2.880]
+q[11] left_ankle_pitch_joint      : [-0.873,  0.524]
+q[12] left_ankle_roll_joint       : [-0.262,  0.262]
+q[13] right_hip_pitch_joint       : [-2.531,  2.880]
+q[14] right_hip_roll_joint        : [-2.967,  0.524]
+q[15] right_hip_yaw_joint         : [-2.758,  2.758]
+q[16] right_knee_joint            : [-0.087,  2.880]
+q[17] right_ankle_pitch_joint     : [-0.873,  0.524]
+q[18] right_ankle_roll_joint      : [-0.262,  0.262]
+q[19] waist_yaw_joint             : [-2.618,  2.618]
+q[20] waist_roll_joint            : [-0.520,  0.520]
+q[21] waist_pitch_joint           : [-0.520,  0.520]
+q[22] left_shoulder_pitch_joint   : [-3.089,  2.670]
+q[23] left_shoulder_roll_joint    : [-1.588,  2.252]
+q[24] left_shoulder_yaw_joint     : [-2.618,  2.618]
+q[25] left_elbow_joint            : [-1.047,  2.094]
+q[26] left_wrist_roll_joint       : [-1.972,  1.972]
+q[27] left_wrist_pitch_joint      : [-1.614,  1.614]
+q[28] left_wrist_yaw_joint        : [-1.614,  1.614]
+q[29] right_shoulder_pitch_joint  : [-3.089,  2.670]
+q[30] right_shoulder_roll_joint   : [-2.252,  1.588]
+q[31] right_shoulder_yaw_joint    : [-2.618,  2.618]
+q[32] right_elbow_joint           : [-1.047,  2.094]
+q[33] right_wrist_roll_joint      : [-1.972,  1.972]
+q[34] right_wrist_pitch_joint     : [-1.614,  1.614]
+q[35] right_wrist_yaw_joint       : [-1.614,  1.614]
+init left_sole : pos=[-0.0384  0.1185 -0.    ] R_diag=[-1.  1. -1.] z_col=[-0.  0. -1.]
+init right_sole: pos=[-0.0384 -0.1185 -0.    ] R_diag=[-1.  1. -1.] z_col=[-0.  0. -1.]
+init left_ee   : pos=[0.2412 0.1487 0.8699] R_diag=[-0.  1. -0.] z_col=[ 1. -0. -0.]
+init right_ee  : pos=[ 0.2412 -0.1486  0.8699] R_diag=[-0.  1. -0.] z_col=[ 1.  0. -0.]
+
+=== PINOCCHIO TERMINAL IK (loss=1.46e-10) ===
+  left_sole : pos=[0.988  0.1647 1.03  ] z_col=[ 0. -0. -1.]
+  right_sole: pos=[ 0.988  -0.1647  1.03  ] z_col=[ 0.  0. -1.]
+  left_ee   : pos=[1.     0.03   2.4479] z_col=[-0. -1. -0.]
+  right_ee  : pos=[ 1.    -0.03   2.447] z_col=[0. 1. 0.]
+  joints: [-0.     0.073 -0.013 -0.     0.    -0.074 -0.    -0.072  0.013 -0.
+  0.     0.074  0.005  0.    -0.198 -2.259  0.504 -0.285  0.501 -0.332
+  0.069 -1.157 -2.258 -0.512  0.3    0.492  0.333  0.065  1.151]
+
+
+Full turn: /history/0005/ (feedback.txt and per-candidate files).
+
+Turn 6: Hypothesis: A cleaner mode sequence that walks forward while carrying the crate before placing it on table_short, then steps onto table_short -> crate -> banana, avoids Turn 3's off-center crate placement and twisted terminal pose. Intended change: inspect lab.py and Turn 3's plan, check G1 0.73 m step-up kinematics/effort limits in Pinocchio, probe the clean 17-mode Plan A with KSO, and submit it for independent KSO+TO validation. Evidence: Turn 5 confirmed an exact Pinocchio terminal IK solution exists at [0.988, 0.0, 1.82], and Turn 3 only failed at k=18 due to crate misplacement at [1.0255, 0.0534, 0.88]. Expected effect: achieve KSO max_violation <= 0.01 and launch independent whole-trajectory TO validation.
+import inspect
+import os
+import json
+import numpy as np
+import pinocchio as pin
+from scipy.optimize import minimize
+import lab
+import ik_eval
+from lab import *
+
+print("=== LAB.PY ===")
+print(inspect.getsource(lab))
+
+print("=== TASK & ROBOTS ===")
+rob = task.scene.robots[task.robot_id]
+model = rob.pin_model
+data = model.createData()
+print("robot_id:", task.robot_id, "nq:", model.nq, "nv:", model.nv)
+print("effortLimit[6:]:", np.round(model.effortLimit[6:], 1))
+print("velocityLimit[6:]:", np.round(model.velocityLimit[6:], 1))
+
+# Check link positions at initial q
+q0 = np.array(task.resolved_state.robots[task.robot_id].q)
+pin.forwardKinematics(model, data, q0)
+pin.updateFramePlacements(model, data)
+for fn in ["pelvis", "torso_link", "left_hip_pitch_link", "left_knee_link", "left_ankle_roll_link", "left_sole", "right_sole", "left_shoulder_pitch_link", "left_ee"]:
+    if model.existFrame(fn):
+        print(f"  init {fn:26s}: {np.round(data.oMf[model.getFrameId(fn)].translation, 4)}")
+
+# Check Turn 3 plan if saved in /history/0003/
+h3_dir = "/history/0003/0000"
+if os.path.exists(h3_dir):
+    print("history/0003/0000 files:", sorted(os.listdir(h3_dir)))
+    for fn in ["plan.json", "report.json"]:
+        fp = os.path.join(h3_dir, fn)
+        if os.path.exists(fp):
+            with open(fp) as f:
+                txt = f.read()
+            print(f"--- {fn} (len={len(txt)}) ---")
+            print(txt[:1500])
+
+# Test Pinocchio IK for direct step floor (z=0) -> table (z=0.73) without table penetration
+id_ls = model.getFrameId("left_sole")
+id_rs = model.getFrameId("right_sole")
+R_sole = data.oMf[id_ls].rotation.copy()
+lb = model.lowerPositionLimit[7:].copy()
+ub = model.upperPositionLimit[7:].copy()
+
+def test_step_up_ik():
+    # left_sole on floor at x=0.50, y=0.12, z=0.0; right_sole on table at x=0.72, y=-0.12, z=0.73
+    q_init = q0.copy()
+    q_init[0:3] = [0.55, 0.0, 0.72]
+    # Bend right hip/knee high
+    q_init[13] = -2.2  # right_hip_pitch
+    q_init[16] = 2.5   # right_knee
+    q_init[17] = -0.3  # right_ankle_pitch
+    x0 = np.concatenate([q_init[0:3], [0.0, 0.0, 0.0], q_init[7:]])
+    bnds = [(0.35, 0.64), (-0.2, 0.2), (0.55, 0.85), (-0.3, 0.3), (-0.4, 0.5), (-0.2, 0.2)] + list(zip(lb, ub))
+    def loss(x):
+        q = q_init.copy()
+        q[0:3] = x[0:3]
+        R_p = pin.rpy.rpyToMatrix(x[3:6])
+        q[3:7] = pin.Quaternion(R_p).coeffs()
+        q[7:] = x[6:]
+        pin.forwardKinematics(model, data, q)
+        pin.updateFramePlacements(model, data)
+        ls = data.oMf[id_ls]
+        rs = data.oMf[id_rs]
+        err = 200.0 * (np.sum((ls.translation - np.array([0.50, 0.12, 0.0]))**2) +
+                       np.sum((rs.translation - np.array([0.72, -0.12, 0.73]))**2))
+        err += 20.0 * (np.sum((ls.rotation - R_sole)**2) + np.sum((rs.rotation - R_sole)**2))
+        # Penalize any right leg link colliding with table (x > 0.63 and z < 0.73)
+        for fn in ["right_knee_link", "right_ankle_roll_link", "pelvis"]:
+            if model.existFrame(fn):
+                p = data.oMf[model.getFrameId(fn)].translation
+                if p[0] > 0.63 and p[2] < 0.74:
+                    err += 100.0 * (p[0] - 0.63)**2 * (0.74 - p[2])**2
+        return err + 0.01 * np.sum(x[6:]**2)
+    res = minimize(loss, x0, method="L-BFGS-B", bounds=bnds, options={"maxiter": 300})
+    q = q_init.copy()
+    q[0:3] = res.x[0:3]
+    q[3:7] = pin.Quaternion(pin.rpy.rpyToMatrix(res.x[3:6])).coeffs()
+    q[7:] = res.x[6:]
+    pin.forwardKinematics(model, data, q)
+    pin.updateFramePlacements(model, data)
+    print(f"\n=== STEP-UP 0->0.73 IK (loss={res.fun:.2e}) ===")
+    for fn in ["pelvis", "left_sole", "right_sole", "right_knee_link"]:
+        if model.existFrame(fn):
+            print(f"  {fn:18s}: {np.round(data.oMf[model.getFrameId(fn)].translation, 4)}")
+    print("  right leg q:", np.round(q[13:19], 3))
+
+test_step_up_ik()
+
+# Build clean Plan A:
+# floor walk -> grasp crate -> lift -> walk forward holding crate -> place crate on table -> release -> step onto table -> step onto crate -> grasp banana
+pA = get_initial_mode()
+walk(pA, 2)                                     # right, left step toward crate
+append_mode(pA, left_ee=(15, 1), right_ee=(17, 1))  # grasp crate left & right
+append_mode(pA, crate=())                       # lift crate off floor
+walk(pA, 2)                                     # step closer to table while holding crate
+append_mode(pA, crate=(6, 2, 1))                # place crate bottom(6) on table_short top(2)
+append_mode(pA, left_ee=(), right_ee=())        # release crate
+append_mode(pA, right_sole=())                  # lift right foot
+append_mode(pA, right_sole=(2, 1))              # right foot on table_short top(2)
+append_mode(pA, left_sole=())                   # lift left foot
+append_mode(pA, left_sole=(2, 1))               # left foot on table_short top(2)
+append_mode(pA, right_sole=())                  # lift right foot
+append_mode(pA, right_sole=(14, 1))             # right foot on crate top(14)
+append_mode(pA, left_sole=())                   # lift left foot
+append_mode(pA, left_sole=(14, 1))              # left foot on crate top(14)
+append_mode(pA, left_ee=(9, 1), right_ee=(11, 1))  # grasp banana left(9), right(11)
+
+print(f"\nPlan A num modes: {len(pA['left_sole'])}")
+okA, kinA, metA, _ = probe(pA, terminal=True)
+print("Plan A probe: ok=", okA, "max_violation=", metA.get("max_violation"))
+if kinA is not None:
+    rxs = np.array(kinA["robot_xs"][task.robot_id])
+    cxs = np.array(kinA["obj_xs"]["crate"])
+    for k in range(len(rxs)):
+        print(f"  k={k:2d}: rob={np.round(rxs[k,:3],3)} crate={np.round(cxs[k,:3],3)}")
+    submit(pA, kso=kinA, iterations=300)
+    print("Submitted Plan A with KSO seed.")
+else:
+    submit(pA, iterations=300)
+    print("Submitted Plan A cold.")
+
+Python exit 0 after 39.4s (124=timeout)
+
+    """Queue for independent solution & certification after this action.
+    kso/to are optional FARO get_results() dicts for initialisation only.
+    """
+    folder = Path(os.environ["ASTRA_OUTBOX"])
+    path = folder / f"{len(list(folder.glob('*.json'))):04d}.json"
+    # Keep only numeric state/control blocks, excluding solver-specific keys.
+    states = ("robot_xs", "obj_xs")
+    controls = ("vdot_rob", "rob_Ws", "obj_Vdots", "obj_Ws", "t_scale")
+    if kso is not None:
+        kso = {key: kso.get(key, {}) for key in states}
+    if to is not None:
+        to = {key: to.get(key, {}) for key in states+controls}
+    req = dict(plan=plan, kso=kso, to=to, warm=warm, seconds=seconds,
+               presolve=presolve, iterations=iterations, hard_to=hard_to, weights=weights)
+    path.write_text(json.dumps(req, default=encode, allow_nan=False))
+    print("Queued", path.name, flush=True)
+
+
+def previous(turn, candidate=0, stage="ik"):
+    """Read trusted solver results, including unsuccessful attempts, in the lab."""
+    import pickle
+    path = Path("/history") / f"{turn:04d}" / f"{candidate:04d}" / (stage + "_run.pkl")
+    with path.open("rb") as f:
+        return pickle.load(f)["results"]
+
+
+def reference(data, n, terminal):
+    if data is None:
+        return None
+    size = len(data["robot_xs"][task.robot_id])
+    return ((data, ([0, n - 1 + int(terminal)], [0, size - 1])), n)
+
+
+def probe(plan, kso=None, terminal=True, solver=None):
+    """Run full-length FARO KSO. Returns ok, results, metrics, solver. Can reuse solver at same horizon."""
+    import ik_eval
+    n = len(next(iter(plan.values())))
+    event("probe_start", plan=json.loads(json.dumps(plan, default=encode)), seed=kso is not None,
+          terminal=terminal, reuse=solver is not None)
+    target = goal if terminal else None
+    solver = solver or ik_eval._make_kso_task(task, target, n)
+    ref = reference(kso, n, solver.has_terminal_goal)
+    cost = ik_eval._solve_kso(solver, to_faro_plan(task.scene, plan), None, reference=ref)
+    metrics = solver.get_performance_metrics()
+    event("probe_result", max_violation=float(metrics["max_violation"]))
+    return (cost is not False and float(metrics["max_violation"]) <= 0.01,
+            solver.get_results(), metrics, solver)
+
+
+def optimize(plan, kin, *, to=None, warm="pose", seconds=1., presolve=None,
+             iterations=300, hard_to=True, weights=None, configure=None):
+    """Full FARO TO. Optional initial trajectories are resampled with the original start pinned."""
+    import to_eval
+    import route_reuse
+    event("optimize_start", plan=json.loads(json.dumps(plan, default=encode)), warm=warm,
+          to_guess=to is not None, hard_to=hard_to, mode_seconds=seconds, iterations=iterations)
+    if warm not in ("pose", "contacts", "velocities", "cold"):
+        raise ValueError("warm must be pose, contacts, velocities or cold")
+    if presolve is None and (to is not None or warm != "cold"):
+        presolve = 0
+    prob = to_eval._build_problem(hard if hard_to else task, plan, nodes_per_mode=20,
+                                  time_per_mode=float(seconds), presolve=presolve, weight_scale=weights)
+    if configure is not None:
+        configure(prob)
+    guess = None
+    if to is not None:
+        n = prob.num_modes
+        guess = route_reuse.to_guess(prob, (to, ([0, n], [0, n])))
+    original = to_eval.TO_WARM_START
+    try:
+        to_eval.TO_WARM_START = warm
+        solved = to_eval._solve_problem(prob, guess=guess, max_iters=int(iterations),
+                                        kso_results=None if warm == "cold" else kin, force_seed=True)
+        event("optimize_result", status=solved.status, max_violation=solved.max_violation,
+              iterations=solved.outer_iters)
+        return to_eval._finalize(prob, solved), solved, prob
+    finally:
+        to_eval.TO_WARM_START = original
+
+
+if __name__ == "__main__":
+    print(json.dumps(brief(), default=encode, allow_nan=False))
+
+=== TASK & ROBOTS ===
+robot_id: robot nq: 36 nv: 35
+effortLimit[6:]: [ 88. 139.  88. 139.  50.  50.  88. 139.  88. 139.  50.  50.  88.  50.
+  50.  25.  25.  25.  25.  25.   5.   5.  25.  25.  25.  25.  25.   5.
+   5.]
+velocityLimit[6:]: [inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf
+ inf inf inf inf inf inf inf inf inf inf inf]
+  init pelvis                    : [0.     0.     0.7747]
+  init torso_link                : [-0.004   0.      0.8187]
+  init left_hip_pitch_link       : [0.     0.0645 0.672 ]
+  init left_knee_link            : [0.0503 0.1186 0.3392]
+  init left_ankle_roll_link      : [-0.0384  0.1185  0.035 ]
+  init left_sole                 : [-0.0384  0.1185 -0.    ]
+  init right_sole                : [-0.0384 -0.1185 -0.    ]
+  init left_shoulder_pitch_link  : [-0.      0.1002  1.0665]
+  init left_ee                   : [0.2412 0.1487 0.8699]
+history/0003/0000 files: ['.hydra', 'feedback.json', 'ik_run.pkl', 'kso_metrics.json', 'performance.jsonl', 'plan.json', 'report.json', 'request.json', 'solver.log', 'solver.stderr', 'solver.time.json']
+--- plan.json (len=2204) ---
+{
+  "left_sole": [
+    [
+      1,
+      1
+    ],
+    [],
+    [
+      14,
+      1
+    ],
+    [
+      14,
+      1
+    ],
+    [
+      14,
+      1
+    ],
+    [],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [],
+    [
+      14,
+      1
+    ],
+    [
+      14,
+      1
+    ],
+    [
+      14,
+      1
+    ],
+    [
+      14,
+      1
+    ]
+  ],
+  "right_sole": [
+    [
+      1,
+      1
+    ],
+    [
+      1,
+      1
+    ],
+    [
+      1,
+      1
+    ],
+    [],
+    [
+      14,
+      1
+    ],
+    [
+      14,
+      1
+    ],
+    [
+      14,
+      1
+    ],
+    [],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [],
+    [
+      14,
+      1
+    ],
+    [
+      14,
+      1
+    ]
+  ],
+  "left_ee": [
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      15,
+      1
+    ],
+    [
+      15,
+      1
+    ],
+    [
+      15,
+      1
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      9,
+      1
+    ]
+  ],
+  "right_ee": [
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      17,
+      1
+    ],
+    [
+      17,
+      1
+    ],
+    [
+      17,
+      1
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      11,
+    
+--- report.json (len=2001) ---
+{
+  "accepted": false,
+  "scene": "motiondisco.banana_real",
+  "stage": "KSO",
+  "start_unix": 1798440027.1375482,
+  "modes": 18,
+  "discrete": true,
+  "kso": {
+    "passed": false,
+    "max_violation": 0.06925290964482342,
+    "seconds": 74.05282888293732,
+    "violations": [
+      {
+        "solver": "kso",
+        "mode": 17,
+        "subject": "right_ee",
+        "family": "tilt",
+        "value": 0.06925290964482342,
+        "unit": "rad",
+        "sign": 1.0,
+        "other": "banana right",
+        "raw": "k=18:terminal:Stage_n_6565_726f626f74_72696768745f6565_kin_eqs[1]",
+        "attempts": 1
+      },
+      {
+        "solver": "kso",
+        "mode": 17,
+        "subject": "left_ee",
+        "family": "tilt",
+        "value": 0.019174523616920618,
+        "unit": "rad",
+        "sign": 1.0,
+        "other": "banana left",
+        "raw": "k=18:terminal:Stage_n_6565_726f626f74_6c6566745f6565_kin_eqs[2]",
+        "attempts": 1
+      },
+      {
+        "solver": "kso",
+        "mode": 17,
+        "subject": "right_ee",
+        "family": "gap",
+        "value": 0.017916495567378475,
+        "unit": "m",
+        "sign": 1.0,
+        "other": "banana right",
+        "raw": "k=18:terminal:Stage_n_6565_726f626f74_72696768745f6565_kin_eqs[0]",
+        "attempts": 1
+      },
+      {
+        "solver": "kso",
+        "mode": 17,
+        "subject": "robot base",
+        "family": "goal",
+        "value": 0.013896246413522606,
+        "unit": "m",
+        "sign": 1.0,
+        "other
+
+=== STEP-UP 0->0.73 IK (loss=1.00e-01) ===
+  pelvis            : [0.3734 0.0135 0.8049]
+  left_sole         : [0.4999 0.1199 0.0011]
+  right_sole        : [ 0.7202 -0.1199  0.7289]
+  right_knee_link   : [ 0.5698 -0.089   1.0394]
+  right leg q: [-2.23  -0.142 -0.091  2.12   0.524  0.112]
+
+Plan A num modes: 20
+[AcadosBuildConfig] Missing build artifacts for 'n_6b736f_6d6f74696f6e646973636f2e62616e616e615f7265616c_3230_68617264_e470977ad04c8028' while force_recompile=False. Enabling recompilation.
+Plan A probe: ok= True max_violation= 0.006350316810036458
+  k= 0: rob=[0.    0.    0.775] crate=[0.4  0.   0.15]
+  k= 1: rob=[-0.025 -0.     0.777] crate=[0.4  0.   0.15]
+  k= 2: rob=[-0.019  0.034  0.783] crate=[0.4  0.   0.15]
+  k= 3: rob=[-0.02   0.128  0.768] crate=[0.4  0.   0.15]
+  k= 4: rob=[ 0.011 -0.037  0.522] crate=[0.4  0.   0.15]
+  k= 5: rob=[-0.047 -0.034  0.458] crate=[0.4  0.   0.15]
+  k= 6: rob=[0.037 0.154 0.771] crate=[0.372 0.196 0.754]
+  k= 7: rob=[0.065 0.029 0.734] crate=[0.401 0.002 0.772]
+  k= 8: rob=[ 0.323 -0.054  0.776] crate=[ 0.602 -0.123  0.969]
+  k= 9: rob=[ 0.543 -0.013  0.767] crate=[ 0.991 -0.006  0.88 ]
+  k=10: rob=[ 0.543 -0.013  0.767] crate=[ 0.991 -0.006  0.88 ]
+  k=11: rob=[ 0.323 -0.049  0.771] crate=[ 0.991 -0.006  0.88 ]
+  k=12: rob=[0.375 0.011 0.815] crate=[ 0.991 -0.006  0.88 ]
+  k=13: rob=[0.376 0.011 0.815] crate=[ 0.991 -0.006  0.88 ]
+  k=14: rob=[0.467 0.002 1.39 ] crate=[ 0.991 -0.006  0.88 ]
+  k=15: rob=[0.467 0.002 1.39 ] crate=[ 0.991 -0.006  0.88 ]
+  k=16: rob=[0.49  0.156 1.469] crate=[ 0.991 -0.005  0.88 ]
+  k=17: rob=[0.491 0.156 1.47 ] crate=[ 0.991 -0.005  0.88 ]
+  k=18: rob=[0.787 0.012 1.776] crate=[ 0.991 -0.006  0.88 ]
+  k=19: rob=[0.977 0.009 1.821] crate=[ 0.991 -0.006  0.881]
+  k=20: rob=[0.988 0.    1.82 ] crate=[ 0.991 -0.006  0.881]
+Queued 0000.json
+Submitted Plan A with KSO seed.
+
+Fontconfig error: Cannot load default config file: File not found
+<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.
+
+Candidate 0000: {"accepted": false, "scene": "motiondisco.banana_real", "stage": "TO", "start_unix": 1798440589.2128012, "modes": 20, "discrete": true, "kso": {"passed": true, "max_violation": 0.0063503168100364615, "seconds": 32.29524248896632, "violations": []}, "to": {"status": 1, "fail_reason": "", "outer_iters": 300, "stalled": false, "best_outer_iter": 68, "rescues": 0, "best_prim": 10.216221135629768, "max_violation": 7.392567759066324, "total_violation": 1555.5884380903794, "cost": 611.4254570578745, "build_s": 2169.1981110572815, "solve_s": 1065.2191259860992, "seconds": 3234.668609259068, "violations": [{"solver": "to", "mode": 4, "subject": "right_ee", "family": "friction", "value": 7.392567759066324, "unit": "N", "sign": 1.0, "other": "crate right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 7, "subject": "robot", "family": "torque", "value": 6.409761127878163, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 7, "subject": "robot", "family": "torque", "value": 6.301579873567562, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 4, "subject": "right_ee", "family": "friction", "value": 6.232835934520779, "unit": "N", "sign": 1.0, "other": "crate right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 4, "subject": "right_ee", "family": "friction", "value": 6.215582453004998, "unit": "N", "sign": 1.0, "other": "crate right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 4, "subject": "right_ee", "family": "friction", "value": 6.132103145944583, "unit": "N", "sign": 1.0, "other": "crate right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 6, "subject": "right_ee", "family": "friction", "value": 5.030670885663362, "unit": "N", "sign": 1.0, "other": "crate right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 6, "subject": "right_ee", "family": "friction", "value": 4.896596177142179, "unit": "N", "sign": 1.0, "other": "crate right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 7, "subject": "right_ee", "family": "friction", "value": 4.520314540403151, "unit": "N", "sign": 1.0, "other": "crate right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 4, "subject": "right_ee", "family": "friction", "value": 4.5089655486511475, "unit": "N", "sign": 1.0, "other": "crate right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 5, "subject": "right_ee", "family": "friction", "value": 4.114313285163675, "unit": "N", "sign": 1.0, "other": "crate right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 4, "subject": "robot", "family": "torque", "value": 3.9894601249474277, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}], "passed": false}, "end_unix": 1798443856.4599898, "stderr": "<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}
+Full turn: /history/0006/ (feedback.txt and per-candidate files).

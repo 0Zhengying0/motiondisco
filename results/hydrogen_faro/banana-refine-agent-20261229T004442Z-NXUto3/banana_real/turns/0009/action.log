@@ -1,0 +1,329 @@
+=== 1. TO_EVAL / TO_WARM_START / MOTO INSPECT ===
+--- to_eval L470-620 ---
+470:     fail_reason: str
+471:     rescues: int
+472:     outer_iters: int
+473:     best_prim: float
+474:     results: Dict[str, Any]
+475:     physical: Optional[Dict[str, Any]]
+476:     iterate: str
+477:     constraint_violation: float
+478:     max_violation: float
+479:     rows: List[Dict[str, Any]]
+480:     solve_time_s: float
+481:     # Full best (lowest-residual) iterate with torques and step_ts, when the
+482:     # solve did not converge; segmented solves chain from it.
+483:     best: Optional[Dict[str, Any]] = None
+484:     # Stopped early because the residual stopped improving (TO_STALL_ITERS).
+485:     stalled: bool = False
+486: 
+487: 
+488: @timed("to_build")
+489: def _build_problem(task: TaskContext, plan: Dict[str, List[Tuple]], *, nodes_per_mode: int,
+490:                    time_per_mode: float, weight_scale: Optional[Mapping[str, float]] = None,
+491:                    name_suffix: str = "", presolve: Optional[int] = None,
+492:                    weight_fn: Optional[Callable[[Dict[str, Any]], Any]] = None) -> _Problem:
+493:     import time
+494: 
+495:     prepare_linear_solver()
+496:     from faro.cost.state_ctrl_cost import make_ocp_weights
+497:     from faro.search.evaluation import num_modes_cms
+498:     from faro.solvers.moto import MotoBuildConfig
+499:     from faro.tasks.to_task import ToTask
+500: 
+501:     t0 = time.time()
+502:     faro_plan = to_faro_plan(task.scene, plan)
+503:     num_modes = num_modes_cms(faro_plan)
+504:     num_nodes = num_modes * nodes_per_mode
+505:     if presolve is None and TO_PRESOLVE:
+506:         presolve = int(TO_PRESOLVE)
+507: 
+508:     # One codegen folder per scene and TO goal mode under moto_gen/. The
+509:     # generated code does not depend on the horizon (node count and contact
+510:     # schedule are runtime parameters: the 800- and 820-node truck folders
+511:     # held identical code for all 348 functions), and moto reuses a compiled
+512:     # function when its code hash matches, recompiling only what changed.
+513:     base, rest = codegen_name(task, name_suffix)
+514:     _seed_codegen(base, rest)
+515:     name = base + rest
+516:     to_task = ToTask(
+517:         scene=task.scene,
+518:         resolved_state=task.resolved_state,
+519:         terminal_goal=task.terminal_goal,
+520:     )
+521:     configure_geometry(to_task)
+522:     to_task.build_solver(
+523:         cfg=MotoBuildConfig(
+524:             name=name,
+525:             num_modes=num_modes,
+526:             nodes_per_mode=nodes_per_mode,
+527:             time_per_mode=time_per_mode,
+528:             tol=1e-2,
+529:             feasibility_tol=TO_FEASIBILITY_TOL,
+530:             n_job=TO_N_JOB,
+531:             **({"presolve_max_iters": int(presolve)} if presolve is not None else {}),
+532:         ),
+533:     )
+534:     to_task.initialize_solver(faro_plan)
+535:     to_task.update_mode_oh_via_tup(faro_plan)
+536:     weights = make_ocp_weights(task.scene.robots)
+537:     if weight_scale:
+538:         scale_weights(weights, weight_scale)
+539:     if weight_fn is not None:   # in-place edits beyond whole-entry scales (to_static.rest_weights)
+540:         weight_fn(weights)
+541:     to_task.set_fixed_params(n_nodes=num_nodes, weights=weights)
+542:     return _Problem(to_task, task, plan, faro_plan, num_modes, num_nodes, nodes_per_mode,
+543:                     time_per_mode, build_time_s=time.time() - t0)
+544: 
+545: 
+546: def _set_warm_start(prob: _Problem, x0: Dict[str, Any], u0: Dict[str, Any]) -> None:
+547:     """Install a guess on both SQPs (the presolve one only exists when
+548:     presolve iterations > 0); node 0 becomes the fixed initial state."""
+549:     to_task = prob.to_task
+550:     if to_task.sqp is not None:
+551:         to_task.moto_wrap.set_warm_start(to_task.sqp, x0, u0)
+552:     to_task.moto_wrap.set_warm_start(to_task.sqp_coll, x0, u0)
+553: 
+554: 
+555: @timed("to_solve")
+556: def _solve_problem(prob: _Problem, *, kso_results: Optional[Mapping[str, Any]] = None,
+557:                    start: Any = None, guess: Optional[Tuple[Dict[str, Any], Dict[str, Any]]] = None,
+558:                    max_iters: Optional[int] = None, force_seed: bool = False) -> _Solved:
+559:     """Warm start (an explicit guess, the KSO seed, or faro's own guess
+560:     with node 0 set to ``start``), solve, pick the trajectory and read the
+561:     violations while the ToTask is alive."""
+562:     import time
+563: 
+564:     import to_solve
+565: 
+566:     to_task = prob.to_task
+567:     seed = kso_results is not None and (force_seed or TO_WARM_START not in ("0", "false", "no", "off"))
+568:     if guess is not None:
+569:         _set_warm_start(prob, *guess)
+570:     elif seed:
+571:         import to_warm_start
+572: 
+573:         x0, u0 = to_warm_start.build_guess(to_task, kso_results, prob.plan, prob.num_modes,
+574:                                            prob.nodes_per_mode, with_velocities=TO_WARM_START not in ("pose", "contacts"))
+575:         if TO_WARM_START == "contacts":
+576:             import to_contact_projection
+577:             to_contact_projection.project(prob.task, prob.plan, (x0, u0), prob.nodes_per_mode, to_task.dt_traj)
+578:         if start is not None:
+579:             import to_segments
+580: 
+581:             to_segments.inject_start(x0, start, prob.task.robot_id)
+582:         _set_warm_start(prob, x0, u0)
+583:     elif start is not None:
+584:         import to_segments
+585: 
+586:         resolved = to_task.resolved
+587:         robots = prob.task.scene.robots
+588:         x0, u0 = to_segments.tiled_guess(
+589:             start, {rid: st.x for rid, st in resolved.robots.items()},
+590:             {name: st.x for name, st in resolved.env_objects.items()}, prob.num_nodes,
+591:             {rid: cfg.nv for rid, cfg in robots.items()},
+592:             {rid: list(cfg.patch_ees) for rid, cfg in robots.items()}, prob.task.robot_id)
+593:         _set_warm_start(prob, x0, u0)
+594: 
+595:     t0 = time.time()
+596:     with linear_solves("to"):
+597:         info = to_solve.solve(to_task, TO_MAX_NLP_ITERS if max_iters is None else int(max_iters),
+598:                               TO_RESCUE_ITERS, TO_MAX_RESCUES,
+599:                               log=lambda msg: print(msg, flush=True), reset_after_rescue=TO_RESET_AFTER_RESCUE,
+600:                               stall_iters=TO_STALL_ITERS)
+601:     status, fail_reason, rescues = info.status, info.fail_reason, info.rescues
+602:     results = to_task.get_results(include_torque=True, coll=True)
+603:     results["step_ts"] = to_task.get_step_ts(results)
+604:     best = None
+605:     if status != 0 and info.best_results is not None:
+606:         # Cost and violations describe the final iterate; the best one is
+607:         # kept for replay / tracking (max violation = its primal residual).
+608:         best = _with_torques(to_task, info.best_results)
+609:         best["step_ts"] = to_task.get_step_ts(best)
+610:         results["best_iterate"] = {
+611:             "robot_xs": best["robot_xs"], "obj_xs": best["obj_xs"],
+612:             "step_ts": best["step_ts"], "max_violation": info.best_prim, "outer_iter": info.best_iter,
+613:         }
+614:     physical, iterate = None, "final"
+615:     if TO_PHYSICAL_CHECK and status != 0:
+616:         physical, chosen, iterate = _physical_choice(prob.task, prob.plan, results, best, prob.nodes_per_mode,
+617:                                                      status=int(status))
+618:         if iterate == "best":
+619:             # The trajectory everything downstream uses (replay, dataset,
+620:             # task quality) becomes the physically valid best iterate.
+--- to_eval L1180-1265 ---
+1180:     chosen.segments, chosen.polish = stitched.segments, record
+1181:     chosen.solved_modes, chosen.repairs, chosen.plan = stitched.solved_modes, stitched.repairs, stitched.plan
+1182:     chosen.kso_feasible, chosen.cached_modes = stitched.kso_feasible, stitched.cached_modes
+1183:     return chosen
+1184: 
+1185: 
+1186: def _with_torques(to_task: Any, results: Dict[str, Any]) -> Dict[str, Any]:
+1187:     """Copy of moto *results* with joint torques, computed exactly as faro's
+1188:     ``ToTask.get_results(include_torque=True)`` does for the final iterate."""
+1189:     import numpy as np
+1190:     from faro.ocp.contact_wrenches import robot_wrench_trajectory
+1191: 
+1192:     out = dict(results)
+1193:     total = robot_wrench_trajectory(to_task.scene, to_task.formulation.robots, out["robot_xs"], out["obj_xs"],
+1194:                                     out["rob_Ws"], out["obj_Ws"], to_task.interface_ohs)
+1195:     torques, limits = {}, {}
+1196:     for rid, robot in to_task.formulation.robots.items():
+1197:         xs = out["robot_xs"][rid]
+1198:         torques[rid] = np.zeros((to_task.N, robot.nv - 6))
+1199:         for k in range(to_task.N):
+1200:             torques[rid][k] = np.asarray(to_task.formulation.get_torques_funcs[rid](
+1201:                 xs[k + 1, :robot.nq], xs[k + 1, robot.nq:robot.nq + robot.nv], out["vdot_rob"][rid][k],
+1202:                 *(total[rid][patch][k] for patch in robot.cfg.patch_ees))[1]).reshape(-1)
+1203:         limits[rid] = robot.cfg.tau_max.copy()
+1204:     out["torques"], out["torque_limit"] = torques, limits
+1205:     return out
+1206: 
+1207: 
+1208: def _physical_choice(task: TaskContext, plan: Dict[str, List[Tuple]], final: Dict[str, Any],
+1209:                      best: Optional[Dict[str, Any]], nodes_per_mode: int, status: int = 1
+1210:                      ) -> Tuple[Optional[Dict[str, Any]], Dict[str, Any], str]:
+1211:     """(report, results, 'final'|'best'): the final iterate if it passes
+1212:     the physical check, else the best iterate if that passes, else the
+1213:     final one with its report. After a numerical failure (status 2) the
+1214:     final iterate is the solver's wreck — after a presolve failure the
+1215:     initial pose held still, which a walking window passes trivially
+1216:     (shelf_unstack gen_22: "physically valid", nothing moved) — so only
+1217:     the best iterate is a candidate then. Never raises."""
+1218:     try:
+1219:         import trajectory_check
+1220: 
+1221:         if status == 2:
+1222:             if best is None:
+1223:                 return None, final, "final"
+1224:             brep = trajectory_check.check(task, plan, best, nodes_per_mode)
+1225:             return (brep, best, "best") if brep["pass"] else (None, final, "final")
+1226:         rep = trajectory_check.check(task, plan, final, nodes_per_mode)
+1227:         if rep["pass"] or best is None:
+1228:             return rep, final, "final"
+1229:         brep = trajectory_check.check(task, plan, best, nodes_per_mode)
+1230:         if brep["pass"]:
+1231:             return brep, best, "best"
+1232:         return rep, final, "final"
+1233:     except Exception as e:  # noqa: BLE001 - the check is advisory
+1234:         print(f"[to_eval] physical check failed: {type(e).__name__}: {e}", flush=True)
+1235:         return None, final, "final"
+1236: 
+1237: 
+1238: def _violation_rows(to_task: Any) -> List[Dict[str, Any]]:
+1239:     """Raw constraint-violation rows of the collision SQP's current iterate
+1240:     (``node`` = interval index; diagnostics only: never raises)."""
+1241:     try:
+1242:         from violation_feedback import REPORT_TOL
+1243: 
+1244:         return list(to_task.moto_wrap.filtered_constraint_violations(to_task.sqp_coll, tol=REPORT_TOL))
+1245:     except Exception as e:  # noqa: BLE001
+1246:         print(f"[to_eval] violation rows failed: {type(e).__name__}: {e}")
+1247:         return []
+1248: 
+1249: 
+1250: def _translate_rows(rows: List[Dict[str, Any]], task: TaskContext, plan: Dict[str, List[Tuple]],
+1251:                     nodes_per_mode: int, collision_index: Any) -> List[Dict[str, Any]]:
+1252:     """Violation rows in plan vocabulary (diagnostics only: never raises)."""
+1253:     try:
+1254:         from violation_feedback import NameResolver, translate_to
+1255: 
+1256:         resolver = NameResolver(task.scene, plan, collision_index)
+1257:         return [v.to_dict() for v in translate_to(rows, resolver, nodes_per_mode)]
+1258:     except Exception as e:  # noqa: BLE001
+1259:         print(f"[to_eval] violation translation failed: {type(e).__name__}: {e}")
+1260:         return []
+--- to_warm_start.py ---
+1: """TO initial guess from a KSO solution.
+2: 
+3: faro starts every TO node at the initial standing pose with zero
+4: velocities and zero contact forces (``ToTask.reset_initial_state``) and
+5: never uses the KSO result. For plans that travel (carry a box off a
+6: truck, climb a table) the solver then has to discover the whole motion
+7: from a robot standing still at the start.
+8: 
+9: The KSO solution already holds one kinematically feasible configuration
+10: per mode boundary. This module spreads it over the TO nodes:
+11: 
+12: * configurations: interpolated on the configuration manifold
+13:   (``pin.interpolate``) between the KSO keyframes, in time, using the
+14:   node durations TO itself uses (``ToTask.dt_traj``, which shortens
+15:   contact-switch intervals);
+16: * velocities / accelerations: finite differences of that path;
+17: * centre of mass and centroidal momentum: computed from (q, v), as faro
+18:   does for the initial state;
+19: * contact forces (world frame, the force on the robot, as faro stores
+20:   them): the soles push up with the robot's weight plus every carried
+21:   load (a carried object and anything stacked on it), shared over the
+22:   planted soles (over the hands when no sole is planted); a hand holding
+23:   a carried object is pulled down by its share of that load and pushed
+24:   out of the gripped face by a squeeze large enough for friction
+25:   (``MU``) to hold it;
+26: * objects: KSO object poses interpolated the same way;
+27: * ``t_scale`` = 1.
+28: 
+29: KSO states sit at mode boundaries: state 0 is the initial pose (start of
+30: mode 0), state j the transition from mode j-1 to mode j (TO node
+31: ``j * nodes_per_mode``), and, with a terminal goal, a last state at the
+32: end of the horizon. Keyframes beyond the TO horizon are dropped; a
+33: missing terminal keyframe holds the last one.
+34: """
+35: from __future__ import annotations
+36: 
+37: from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+38: 
+39: import numpy as np
+40: 
+41: GRAVITY = 9.81
+42: MU = 0.5            # faro's friction coefficient (constant in its TO)
+43: SQUEEZE_MARGIN = 1.3
+44: 
+45: 
+46: def keyframe_nodes(num_states: int, num_modes: int, nodes_per_mode: int) -> List[int]:
+47:     """TO node index of each KSO state (capped at the horizon end)."""
+48:     n = num_modes * nodes_per_mode
+49:     return [min(j * nodes_per_mode, n) for j in range(num_states)]
+50: 
+51: 
+52: def node_times(dt_traj: Sequence[float]) -> np.ndarray:
+53:     """Time of each of the N+1 nodes for interval durations *dt_traj* (N)."""
+54:     dt = np.asarray(dt_traj, dtype=float).reshape(-1)
+55:     return np.r_[0.0, np.cumsum(dt)]
+56: 
+57: 
+58: def interpolation_weights(times: np.ndarray, key_nodes: Sequence[int]) -> List[Tuple[int, int, float]]:
+59:     """For every node: (keyframe a, keyframe b, fraction in time). Nodes
+60:     at or after the last keyframe hold it."""
+61:     key_nodes = list(key_nodes)
+62:     out: List[Tuple[int, int, float]] = []
+63:     for k in range(len(times)):
+64:         j = max(i for i, node in enumerate(key_nodes) if node <= k)
+65:         if j == len(key_nodes) - 1:
+66:             out.append((j, j, 0.0))
+67:             continue
+68:         t0, t1 = times[key_nodes[j]], times[key_nodes[j + 1]]
+69:         frac = 0.0 if t1 <= t0 else float(np.clip((times[k] - t0) / (t1 - t0), 0.0, 1.0))
+70:         out.append((j, j + 1, frac))
+71:     return out
+72: 
+73: 
+74: def node_modes(num_nodes: int, num_modes: int, nodes_per_mode: int) -> np.ndarray:
+75:     """Mode index of each of the *num_nodes* intervals."""
+76:     return np.minimum(np.arange(num_nodes) // max(nodes_per_mode, 1), num_modes - 1)
+77: 
+78: 
+79: def _active(plan: Mapping[str, Sequence[Tuple]], ch: str, mode: int) -> bool:
+80:     seq = plan.get(ch)
+81:     return bool(seq) and mode < len(seq) and bool(tuple(seq[mode]))
+82: 
+83: 
+84: def carried_loads(
+85:     plan: Mapping[str, Sequence[Tuple]], mode: int, object_masses: Mapping[str, float],
+86:     face_owner: Mapping[int, str],
+87: ) -> Dict[str, float]:
+88:     """Mass each carried object (object channel free) bears in *mode*:
+89:     itself plus everything resting on it, directly or stacked."""
+90:     parent: Dict[str, str] = {}
+=== 2. LAB_SUBMIT / RUNNER INSPECT ===
+lab dir: ['moto_gen', 'seed', 't6_sources.txt', 'turn1_info.txt', 'turn3_faro.txt']
+seed dir: ['best_run.pkl', 'ik_run.pkl', 'kso_metrics.json', 'plan.json', 'report.json', 'request.json', 'to_run.pkl']

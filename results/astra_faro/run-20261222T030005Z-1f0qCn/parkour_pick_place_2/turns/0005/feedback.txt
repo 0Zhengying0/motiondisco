@@ -1,0 +1,146 @@
+Python exit 0 after 1.0s (124=timeout)
+Queued 0000.json
+carry clearance seed [[-0.21  0.02  1.33 -0.09 -0.09  0.87]
+ [-0.23  0.1   1.35 -0.06 -0.05  1.  ]
+ [-0.16  0.16  1.39  0.02  0.05  1.29]
+ [-0.09  0.24  1.45  0.15  0.1   1.39]
+ [-0.01  0.22  1.48  0.31  0.12  1.42]
+ [ 0.09  0.17  1.42  0.44  0.1   1.43]
+ [ 0.11  0.06  1.49  0.63  0.03  1.4 ]
+ [ 0.16  0.15  1.46  0.69  0.01  1.33]
+ [ 0.26  0.14  1.49  0.7   0.    1.27]]
+dt range 0.054720089854364974 0.11999967762501745
+robot config RobotConfig(name='g1', pin_model=Nb joints = 31 (nq=36,nv=35)
+  Joint 0 universe: parent=0
+  Joint 1 floating_base_joint: parent=0
+  Joint 2 left_hip_pitch_joint: parent=1
+  Joint 3 left_hip_roll_joint: parent=2
+  Joint 4 left_hip_yaw_joint: parent=3
+  Joint 5 left_knee_joint: parent=4
+  Joint 6 left_ankle_pitch_joint: parent=5
+  Joint 7 left_ankle_roll_joint: parent=6
+  Joint 8 right_hip_pitch_joint: parent=1
+  Joint 9 right_hip_roll_joint: parent=8
+  Joint 10 right_hip_yaw_joint: parent=9
+  Joint 11 right_knee_joint: parent=10
+  Joint 12 right_ankle_pitch_joint: parent=11
+  Joint 13 right_ankle_roll_joint: parent=12
+  Joint 14 waist_yaw_joint: parent=1
+  Joint 15 waist_roll_joint: parent=14
+  Joint 16 waist_pitch_joint: parent=15
+  Joint 17 left_shoulder_pitch_joint: parent=16
+  Joint 18 left_shoulder_roll_joint: parent=17
+  Joint 19 left_shoulder_yaw_joint: parent=18
+  Joint 20 left_elbow_joint: parent=19
+  Joint 21 left_wrist_roll_joint: parent=20
+  Joint 22 left_wrist_pitch_joint: parent=21
+  Joint 23 left_wrist_yaw_joint: parent=22
+  Joint 24 right_shoulder_pitch_joint: parent=16
+  Joint 25 right_shoulder_roll_joint: parent=24
+  Joint 26 right_shoulder_yaw_joint: parent=25
+  Joint 27 right_elbow_joint: parent=26
+  Joint 28 right_wrist_roll_joint: parent=27
+  Joint 29 right_wrist_pitch_joint: parent=28
+  Joint 30 right_wrist_yaw_joint: parent=29
+, mj_spec=<mujoco._specs.MjSpec object at 0x7efdbbd832f0>, actuator_limits={'left_hip_pitch_joint': ActuatorLimits(torque=88, velocity=32), 'left_hip_roll_joint': ActuatorLimits(torque=139, velocity=20), 'left_hip_yaw_joint': ActuatorLimits(torque=88, velocity=32), 'left_knee_joint': ActuatorLimits(torque=139, velocity=20), 'left_ankle_pitch_joint': ActuatorLimits(torque=50, velocity=30), 'left_ankle_roll_joint': ActuatorLimits(torque=50, velocity=30), 'right_hip_pitch_joint': ActuatorLimits(torque=88, velocity=32), 'right_hip_roll_joint': ActuatorLimits(torque=139, velocity=20), 'right_hip_yaw_joint': ActuatorLimits(torque=88, velocity=32), 'right_knee_joint': ActuatorLimits(torque=139, velocity=20), 'right_ankle_pitch_joint': ActuatorLimits(torque=50, velocity=30), 'right_ankle_roll_joint': ActuatorLimits(torque=50, velocity=30), 'waist_yaw_joint': ActuatorLimits(torque=88, velocity=32), 'waist_roll_joint': ActuatorLimits(torque=50, velocity=30), 'waist_pitch_joint': ActuatorLimits(torque=50, velocity=30), 'left_shoulder_pitch_joint': ActuatorLimits(torque=25, velocity=37), 'left_shoulder_roll_joint': ActuatorLimits(torque=25, velocity=37), 'left_shoulder_yaw_joint': ActuatorLimits(torque=25, velocity=37), 'left_elbow_joint': ActuatorLimits(torque=25, velocity=37), 'left_wrist_roll_joint': ActuatorLimits(torque=25, velocity=37), 'left_wrist_pitch_joint': ActuatorLimits(torque=5, velocity=22), 'left_wrist_yaw_joint': ActuatorLimits(torque=5, velocity=22), 'right_shoulder_pitch_joint': ActuatorLimits(torque=25, velocity=37), 'right_shoulder_roll_joint': ActuatorLimits(torque=25, velocity=37), 'right_shoulder_yaw_joint': ActuatorLimits(torque=25, velocity=37), 'right_elbow_joint': ActuatorLimits(torque=25, velocity=37), 'right_wrist_roll_joint': ActuatorLimits(torque=25, velocity=37), 'right_wrist_pitch_joint': ActuatorLimits(torque=5, velocity=22), 'right_wrist_yaw_joint': ActuatorLimits(torque=5, velocity=22)}, collision_model=RobotCollisionModel(capsules={'waist': CapsuleSpec(frame='floating_base_cap', parent_frame='floating_base_joint', axis=array([0., 0., 1.]), length=0.075, radius=0.07
+"""Project a KSO-based trajectory guess onto support and swing-foot poses before TO."""
+import numpy as np
+import pinocchio as pin
+
+
+def smooth(value):
+    v = np.clip(value,0.,1.)
+    return v*v*(3.-2.*v)
+
+
+def swing(a, b, t):
+    """Step up before crossing an edge, or move past it before stepping down."""
+    delta = b-a
+    if delta[2]>.18:
+        h,z=smooth((t-.44)/.56),smooth(t/.52)
+    elif delta[2]<-.18:
+        h,z=smooth(t/.56),smooth((t-.48)/.52)
+    else:
+        h=z=smooth(t)
+    out=a+delta*[h,h,z]
+    if np.linalg.norm(delta)>.08:
+        out[2]+=.045*np.sin(np.pi*t)**2
+    return out
+
+
+def fit(model, data, q, frame, iv, iq, target):
+    for _ in range(10):
+        pin.framesForwardKinematics(model,data,q)
+        err=pin.log6(data.oMf[frame].actInv(target)).vector
+        if np.max(np.abs(err))<.001:
+            break
+        jac=pin.computeFrameJacobian(model,data,q,frame,pin.LOCAL)[:,iv]
+        dq=jac.T@np.linalg.solve(jac@jac.T+.001*np.eye(6),err)
+        q[iq]=np.clip(q[iq]+np.clip(dq,-.12,.12),model.lowerPositionLimit[iq],model.upperPositionLimit[iq])
+
+
+def fit_legs(model,data,q,targets,frames,joints,feet,stance):
+    indices=list(range(6))+[i for h in feet for i in joints[h][0]]
+    qj=[i for h in feet for i in joints[h][1]]
+    reference=q.copy()
+    prior=np.diag([.25]*3+[.14]*3+[.035]*(len(indices)-6))
+    for _ in range(20):
+        pin.framesForwardKinematics(model,data,q)
+        rows=[]; rhs=[]
+        for h in feet:
+            frame=frames[h]; weights=np.array([4.]*3+[1.1]*3) if stance[h] else np.array([2.5]*3+[.35]*3)
+            err=pin.log6(data.oMf[frame].actInv(targets[h])).vector
+            jac=pin.computeFrameJacobian(model,data,q,frame,pin.LOCAL)[:,indices]
+            rows.append(weights[:,None]*jac); rhs.append(weights*err)
+        jac=np.vstack([*rows,prior]); res=np.concatenate([*rhs,prior@pin.difference(model,q,reference)[indices]])
+        dq=np.linalg.lstsq(jac,res,rcond=None)[0]
+        if np.max(np.abs(dq))<.001:
+            break
+        dv=np.zeros(model.nv);dv[indices]=np.clip(dq,-.16,.16)
+        q[:]=pin.integrate(model,q,dv)
+        q[qj]=np.clip(q[qj],model.lowerPositionLimit[qj],model.upperPositionLimit[qj])
+
+def project(task, plan, guess, grid, dt_traj):
+    """Keep the boundary poses and pin the initial state. Only the solver guess changes."""
+    scene=task.scene; rid=task.robot_id; model=scene.robots[rid].pin_model; data=model.createData()
+    x,u=guess; state=x['robots'][rid]; qs=state[:,:model.nq]; n=len(qs)-1
+    assert n==grid*len(plan['left_sole'])
+    feet=('left_sole','right_sole'); hands=('left_ee','right_ee'); channels=feet+hands
+    frames={h:model.getFrameId(h) for h in channels}; joints={}
+    for h in channels:
+        side=h.split('_')[0]+'_'; parts=('hip','knee','ankle') if h in feet else ('shoulder','elbow','wrist')
+        ids=[j for j,name in enumerate(model.names) if name.startswith(side) and any(p in name for p in parts)]
+        joints[h]=([model.joints[j].idx_v for j in ids],[model.joints[j].idx_q for j in ids])
+    keys={h:[] for h in channels}
+    for q in qs[::grid]:
+        pin.framesForwardKinematics(model,data,q)
+        for h in channels:keys[h].append(data.oMf[frames[h]].copy())
+    dynamic=x['objects']; static=task.resolved_state.fixed_env_objects
+    for k in range(1,n):
+        mode, local=divmod(k,grid)
+        if local==0:
+            continue
+        t=local/grid
+        for name,obj in dynamic.items():
+            a=obj[mode*grid,:3]; b=obj[(mode+1)*grid,:3]
+            if not plan[name][mode] and abs(b[2]-a[2])>.18 and np.linalg.norm(b[:2]-a[:2])>.2:
+                obj[k,:3]=swing(a,b,t)
+        targets={}
+        for h in channels:
+            contact=plan[h][mode]; a,b=keys[h][mode:mode+2]
+            target=pin.SE3.Interpolate(a,b,float(t))
+            if h in feet and not contact:
+                target.translation=swing(a.translation,b.translation,t)
+            elif contact and contact[-1]==1:
+                owner=scene.faces.by_id[contact[0]][0]
+                if owner in dynamic:
+                    obj=dynamic[owner]; T0=pin.XYZQUATToSE3(obj[mode*grid,:7]); T1=pin.XYZQUATToSE3(obj[(mode+1)*grid,:7]); T=pin.XYZQUATToSE3(obj[k,:7])
+                    target=T*pin.SE3.Interpolate(T0.actInv(a),T1.actInv(b),float(t))
+                elif owner in static:
+                    target.translation=(1.-t)*a.translation+t*b.translation
+            elif h in hands:
+                continue
+            targets[h]=target
+
+
+Candidate 0000: {"accepted": false, "scene": "motiondisco.parkour_pick_place_2", "stage": "TO", "start_unix": 1797951777.9162765, "modes": 21, "discrete": true, "kso": {"passed": true, "max_violation": 0.008230584940716535, "seconds": 2.3241711459995713, "violations": []}, "to": {"status": 1, "fail_reason": "", "outer_iters": 600, "rescues": 0, "best_prim": 0.1216010938018357, "max_violation": 0.2421133804683535, "total_violation": 35.39557956730404, "cost": 75.7798361873839, "build_s": 6.229953765869141, "solve_s": 2283.499148607254, "seconds": 2289.8317265779915, "violations": [{"solver": "to", "mode": 11, "subject": "right_sole", "family": "friction", "value": 0.2421133804683535, "unit": "N", "sign": 1.0, "other": "table_short top", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 11, "subject": "right_sole", "family": "friction", "value": 0.23025669671034166, "unit": "N", "sign": 1.0, "other": "table_short top", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 11, "subject": "robot", "family": "torque", "value": 0.22227606288319635, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 11, "subject": "robot", "family": "torque", "value": 0.22227562921383992, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 11, "subject": "right_sole", "family": "friction", "value": 0.2183601682423273, "unit": "N", "sign": 1.0, "other": "table_short top", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 11, "subject": "robot", "family": "torque", "value": 0.21178407765526686, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 11, "subject": "robot", "family": "torque", "value": 0.21178353906060465, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 11, "subject": "right_sole", "family": "friction", "value": 0.18217455930475523, "unit": "N", "sign": 1.0, "other": "table_short top", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 11, "subject": "right_sole", "family": "friction", "value": 0.15498503157437682, "unit": "N", "sign": 1.0, "other": "table_short top", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 11, "subject": "left_ee", "family": "friction", "value": 0.14933790788313672, "unit": "N", "sign": 1.0, "other": "table_short top", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 11, "subject": "right_sole", "family": "friction", "value": 0.13382131327087876, "unit": "N", "sign": 1.0, "other": "table_short top", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 11, "subject": "right_sole", "family": "friction", "value": 0.11970252512680446, "unit": "N", "sign": 1.0, "other": "table_short top", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}], "passed": false}, "end_unix": 1797954070.3991523, "stderr": "<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}

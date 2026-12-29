@@ -1,0 +1,289 @@
+You are Astra running an independent FARO robot motion experiment for ONE scene. Find the first physically valid motion as soon as possible. You control the entire strategy. Use any algorithm, code, number of modes, direct FARO calls, trajectory construction, optimization, geometric reasoning, sampling, intermediate tasks or batch experiments. There is no search tree, edit template, parent plan, proposal score, or generation budget. Use your own previous numerical results. Do not look up or copy archived solutions. Keep solving until independent acceptance or deadline. Avoid spending all your time on diagnosis. Submit promising candidates promptly. A solver failure is data, not a reason to stop.
+
+Each reply contains three strings. "strategy" is a concise public experiment rationale (hypothesis, intended change, evidence, expected effect). "note" is a concise updated lab notebook for the next turn including useful files, observations and next steps. "code" is executable Python, no Markdown. The controller runs it immediately in an isolated persistent /lab, with fresh Python each turn, FARO, NumPy, Pinocchio, MuJoCo and compilers. Use print for observations. Save programs/data in /lab for later. You may inspect installed source with inspect, run subprocesses locally or invoke FARO directly. No network. You get recent code, notes, reports and tails of stdout and stderr. Older actions, full logs, plans, metrics and trusted results are available under /history/0001/, /history/0002/, etc. Your current code is /action.py. Do not modify the benchmark, the verifier, scene physics, goals or start state for acceptance.
+
+Optional convenience API (inspect lab.py for implementation):
+from lab import *  # task, hard (TO hard goals), get_initial_mode, append_mode, walk, probe, optimize, submit, previous
+p=get_initial_mode()  # dict of channel -> list of tuples, includes original first mode
+append_mode(p, left_sole=())  # in place; other channels persist
+walk(p, n_steps)  # in place; alternating same-surface steps, right first, ends in double support
+Each row of faces is [global_id, local_id, face_name]. Limb entries are (global_id, type); movable-object contacts are (own_local_id, supporting_global_id, type); () means free. 1 sticks, 2 slides where supported. Insert free intervals for contact changes as required by FARO. Keep the original initial mode. Only channels listed in discrete_goal are prescribed at the end.
+ok, kin, metrics, solver = probe(p, kso=None, terminal=True, solver=None) runs KSO for the whole plan or a subproblem. Reuse solver for the same horizon and terminal setting. kin is a FARO result dict, metrics['max_violation'] is diagnostic. optimize(p,kin,...) returns (attempt, info, prob) for exploratory TO. Large TO calls can be slow. You may write your own search loop and use lower-level FARO APIs without these helpers. Strategy is up to you.
+
+To request independent validation, call submit(p) in your Python program. Each call queues a candidate after this action finishes. You may queue multiple candidates in priority order, including ones whose solver calls you have not run yourself. Each is solved from scratch or with your numeric seeds, first KSO then whole-trajectory TO then physics. You can avoid duplicate work by submitting directly. Only independently validated results count. If you solved a motion yourself, submit(p,kso=kin,to=attempt.results) to initialize the independent solvers. No need to wait or poll in Python. Queue order 0000,0001,... within a turn.
+submit(p, kso=None, to=None, warm='pose', seconds=1., presolve=None, iterations=300, hard_to=True, weights=None). kso is an optional FARO result dict with robot_xs and obj_xs mapping names to physical keyframe arrays (xyz,quat xyzw,joints). to is an optional full FARO TO results dict with states and controls, used to warm start. Both are resampled in time. Supply finite numbers. warm: 'pose', 'contacts', 'velocities', or 'cold'. seconds is nominal duration per mode. Default presolve is 0 for seeded TO, native for cold. hard_to=False keeps the scene's native TO goal setting; final target checks always apply. weights scales positive named objective weights. previous(turn, candidate=0, stage='ik') loads a previous independent solver result dict; stage 'to' or 'best' for TO where available. Example /history/0002/0000/report.json contains solver diagnostics and timings. Check available files.
+
+Acceptance: identical true initial robot/object state, all discrete goal contacts, KSO with native goal and max violation <=0.01, independent TO status 0 and max violation <=0.05, 20 intervals per mode, each target component within its scene tolerance plus TO solver slack 0.05, and trajectory_check physical tests (dynamics, power, joints, friction, contact gap and slip <=2 cm, MuJoCo replay penetration <=3 cm). For box_stacking there is no position target: require at least two boxes in a released stack on the table with increased top height, bottom-to-top supporting contacts, centers supported, surfaces aligned and touching within 2 cm, each stack member's final speed <=0.05 m/s. Higher is better.
+
+Scene (SI units)
+{"scene": "motiondisco.parkour_pick_place_1", "task": "Pick the white box and place it on the elevated table.", "bodies": {"floor": {"xyz_quat": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0], "movable": false, "half_extents": [1.9, 0.7], "mass": null}, "table_short": {"xyz_quat": [-0.7, 0.0, 0.365, 0.0, 0.0, 0.0, 1.0], "movable": false, "half_extents": [0.35, 0.7, 0.365], "mass": null}, "table_tall": {"xyz_quat": [1.3, 0.0, 0.565, 0.0, 0.0, 0.0, 1.0], "movable": false, "half_extents": [0.395, 0.395, 0.565], "mass": null}, "white_box": {"xyz_quat": [-1.3, 0.0, 0.135, 0.0, 0.0, 0.0, 1.0], "movable": true, "half_extents": [0.1325, 0.1275, 0.135], "mass": 1.18}}, "faces": {"floor": [[1, 1, "surface"]], "table_short": [[2, 1, "top"], [3, 2, "left"], [4, 3, "front"], [5, 4, "right"], [6, 5, "back"], [7, 6, "bottom"]], "table_tall": [[8, 1, "top"], [9, 2, "left"], [10, 3, "front"], [11, 4, "right"], [12, 5, "back"], [13, 6, "bottom"]], "white_box": [[14, 1, "top"], [15, 2, "left"], [16, 3, "front"], [17, 4, "right"], [18, 5, "back"], [19, 6, "bottom"]]}, "initial": {"left_sole": [[1, 1]], "right_sole": [[1, 1]], "left_ee": [[]], "right_ee": [[]], "white_box": [[6, 1, 1]]}, "robot_initial_q": [-1.7, 0.0, 0.7746849933798136, 0.0, 0.0, 0.0, 1.0, -0.15, 0.0, 0.0, 0.45, -0.3, 0.0, -0.15, 0.0, 0.0, 0.45, -0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "discrete_goal": {"white_box": [6, 8, 1]}, "final_targets": {"robot": {"xyz": [0.7, 0.0, 0.788], "tolerance": [0.1, 0.1, 0.1]}, "white_box": {"xyz": [1.1, 0.0, 1.265], "tolerance": [0.1, 0.1, 0.1]}}, "native_kso": "hard", "native_to": "hard"}
+Turn 5. About 27279 seconds remain, including model and solver runtime.
+Recent experiment notes
+Turn 1: Turn 1 uses opposing box faces 15 and 17. Check the first KSO report for reachability of the ascent and descent, and inspect the helper source for seeding options.
+Turn 2: Turn 1 failed KSO at 0.381 m. Turn 2 tests two staged carries and saves their plans in /lab. Compare the ascent and descent violations to decide which phase needs a better pose seed.
+Turn 3: Turn 3 queues a seeded revision of the shorter staged plan and a new route with the box resting on the short table throughout the descent. Plans and seeds are saved under /lab/t3_*. Inspect the face normals and KSO initialization printed by this action before refining the grasp.
+Turn 4: Turn 3 candidate 1 had no reported residual above 1.1 cm outside the left foot during ascent. Turn 4 splices earlier climb solutions into that route. Plans and seeds are saved as /lab/t4_unbraced.* and /lab/t4_braced.*. Check whether the floor gap closes and whether the box or hand contacts at the splice become limiting.
+Recent actions and observations, oldest to newest
+, (), (), (), (), (), (), (), (6, 8, 1)]}
+
+
+Candidate 0000: {"accepted": false, "scene": "motiondisco.parkour_pick_place_1", "stage": "KSO", "start_unix": 1797937459.312147, "modes": 15, "discrete": true, "kso": {"passed": false, "max_violation": 0.38058029941848326, "seconds": 74.43617844200344, "violations": [{"solver": "kso", "mode": 7, "subject": "right_ee", "family": "gap", "value": 0.38058029941848326, "unit": "m", "sign": -1.0, "other": "white_box right", "raw": "k=7:path:Stage_n_6565_726f626f74_72696768745f6565_kin_eqs[0]", "attempts": 1}, {"solver": "kso", "mode": 7, "subject": "right_ee", "family": "tilt", "value": 0.35801701795540264, "unit": "rad", "sign": 1.0, "other": "white_box right", "raw": "k=7:path:Stage_n_6565_726f626f74_72696768745f6565_kin_eqs[1]", "attempts": 1}, {"solver": "kso", "mode": 7, "subject": "left_ee", "family": "tilt", "value": 0.3233615133465233, "unit": "rad", "sign": 1.0, "other": "white_box left", "raw": "k=7:path:Stage_n_6565_726f626f74_6c6566745f6565_kin_eqs[2]", "attempts": 1}, {"solver": "kso", "mode": 4, "subject": "left_sole", "family": "gap", "value": 0.2860684848639898, "unit": "m", "sign": 1.0, "other": "floor surface", "raw": "k=4:path:Stage_n_6565_726f626f74_6c6566745f736f6c65_kin_eqs[0]", "attempts": 1}, {"solver": "kso", "mode": 5, "subject": "left_sole", "family": "gap", "value": 0.2685574916871548, "unit": "m", "sign": 1.0, "other": "floor surface", "raw": "k=5:path:Stage_n_6565_726f626f74_6c6566745f736f6c65_kin_eqs[0]", "attempts": 1}, {"solver": "kso", "mode": 7, "subject": "left_ee", "family": "gap", "value": 0.250389452684317, "unit": "m", "sign": 1.0, "other": "white_box left", "raw": "k=7:path:Stage_n_6565_726f626f74_6c6566745f6565_kin_eqs[0]", "attempts": 1}, {"solver": "kso", "mode": 7, "subject": "left_ee", "family": "drift", "value": 0.23435868144357277, "unit": "m", "sign": -1.0, "other": "white_box left", "raw": "k=7:path:Stage_n_6565_726f626f74_6c6566745f6565_kin_eqs[5]", "attempts": 1}, {"solver": "kso", "mode": 6, "subject": "left_ee", "family": "drift", "value": 0.23222113602100103, "unit": "m", "sign": 1.0, "other": "white_box left", "raw": "k=6:path:Stage_n_6565_726f626f74_6c6566745f6565_kin_eqs[5]", "attempts": 1}, {"solver": "kso", "mode": 6, "subject": "right_ee", "family": "drift", "value": 0.208162877736458, "unit": "m", "sign": -1.0, "other": "white_box right", "raw": "k=6:path:Stage_n_6565_726f626f74_72696768745f6565_kin_eqs[5]", "attempts": 1}, {"solver": "kso", "mode": 7, "subject": "right_ee", "family": "drift", "value": 0.20428129195692035, "unit": "m", "sign": 1.0, "other": "white_box right", "raw": "k=7:path:Stage_n_6565_726f626f74_72696768745f6565_kin_eqs[5]", "attempts": 1}, {"solver": "kso", "mode": 11, "subject": "right_ee", "family": "tilt", "value": 0.175954074241437, "unit": "rad", "sign": 1.0, "other": "white_box right", "raw": "k=11:path:Stage_n_6565_726f626f74_72696768745f6565_kin_eqs[2]", "attempts": 1}, {"solver": "kso", "mode": 4, "subject": "left_sole", "family": "tilt", "value": 0.11418092968427415, "unit": "rad", "sign": -1.0, "other": "floor surface", "raw": "k=4:path:Stage_n_6565_726f626f74_6c6566745f736f6c65_kin_eqs[1]", "attempts": 1}]}, "end_unix": 1797937533.891422, "stderr": "/scratch/slurm/54376085/free-faro.qxmG33/acados/interfaces/acados_template/acados_template/acados_ocp_qp.py:28: SyntaxWarning: invalid escape sequence '\\s'\n  min \\sum_{i=0}^{N} (1/2) [u_i; x_i]^\\top [R_i, S_i; S_i^\\top, Q_i] [u_i; x_i] + [r_i; q_i]^\\top [u_i; x_i] \\\n<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}
+
+Turn 2: Set the box on the short table before climbing. The first attempt missed the floor contact by 29 cm during ascent, so this plan adds an approach step and frees both arms for balance. A second candidate uses a hand on the tabletop for support.
+from lab import *
+import json
+from pathlib import Path
+kin=previous(1)
+for key in ('robot_xs','obj_xs'):
+    for name,x in kin[key].items():
+        print(name, np.round(np.asarray(x)[:,:3],2).tolist())
+
+def make(brace):
+    p=get_initial_mode()
+    def a(**kw): append_mode(p,**kw)
+    a(left_ee=(15,1),right_ee=(17,1))
+    a(white_box=())
+    walk(p,2)
+    a(white_box=(6,2,1))
+    a(left_ee=(),right_ee=())
+    if brace: a(left_ee=(2,1))
+    a(right_sole=())
+    a(right_sole=(2,1))
+    a(left_sole=())
+    a(left_sole=(2,1))
+    if brace: a(left_ee=())
+    a(left_ee=(15,1),right_ee=(17,1))
+    a(white_box=())
+    a(right_sole=())
+    a(right_sole=(1,1))
+    a(left_sole=())
+    a(left_sole=(1,1))
+    walk(p,2)
+    a(white_box=(6,8,1))
+    return p
+for brace in (False,True):
+    p=make(brace)
+    Path(f'/lab/staged{int(brace)}.json').write_text(json.dumps(p))
+    submit(p)
+
+Python exit 0 after 0.6s (124=timeout)
+robot [[-1.7, 0.0, 0.77], [-1.56, -0.06, 0.64], [-1.74, -0.02, 0.63], [-1.96, -0.03, 0.62], [-1.52, 0.02, 1.06], [-1.48, 0.21, 1.01], [-0.78, 0.16, 1.38], [-0.89, -0.08, 1.49], [-0.15, -0.06, 0.78], [-0.13, -0.05, 0.78], [0.03, 0.27, 0.76], [0.25, 0.32, 0.79], [0.27, 0.2, 0.71], [0.38, -0.0, 0.69], [0.76, 0.02, 0.78], [0.7, 0.0, 0.79]]
+white_box [[-1.3, 0.0, 0.14], [-1.3, 0.0, 0.13], [-1.3, 0.0, 0.13], [-2.24, 0.03, 0.68], [-1.67, -0.39, 1.32], [-1.16, 0.36, 1.12], [-1.21, 0.2, 0.89], [-1.3, 0.06, 1.57], [0.15, -0.08, 0.77], [0.14, -0.43, 1.16], [-0.07, 0.3, 1.12], [0.4, -0.06, 0.99], [0.43, 0.48, 1.01], [0.32, 0.42, 0.82], [1.09, -0.0, 1.27], [1.09, -0.0, 1.26]]
+Queued 0000.json
+Queued 0001.json
+
+
+Candidate 0000: {"accepted": false, "scene": "motiondisco.parkour_pick_place_1", "stage": "KSO", "start_unix": 1797937556.3974676, "modes": 22, "discrete": true, "kso": {"passed": false, "max_violation": 0.33982308876444084, "seconds": 103.72016137599712, "violations": [{"solver": "kso", "mode": 21, "subject": "left_ee", "family": "gap", "value": 0.33982308876444084, "unit": "m", "sign": -1.0, "other": "white_box left", "raw": "k=22:terminal:Stage_n_6565_726f626f74_6c6566745f6565_kin_eqs[0]", "attempts": 1}, {"solver": "kso", "mode": 21, "subject": "left upper arm", "family": "collision", "value": 0.10298190046623233, "unit": "m", "sign": 1.0, "other": "torso", "raw": "k=22:terminal:n_eff6aa7f87ae41028263d8063f906943f5f793fc718c66c7af192dcfe577df3d_distance[0]", "attempts": 1}, {"solver": "kso", "mode": 14, "subject": "right_ee", "family": "tilt", "value": 0.10133834818610563, "unit": "rad", "sign": -1.0, "other": "white_box right", "raw": "k=14:path:Stage_n_6565_726f626f74_72696768745f6565_kin_eqs[1]", "attempts": 1}, {"solver": "kso", "mode": 14, "subject": "left_ee", "family": "tilt", "value": 0.10105780799562533, "unit": "rad", "sign": 1.0, "other": "white_box left", "raw": "k=14:path:Stage_n_6565_726f626f74_6c6566745f6565_kin_eqs[1]", "attempts": 1}, {"solver": "kso", "mode": 21, "subject": "left forearm", "family": "collision", "value": 0.0804918129718446, "unit": "m", "sign": 1.0, "other": "torso", "raw": "k=22:terminal:n_c76b3d431f7cf68d2a245d11e46b11f8c4df33ae9166105663a52b7035f28d31_distance[0]", "attempts": 1}, {"solver": "kso", "mode": 15, "subject": "left_ee", "family": "tilt", "value": 0.06837217102901436, "unit": "rad", "sign": 1.0, "other": "white_box left", "raw": "k=15:path:Stage_n_6565_726f626f74_6c6566745f6565_kin_eqs[1]", "attempts": 1}, {"solver": "kso", "mode": 14, "subject": "left upper arm", "family": "collision", "value": 0.06625649428527508, "unit": "m", "sign": 1.0, "other": "torso", "raw": "k=14:path:n_eff6aa7f87ae41028263d8063f906943f5f793fc718c66c7af192dcfe577df3d_distance[0]", "attempts": 1}, {"solver": "kso", "mode": 15, "subject": "right_ee", "family": "tilt", "value": 0.06133115987009466, "unit": "rad", "sign": -1.0, "other": "white_box right", "raw": "k=15:path:Stage_n_6565_726f626f74_72696768745f6565_kin_eqs[2]", "attempts": 1}, {"solver": "kso", "mode": 16, "subject": "waist", "family": "collision", "value": 0.05699784203023916, "unit": "m", "sign": 1.0, "other": "table_short", "raw": "k=16:path:n_3fa4b6e19dc142beff876e8c69ea750e64895de8edf322c4603d0433ec600f2d_distance[0]", "attempts": 1}, {"solver": "kso", "mode": 14, "subject": "left forearm", "family": "collision", "value": 0.05651470059415674, "unit": "m", "sign": 1.0, "other": "torso", "raw": "k=14:path:n_c76b3d431f7cf68d2a245d11e46b11f8c4df33ae9166105663a52b7035f28d31_distance[0]", "attempts": 1}, {"solver": "kso", "mode": 15, "subject": "right_sole", "family": "tilt", "value": 0.05609834752594195, "unit": "rad", "sign": 1.0, "other": "floor surface", "raw": "k=15:path:Stage_n_6565_726f626f74_72696768745f736f6c65_kin_eqs[2]", "attempts": 1}, {"solver": "kso", "mode": 21, "subject": "left_ee", "family": "tilt", "value": 0.05317515753101738, "unit": "rad", "sign": 1.0, "other": "white_box left", "raw": "k=21:path:Stage_n_6565_726f626f74_6c6566745f6565_kin_eqs[1]", "attempts": 1}]}, "end_unix": 1797937660.183334, "stderr": "<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}
+Candidate 0001: {"accepted": false, "scene": "motiondisco.parkour_pick_place_1", "stage": "KSO", "start_unix": 1797937661.0950344, "modes": 24, "discrete": true, "kso": {"passed": false, "max_violation": 0.33510452972555393, "seconds": 345.54854094199254, "violations": [{"solver": "kso", "mode": 23, "subject": "left_ee", "family": "gap", "value": 0.33510452972555393, "unit": "m", "sign": -1.0, "other": "white_box left", "raw": "k=24:terminal:Stage_n_6565_726f626f74_6c6566745f6565_kin_eqs[0]", "attempts": 1}, {"solver": "kso", "mode": 23, "subject": "left_ee", "family": "gap", "value": 0.33130105662992626, "unit": "m", "sign": -1.0, "other": "white_box left", "raw": "k=23:path:Stage_n_6565_726f626f74_6c6566745f6565_kin_eqs[0]", "attempts": 1}, {"solver": "kso", "mode": 2, "subject": "right_ee", "family": "gap", "value": 0.3305547213310145, "unit": "m", "sign": -1.0, "other": "white_box right", "raw": "k=2:path:Stage_n_6565_726f626f74_72696768745f6565_kin_eqs[0]", "attempts": 1}, {"solver": "kso", "mode": 15, "subject": "right upper arm", "family": "collision", "value": 0.10306070002830398, "unit": "m", "sign": 1.0, "other": "torso", "raw": "k=15:path:n_ba1c27301871b1f8b8da3efc849b904a89e124bfc0246c88099703e4a18322e7_distance[0]", "attempts": 1}, {"solver": "kso", "mode": 15, "subject": "right forearm", "family": "collision", "value": 0.09480079184798733, "unit": "m", "sign": 1.0, "other": "torso", "raw": "k=15:path:n_585b757ab34c2bdcdb262830c90caf56f154c45691cee687ee4cbc687136d1fc_distance[0]", "attempts": 1}, {"solver": "kso", "mode": 23, "subject": "white_box", "family": "goal", "value": 0.011039396596859152, "unit": "m", "sign": 1.0, "other": "x", "raw": "k=24:terminal:n_6f626a656374_77686974655f626f78_676f616c5f6578616374[0]", "attempts": 1}, {"solver": "kso", "mode": 15, "subject": "right_ee", "family": "gap", "value": 0.010765528688175374, "unit": "m", "sign": -1.0, "other": "white_box right", "raw": "k=15:path:Stage_n_6565_726f626f74_72696768745f6565_kin_eqs[0]", "attempts": 1}, {"solver": "kso", "mode": 19, "subject": "left_ee", "family": "tilt", "value": 0.01052203335263301, "unit": "rad", "sign": -1.0, "other": "white_box left", "raw": "k=19:path:Stage_n_6565_726f626f74_6c6566745f6565_kin_eqs[1]", "attempts": 1}, {"solver": "kso", "mode": 15, "subject": "left forearm", "family": "collision", "value": 0.010083276652790948, "unit": "m", "sign": 1.0, "other": "white_box", "raw": "k=15:path:n_9c18359b98429b7db0e49026b3fd1dc7b5b002240f45a565743cb7d31575bc21_distance[0]", "attempts": 1}]}, "end_unix": 1797938006.6823292, "stderr": "<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}
+
+Turn 3: Both staged attempts missed the final left-hand contact by about 34 cm. I’ll release the box once the tall table supports it, then test a route that lets the robot descend before picking the box back up. I’ll seed that route with upright box poses and forward-facing robot poses to avoid the large rotations seen in the first carry.
+from lab import *
+import json, pickle, inspect, ik_eval
+from pathlib import Path
+print(inspect.getsource(ik_eval._solve_kso)[-7500:])
+box=task.scene.objects['white_box']; print('BOX',str(box)[:4000]); print('FACES',str(getattr(box,'faces',None))[:3000])
+old={k:[tuple(v) for v in rows] for k,rows in json.loads(Path('/lab/staged0.json').read_text()).items()}
+kin=previous(2,0)
+for i,(r,b) in enumerate(zip(kin['robot_xs'][task.robot_id],kin['obj_xs']['white_box'])): print(i,np.round(r[:7],2),np.round(b[:7],2))
+append_mode(old,left_ee=(),right_ee=())
+ks={k:{n:np.vstack([x,x[-1]]) for n,x in kin[k].items()} for k in ('robot_xs','obj_xs')}
+def save(name,p,s):
+    Path('/lab/t3_'+name+'.json').write_text(json.dumps(p)); Path('/lab/t3_'+name+'.pkl').write_bytes(pickle.dumps(s)); submit(p,kso=s)
+save('released',old,ks)
+p=get_initial_mode(); anchors=[]
+def row(x,z,bx,bz,**kw):
+    append_mode(p,**kw); anchors.append((x,z,bx,bz))
+anchors.append((-1.7,.775,-1.3,.135))
+# Each anchor is the pose at the beginning of the indicated contact interval.
+row(-1.64,.52,-1.3,.135,left_ee=(15,1),right_ee=(17,1))
+row(-1.64,.52,-1.3,.135,white_box=())
+row(-1.60,.70,-1.23,.86,right_sole=())
+row(-1.49,.72,-1.09,.92,right_sole=(1,1))
+row(-1.45,.71,-1.03,.96,left_sole=())
+row(-1.31,.72,-.92,.91,left_sole=(1,1))
+row(-1.30,.72,-.89,.865,white_box=(6,2,1))
+row(-1.30,.72,-.89,.865,left_ee=(),right_ee=())
+row(-1.30,.70,-.89,.865,right_sole=())
+row(-1.12,.86,-.89,.865,right_sole=(2,1))
+row(-1.07,.88,-.89,.865,left_sole=())
+row(-.83,1.43,-.89,.865,left_sole=(2,1))
+# Move across the tabletop with the box, then park it at the far lip.
+row(-.84,1.27,-.88,.865,left_ee=(15,1),right_ee=(17,1))
+row(-.84,1.27,-.88,.865,white_box=())
+row(-.78,1.37,-.52,1.17,white_box=(6,2,1))
+anchors[-1]=(-.78,1.33,-.50,.865)
+row(-.76,1.37,-.50,.865,left_ee=(),right_ee=())
+row(-.74,1.43,-.50,.865,right_sole=())
+row(-.37,.91,-.50,.865,right_sole=(1,1))
+row(-.31,.88,-.50,.865,left_sole=())
+row(-.12,.72,-.50,.865,left_sole=(1,1))
+# Turn to face the box, collect it from the table, and turn forward while stepping.
+row(-.08,.72,-.50,.865,left_ee=(15,1),right_ee=(17,1))
+row(-.08,.72,-.50,.865,white_box=())
+row(-.08,.72,-.47,.96,right_sole=())
+row(.06,.73,-.11,1.03,right_sole=(1,1))
+row(.10,.74,.03,1.04,left_sole=())
+row(.24,.74,.45,1.06,left_sole=(1,1))
+row(.28,.74,.64,1.10,right_sole=())
+row(.48,.75,.86,1.26,right_sole=(1,1))
+row(.50,.75,.89,1.29,left_sole=())
+row(.68,.77,1.06,1.30,left_sole=(1,1))
+row(.70,.788,1.10,1.265,white_box=(6,8,1))
+row(.70,.788,1.10,1.265,left_ee=(),right_ee=())
+# Use a consistent side approach on the second grasp, avoiding a crossed-arm grasp after turning.
+for key,face in [('left_ee',17),('right_ee',15)]:
+    for i in range(21,32): p[key][i]=(face,1)
+q=np.asarray(task.resolved_state.robots[task.robot_id].q,float); A=np.array(anchors+[anchors[-1]])
+r=np.tile(q,(len(A),1)); r[:,0]=A[:,0]; r[:,2]=A[:,1]; b=np.zeros((len(A),7)); b[:,0]=A[:,2]; b[:,2]=A[:,3]; b[:,6]=1
+# Seed the turn during descent. Keep the second grasp uncrossed by turning the box with the robot.
+yaws={17:0.2,18:1.55,19:1.75,20:3.0,21:3.14,22:3.14,23:3.14,24:2.1,25:1.9,26:1.0,27:.85,28:.25}
+for i,t in yaws.items(): r[i,3:7]=[0,0,np.sin(t/2),np.cos(t/2)]
+for i in range(23,len(b)):
+    t=yaws.get(i,0)-np.pi; b[i,3:7]=[0,0,np.sin(t/2),np.cos(t/2)]; b[i,1]=.30*np.sin(t+np.pi)
+s={'robot_xs':{task.robot_id:r},'obj_xs':{'white_box':b}}
+save('parked',p,s)
+Python exit 0 after 0.6s (124=timeout)
+@timed("kso_attempt")
+def _solve_kso(kso_task: Any, cms: Dict[tuple, List[Tuple]], outcome_scorer: Any, *, reference=None) -> Any:
+    """One KSO solve on a prepared task: False if infeasible, else the
+    outcome-scorer cost (0.0 without a scorer)."""
+    from faro.cost.kso_state_ctrl_cost import make_ocp_weights
+    from faro.search.goal import SolverOutcome
+
+    try:
+        kso_task.update_mode_oh_via_tup(cms)
+    except ValueError as e:
+        # faro rejects the schedule itself (e.g. a contact that changes
+        # surface without passing through free). Not a solver verdict:
+        # raise so the message reaches the feedback as a solver error.
+        raise ValueError(f"invalid contact schedule: {e}") from e
+    kso_task.set_fixed_params(weights=make_ocp_weights(kso_task.scene.robots))
+    kso_task.initialize_solver()
+    # faro seeds every state, and linearises every collision pair, at the
+    # initial standing pose. Plans that change support level (onto a table
+    # and down its far side) get a level-aware seed and collisions
+    # re-resolved there instead; otherwise the SQP stays in a basin with the
+    # stepping foot 0.2 m short.
+    if reference is None:
+        kso_warm_start.apply(kso_task, cms)
+    else:
+        import route_reuse
+        data, n = reference
+        route_reuse.install_kso(kso_task, data, n, KSO_PAD)
+    with phase("kso_native"), linear_solves("kso"):
+        status = kso_task.solve(
+            nlp_iters=100,
+            print_stats=False,
+            sqp_iters_per_collision=_SQP_ITERS_PER_COLL,
+            res_ineq_tol=_FEASIBILITY_TOL,
+        )
+    _record_native_timing(kso_task)
+    perf_metrics = kso_task.get_performance_metrics()
+    if status == 1 and perf_metrics["max_violation"] > _FEASIBILITY_TOL:
+        return False
+    if status not in (0, 1):
+        raise ValueError(f"KSO solver returned unsupported status {status}.")
+    if outcome_scorer is None:
+        return 0.0
+    outcome = SolverOutcome(
+        converged=(status == 0),
+        results=kso_task.get_results(),
+        perf_metrics=perf_metrics,
+        scene=kso_task.scene,
+    )
+    return float(outcome_scorer(outcome))
+
+BOX MovableBox(half_extents=(0.1325, 0.1275, 0.135), color=(1.0, 1.0, 1.0, 1.0), contact_types=(1, 2), face_contact_types=mappingproxy({}), mass=1.18)
+FACES None
+0 [-1.7   0.    0.77  0.    0.    0.    1.  ] [-1.3   0.    0.14  0.    0.    0.    1.  ]
+1 [-1.79 -0.04  0.22  0.07  0.21 -0.    0.97] [-1.3   0.    0.14  0.    0.   -0.    1.  ]
+2 [-1.53  0.04  0.65  0.03  0.79 -0.03  0.61] [-1.3   0.    0.13  0.   -0.   -0.    1.  ]
+3 [-1.34  0.1   0.52 -0.02  0.92  0.03  0.4 ] [-1.3  -0.19  0.33  0.48 -0.78 -0.09  0.39]
+4 [-1.38  0.07  0.72 -0.15  0.07  0.04  0.98] [-1.09  0.09  0.93  0.02 -0.65  0.01  0.76]
+5 [-1.25  0.02  0.77 -0.03  0.05 -0.04  1.  ] [-0.95 -0.02  0.95 -0.04 -0.61 -0.04  0.79]
+6 [-1.1   0.08  0.77 -0.02  0.31 -0.16  0.94] [-0.66  0.01  0.87  0.   -0.   -0.33  0.95]
+7 [-1.14  0.14  0.76 -0.09  0.2  -0.04  0.98] [-0.66  0.01  0.87  0.   -0.   -0.33  0.95]
+8 [-1.26  0.05  0.77 -0.05  0.03 -0.04  1.  ] [-0.66  0.01  0.87 -0.    0.   -0.33  0.95]
+9 [-1.09 -0.03  0.85 -0.27 -0.2   0.61  0.71] [-0.66  0.01  0.87  0.    0.   -0.33  0.95]
+10 [-1.04 -0.12  0.81  0.1  -0.65  0.69  0.32] [-0.66  0.01  0.87  0.    0.   -0.33  0.95]
+11 [-0.7  -0.01  1.44 -0.15 -0.07 -0.58  0.79] [-0.66  0.01  0.87  0.    0.   -0.33  0.95]
+12 [-0.59  0.09  1.21 -0.3   0.69 -0.4   0.53] [-0.66  0.01  0.87 -0.    0.   -0.33  0.95]
+13 [-0.58  0.14  1.17  0.39  0.44 -0.56  0.58] [-0.66  0.01  0.87  0.   -0.   -0.33  0.95]
+14 [-0.54  0.11  1.3  -0.5  -0.4  -0.77  0.07] [-0.09 -0.03  1.23  0.71 -0.09  0.38  0.59]
+15 [-0.27 -0.06  0.86  0.34  0.23  0.75  0.52] [-0.08  0.22  1.21 -0.28  0.47  0.73  0.42]
+16 [-0.33 -0.08  0.81  0.36 -0.01  0.84  0.42] [-0.05  0.    0.74 -0.89  0.06 -0.25  0.37]
+17 [-0.1   0.1   0.71 -0.05 -0.19 -0.02  0.98] [-0.08  0.22  1.06 -0.16  0.37  0.05  0.91]
+18 [-0.04  0.1   0.73 -0.04  0.09 -0.11  0.99] [-0.21  0.24  0.94 -0.19 -0.54 -0.18  0.8 ]
+19 [ 0.54  0.07  0.71 -0.18 -0.15  0.09  0.97] [ 0.29  0.29  1.17 -0.34  0.1  -0.13  0.93]
+20 [ 0.58 -0.03  0.72 -0.14 -0.22  0.2   0.94] [ 0.28  0.17  1.13 -0.45  0.05 -0.06  0.89]
+21 [ 0.8   0.15  0.79 -0.01  0.05  0.07  1.  ] [ 1.09 -0.    1.27  0.    0.   -0.34  0.94]
+22 [ 0.71  0.    0.79  0.01  0.12 -0.    0.99] [ 1.09 -0.    1.26  0.   -0.   -0.34  0.94]
+Queued 0000.json
+Queued 0001.json
+
+
+Candidate 0000: {"accepted": false, "scene": "motiondisco.parkour_pick_place_1", "stage": "KSO", "start_unix": 1797938049.5127976, "modes": 23, "discrete": true, "kso": {"passed": false, "max_violation": 0.3370133449152645, "seconds": 108.63613192200137, "violations": [{"solver": "kso", "mode": 22, "subject": "left_ee", "family": "gap", "value": 0.3370133449152645, "unit": "m", "sign": -1.0, "other": "white_box left", "raw": "k=22:path:Stage_n_6565_726f626f74_6c6566745f6565_kin_eqs[0]", "attempts": 1}, {"solver": "kso", "mode": 22, "subject": "left upper arm", "family": "collision", "value": 0.10420426066133948, "unit": "m", "sign": 1.0, "other": "torso", "raw": "k=22:path:n_eff6aa7f87ae41028263d8063f906943f5f793fc718c66c7af192dcfe577df3d_distance[0]", "attempts": 1}, {"solver": "kso", "mode": 22, "subject": "left forearm", "family": "collision", "value": 0.08614397572136354, "unit": "m", "sign": 1.0, "other": "torso", "raw": "k=22:path:n_c76b3d431f7cf68d2a245d11e46b11f8c4df33ae9166105663a52b7035f28d31_distance[0]", "attempts": 1}, {"solver": "kso", "mode": 13, "subject": "right_sole", "family": "drift", "value": 0.072121500842919, "unit": "m", "sign": -1.0, "other": "table_short top", "raw": "k=13:path:Stage_n_6565_726f626f74_72696768745f736f6c65_kin_eqs[5]", "attempts": 1}, {"solver": "kso", "mode": 14, "subject": "left_ee", "family": "tilt", "value": 0.07095713844389415, "unit": "rad", "sign": 1.0, "other": "white_box left", "raw": "k=14:path:Stage_n_6565_726f626f74_6c6566745f6565_kin_eqs[1]", "attempts": 1}, {"solver": "kso", "mode": 16, "subject": "waist", "family": "collision", "value": 0.05872785970322403, "unit": "m", "sign": 1.0, "other": "table_short", "raw": "k=16:path:n_3fa4b6e19dc142beff876e8c69ea750e64895de8edf322c4603d0433ec600f2d_distance[0]", "attempts": 1}, {"solver": "kso", "mode": 14, "subject": "right_ee", "family": "tilt", "value": 0.05834839953833226, "unit": "rad", "sign": -1.0, "other": "white_box right", "raw": "k=14:path:Stage_n_6565_726f626f74_72696768745f6565_kin_eqs[1]", "attempts": 1}, {"solver": "kso", "mode": 14, "subject": "left_ee", "family": "slip", "value": 0.05803387476178146, "unit": "m", "sign": 1.0, "other": "white_box left", "raw": "k=14:path:Stage_n_6565_726f626f74_6c6566745f6565_kin_eqs[4]", "attempts": 1}, {"solver": "kso", "mode": 14, "subject": "left upper arm", "family": "collision", "value": 0.056419597331535815, "unit": "m", "sign": 1.0, "other": "torso", "raw": "k=14:path:n_eff6aa7f87ae41028263d8063f906943f5f793fc718c66c7af192dcfe577df3d_distance[0]", "attempts": 1}, {"solver": "kso", "mode": 15, "subject": "left_ee", "family": "tilt", "value": 0.055331814834868175, "unit": "rad", "sign": 1.0, "other": "white_box left", "raw": "k=15:path:Stage_n_6565_726f626f74_6c6566745f6565_kin_eqs[1]", "attempts": 1}, {"solver": "kso", "mode": 21, "subject": "left_ee", "family": "drift", "value": 0.05388363914739663, "unit": "m", "sign": 1.0, "other": "white_box left", "raw": "k=21:path:Stage_n_6565_726f626f74_6c6566745f6565_kin_eqs[5]", "attempts": 1}, {"solver": "kso", "mode": 14, "subject": "left forearm", "family": "collision", "value": 0.0529604197549131, "unit": "m", "sign": 1.0, "other": "torso", "raw": "k=14:path:n_c76b3d431f7cf68d2a245d11e46b11f8c4df33ae9166105663a52b7035f28d31_distance[0]", "attempts": 1}]}, "end_unix": 1797938158.4120312, "stderr": "<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}
+Candidate 0001: {"accepted": false, "scene": "motiondisco.parkour_pick_place_1", "stage": "KSO", "start_unix": 1797938159.380929, "modes": 33, "discrete": true, "kso": {"passed": false, "max_violation": 0.22480174170098055, "seconds": 116.74914942900068, "violations": [{"solver": "kso", "mode": 11, "subject": "left_sole", "family": "gap", "value": 0.22480174170098055, "unit": "m", "sign": 1.0, "other": "floor surface", "raw": "k=11:path:Stage_n_6565_726f626f74_6c6566745f736f6c65_kin_eqs[0]", "attempts": 1}, {"solver": "kso", "mode": 10, "subject": "left_sole", "family": "gap", "value": 0.22013554018432419, "unit": "m", "sign": 1.0, "other": "floor surface", "raw": "k=10:path:Stage_n_6565_726f626f74_6c6566745f736f6c65_kin_eqs[0]", "attempts": 1}, {"solver": "kso", "mode": 10, "subject": "right_sole", "family": "gap", "value": 0.010575304500644922, "unit": "m", "sign": -1.0, "other": "table_short top", "raw": "k=10:path:Stage_n_6565_726f626f74_72696768745f736f6c65_kin_eqs[0]", "attempts": 1}]}, "end_unix": 1797938276.1641731, "stderr": "<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}
+
+Turn 4: The parked-box route reduced the largest KSO error to 22.5 cm, with both large residuals at the same floor contact during ascent. I’ll reuse the climb poses from the earlier staged runs, testing the unbraced climb first and the hand-braced climb second. Both candidates retain the parked route’s descent and final placement.
+from lab import *
+import json, pickle
+from pathlib import Path
+
+def load_plan(path):
+    return {k:[tuple(v) for v in rows] for k,rows in json.loads(Path(path).read_text()).items()}
+
+park=load_plan('/lab/t3_parked.json')
+base=previous(3,1)
+keys=('robot_xs','obj_xs')
+for j,label in enumerate(('unbraced','braced')):
+    old=load_plan(f'/lab/staged{j}.json')
+    donor=previous(2,j)
+    def regrasp(plan):
+        reached_top=False
+        for i in range(len(plan['left_ee'])):
+            if plan['left_sole'][i]==(2,1) and plan['right_sole'][i]==(2,1): reached_top=True
+            if reached_top and plan['left_ee'][i]==(15,1): return i
+        raise ValueError('missing tabletop regrasp')
+    d=regrasp(old); t=regrasp(park)
+    p={k:old[k][:d]+park[k][t:] for k in park}
+    s={k:{} for k in keys}
+    for k in keys:
+        for name,x in donor[k].items():
+            v=np.asarray(x); w=np.asarray(base[k][name]); arr=np.concatenate([v[:d],w[t:]],axis=0).copy()
+            if k=='obj_xs':
+                # Keep the second route's tabletop pose continuous through the entire parked interval.
+                first=next(i for i,c in enumerate(p['white_box']) if c==(6,2,1))
+                arr[first:d]=w[t]
+            s[k][name]=arr
+    print(label,'splice indices',d,t,'climb and regrasp:')
+    for i in range(max(0,d-7),d+2): print(i,*(p[k][i] for k in ('left_sole','right_sole','left_ee')),np.round(s['robot_xs'][task.robot_id][i,:3],2),np.round(s['obj_xs']['white_box'][i,:3],2))
+    Path(f'/lab/t4_{label}.json').write_text(json.dumps(p)); Path(f'/lab/t4_{label}.pkl').write_bytes(pickle.dumps(s))
+    submit(p,kso=s,warm='pose')
+Python exit 0 after 0.6s (124=timeout)
+unbraced splice indices 12 13 climb and regrasp:
+5 (1, 1) (1, 1) (15, 1) [-1.25  0.02  0.77] [-0.95 -0.02  0.95]
+6 (1, 1) (1, 1) (15, 1) [-1.1   0.08  0.77] [-0.71 -0.11  0.87]
+7 (1, 1) (1, 1) () [-1.14  0.14  0.76] [-0.71 -0.11  0.87]
+8 (1, 1) () () [-1.26  0.05  0.77] [-0.71 -0.11  0.87]
+9 (1, 1) (2, 1) () [-1.09 -0.03  0.85] [-0.71 -0.11  0.87]
+10 () (2, 1) () [-1.04 -0.12  0.81] [-0.71 -0.11  0.87]
+11 (2, 1) (2, 1) () [-0.7  -0.01  1.44] [-0.71 -0.11  0.87]
+12 (2, 1) (2, 1) (15, 1) [-0.73  0.09  1.31] [-0.71 -0.11  0.87]
+13 (2, 1) (2, 1) (15, 1) [-0.7   0.08  1.31] [-0.71 -0.11  0.87]
+Queued 0000.json
+braced splice indices 14 13 climb and regrasp:
+7 (1, 1) (1, 1) () [-1.13 -0.07  0.75] [-0.71 -0.11  0.87]
+8 (1, 1) (1, 1) (2, 1) [-1.23  0.02  0.78] [-0.71 -0.11  0.87]
+9 (1, 1) () (2, 1) [-1.23  0.02  0.78] [-0.71 -0.11  0.87]
+10 (1, 1) (2, 1) (2, 1) [-1.2   0.25  0.8 ] [-0.71 -0.11  0.87]
+11 () (2, 1) (2, 1) [-1.12  0.24  0.77] [-0.71 -0.11  0.87]
+12 (2, 1) (2, 1) (2, 1) [-0.9  -0.13  1.3 ] [-0.71 -0.11  0.87]
+13 (2, 1) (2, 1) () [-0.95  0.11  1.25] [-0.71 -0.11  0.87]
+14 (2, 1) (2, 1) (15, 1) [-0.73  0.09  1.31] [-0.71 -0.11  0.87]
+15 (2, 1) (2, 1) (15, 1) [-0.7   0.08  1.31] [-0.71 -0.11  0.87]
+Queued 0001.json
+
+
+Candidate 0000: {"accepted": false, "scene": "motiondisco.parkour_pick_place_1", "stage": "KSO", "start_unix": 1797938302.1107924, "modes": 32, "discrete": true, "kso": {"passed": false, "max_violation": 0.05171899561457283, "seconds": 113.28491680399748, "violations": [{"solver": "kso", "mode": 18, "subject": "right_sole", "family": "slip", "value": 0.05171899561457283, "unit": "m", "sign": -1.0, "other": "floor surface", "raw": "k=18:path:Stage_n_6565_726f626f74_72696768745f736f6c65_kin_eqs[4]", "attempts": 1}, {"solver": "kso", "mode": 10, "subject": "left_sole", "family": "gap", "value": 0.0499242208476152, "unit": "m", "sign": 1.0, "other": "floor surface", "raw": "k=10:path:Stage_n_6565_726f626f74_6c6566745f736f6c65_kin_eqs[0]", "attempts": 1}, {"solver": "kso", "mode": 9, "subject": "left_sole", "family": "tilt", "value": 0.03423413071753922, "unit": "rad", "sign": -1.0, "other": "floor surface", "raw": "k=9:path:Stage_n_6565_726f626f74_6c6566745f736f6c65_kin_eqs[2]", "attempts": 1}, {"solver": "kso", "mode": 9, "subject": "left_sole", "family": "slip", "value": 0.02765176833071492, "unit": "m", "sign": 1.0, "other": "floor surface", "raw": "k=9:path:Stage_n_6565_726f626f74_6c6566745f736f6c65_kin_eqs[3]", "attempts": 1}, {"solver": "kso", "mode": 9, "subject": "left_sole", "family": "tilt", "value": 0.027053023813778915, "unit": "rad", "sign": -1.0, "other": "floor surface", "raw": "k=9:path:Stage_n_6565_726f626f74_6c6566745f736f6c65_kin_eqs[1]", "attempts": 1}, {"solver": "kso", "mode": 18, "subject": "right_sole", "family": "tilt", "value": 0.026893485670787864, "unit": "rad", "sign": -1.0, "other": "floor surface", "raw": "k=18:path:Stage_n_6565_726f626f74_72696768745f736f6c65_kin_eqs[2]", "attempts": 1}, {"solver": "kso", "mode": 17, "subject": "left_sole", "family": "tilt", "value": 0.02670653964712359, "unit": "rad", "sign": 1.0, "other": "table_short top", "raw": "k=17:path:Stage_n_6565_726f626f74_6c6566745f736f6c65_kin_eqs[1]", "attempts": 1}, {"solver": "kso", "mode": 16, "subject": "left_sole", "family": "drift", "value": 0.025605674820274583, "unit": "m", "sign": 1.0, "other": "table_short top", "raw": "k=16:path:Stage_n_6565_726f626f74_6c6566745f736f6c65_kin_eqs[5]", "attempts": 1}, {"solver": "kso", "mode": 8, "subject": "left_sole", "family": "slip", "value": 0.024932744135478524, "unit": "m", "sign": -1.0, "other": "floor surface", "raw": "k=8:path:Stage_n_6565_726f626f74_6c6566745f736f6c65_kin_eqs[3]", "attempts": 1}, {"solver": "kso", "mode": 17, "subject": "right_sole", "family": "tilt", "value": 0.024757476890334775, "unit": "rad", "sign": -1.0, "other": "floor surface", "raw": "k=17:path:Stage_n_6565_726f626f74_72696768745f736f6c65_kin_eqs[2]", "attempts": 1}, {"solver": "kso", "mode": 18, "subject": "right_sole", "family": "drift", "value": 0.024270929235543644, "unit": "m", "sign": -1.0, "other": "floor surface", "raw": "k=18:path:Stage_n_6565_726f626f74_72696768745f736f6c65_kin_eqs[5]", "attempts": 1}, {"solver": "kso", "mode": 18, "subject": "left_sole", "family": "tilt", "value": 0.019381984353681204, "unit": "rad", "sign": 1.0, "other": "table_short top", "raw": "k=18:path:Stage_n_6565_726f626f74_6c6566745f736f6c65_kin_eqs[1]", "attempts": 1}]}, "end_unix": 1797938415.837864, "stderr": "<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}
+Candidate 0001: {"accepted": false, "scene": "motiondisco.parkour_pick_place_1", "stage": "KSO", "start_unix": 1797938416.671606, "modes": 34, "discrete": true, "kso": {"passed": false, "max_violation": 0.33001788174240293, "seconds": 129.55192166299094, "violations": [{"solver": "kso", "mode": 2, "subject": "right_ee", "family": "gap", "value": 0.33001788174240293, "unit": "m", "sign": -1.0, "other": "white_box right", "raw": "k=2:path:Stage_n_6565_726f626f74_72696768745f6565_kin_eqs[0]", "attempts": 1}, {"solver": "kso", "mode": 20, "subject": "right_sole", "family": "slip", "value": 0.07900581235213983, "unit": "m", "sign": -1.0, "other": "floor surface", "raw": "k=20:path:Stage_n_6565_726f626f74_72696768745f736f6c65_kin_eqs[4]", "attempts": 1}, {"solver": "kso", "mode": 11, "subject": "left_sole", "family": "gap", "value": 0.06514645592201014, "unit": "m", "sign": 1.0, "other": "floor surface", "raw": "k=11:path:Stage_n_6565_726f626f74_6c6566745f736f6c65_kin_eqs[0]", "attempts": 1}, {"solver": "kso", "mode": 19, "subject": "right_sole", "family": "tilt", "value": 0.043675209111119946, "unit": "rad", "sign": -1.0, "other": "floor surface", "raw": "k=19:path:Stage_n_6565_726f626f74_72696768745f736f6c65_kin_eqs[2]", "attempts": 1}, {"solver": "kso", "mode": 20, "subject": "right_sole", "family": "tilt", "value": 0.04228809474627284, "unit": "rad", "sign": -1.0, "other": "floor surface", "raw": "k=20:path:Stage_n_6565_726f626f74_72696768745f736f6c65_kin_eqs[2]", "attempts": 1}, {"solver": "kso", "mode": 20, "subject": "right_sole", "family": "drift", "value": 0.0389227931966546, "unit": "m", "sign": -1.0, "other": "floor surface", "raw": "k=20:path:Stage_n_6565_726f626f74_72696768745f736f6c65_kin_eqs[5]", "attempts": 1}, {"solver": "kso", "mode": 10, "subject": "left_sole", "family": "gap", "value": 0.037898264569049205, "unit": "m", "sign": 1.0, "other": "floor surface", "raw": "k=10:path:Stage_n_6565_726f626f74_6c6566745f736f6c65_kin_eqs[0]", "attempts": 1}, {"solver": "kso", "mode": 18, "subject": "left_sole", "family": "slip", "value": 0.03251299389102513, "unit": "m", "sign": 1.0, "other": "table_short top", "raw": "k=18:path:Stage_n_6565_726f626f74_6c6566745f736f6c65_kin_eqs[4]", "attempts": 1}, {"solver": "kso", "mode": 19, "subject": "left_sole", "family": "gap", "value": 0.02906725228885898, "unit": "m", "sign": 1.0, "other": "table_short top", "raw": "k=19:path:Stage_n_6565_726f626f74_6c6566745f736f6c65_kin_eqs[0]", "attempts": 1}, {"solver": "kso", "mode": 18, "subject": "left_sole", "family": "drift", "value": 0.028605908985761503, "unit": "m", "sign": 1.0, "other": "table_short top", "raw": "k=18:path:Stage_n_6565_726f626f74_6c6566745f736f6c65_kin_eqs[5]", "attempts": 1}, {"solver": "kso", "mode": 20, "subject": "left_sole", "family": "gap", "value": 0.02807078149654496, "unit": "m", "sign": 1.0, "other": "table_short top", "raw": "k=20:path:Stage_n_6565_726f626f74_6c6566745f736f6c65_kin_eqs[0]", "attempts": 1}, {"solver": "kso", "mode": 20, "subject": "left_sole", "family": "tilt", "value": 0.02610192635201311, "unit": "rad", "sign": 1.0, "other": "table_short top", "raw": "k=20:path:Stage_n_6565_726f626f74_6c6566745f736f6c65_kin_eqs[1]", "attempts": 1}]}, "end_unix": 1797938546.2714217, "stderr": "<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}

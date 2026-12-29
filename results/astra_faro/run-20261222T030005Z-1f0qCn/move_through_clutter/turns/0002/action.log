@@ -1,0 +1,51 @@
+robot_xs robot (20, 36)
+base xyz [[ 0.    0.    0.77]
+ [-0.02 -0.    0.78]
+ [ 0.02 -0.01  0.77]
+ [ 0.18  0.02  0.77]
+ [ 0.21  0.06  0.77]
+ [ 0.39  0.05  0.64]
+ [ 1.16  0.2   0.38]
+ [ 1.18  0.21  0.8 ]
+ [ 1.29  0.16  0.77]
+ [ 1.51  0.2   0.69]
+ [ 1.68  0.    0.73]
+ [ 2.    0.    0.77]]
+obj_xs white_box (20, 7)
+obj_xs yellow_box (20, 7)
+Queued 0000.json
+def reference(data, n, terminal):
+    if data is None:
+        return None
+    size = len(data["robot_xs"][task.robot_id])
+    return ((data, ([0, n - 1 + int(terminal)], [0, size - 1])), n)
+
+def optimize(plan, kin, *, to=None, warm="pose", seconds=1., presolve=None,
+             iterations=300, hard_to=True, weights=None):
+    """Full FARO TO. Optional initial trajectories are resampled with the original start pinned."""
+    import to_eval
+    import route_reuse
+    event("optimize_start", plan=json.loads(json.dumps(plan, default=encode)), warm=warm,
+          to_guess=to is not None, hard_to=hard_to, mode_seconds=seconds, iterations=iterations)
+    if warm not in ("pose", "contacts", "velocities", "cold"):
+        raise ValueError("warm must be pose, contacts, velocities or cold")
+    if presolve is None and (to is not None or warm != "cold"):
+        presolve = 0
+    prob = to_eval._build_problem(hard if hard_to else task, plan, nodes_per_mode=20,
+                                  time_per_mode=float(seconds), presolve=presolve, weight_scale=weights)
+    guess = None
+    if to is not None:
+        n = prob.num_modes
+        guess = route_reuse.to_guess(prob, (to, ([0, n], [0, n])))
+    original = to_eval.TO_WARM_START
+    try:
+        to_eval.TO_WARM_START = warm
+        solved = to_eval._solve_problem(prob, guess=guess, max_iters=int(iterations),
+                                        kso_results=None if warm == "cold" else kin, force_seed=True)
+        event("optimize_result", status=solved.status, max_violation=solved.max_violation,
+              iterations=solved.outer_iters)
+        return to_eval._finalize(prob, solved), solved, prob
+    finally:
+        to_eval.TO_WARM_START = original
+
+lab files ['/lab/moto_gen']

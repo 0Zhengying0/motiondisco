@@ -1,0 +1,343 @@
+ROB: nq=36 nv=35 nj=29 n_act=29
+joint names[2:]: ['left_hip_pitch_joint', 'left_hip_roll_joint', 'left_hip_yaw_joint', 'left_knee_joint', 'left_ankle_pitch_joint', 'left_ankle_roll_joint', 'right_hip_pitch_joint', 'right_hip_roll_joint', 'right_hip_yaw_joint', 'right_knee_joint', 'right_ankle_pitch_joint', 'right_ankle_roll_joint', 'waist_yaw_joint', 'waist_roll_joint', 'waist_pitch_joint', 'left_shoulder_pitch_joint', 'left_shoulder_roll_joint', 'left_shoulder_yaw_joint', 'left_elbow_joint', 'left_wrist_roll_joint', 'left_wrist_pitch_joint', 'left_wrist_yaw_joint', 'right_shoulder_pitch_joint', 'right_shoulder_roll_joint', 'right_shoulder_yaw_joint', 'right_elbow_joint', 'right_wrist_roll_joint', 'right_wrist_pitch_joint', 'right_wrist_yaw_joint']
+tau_max: [88.0, 139.0, 88.0, 139.0, 50.0, 50.0, 88.0, 139.0, 88.0, 139.0, 50.0, 50.0, 88.0, 50.0, 50.0, 25.0, 25.0, 25.0, 25.0, 25.0, 5.0, 5.0, 25.0, 25.0, 25.0, 25.0, 25.0, 5.0, 5.0]
+vel_max: [32.0, 20.0, 32.0, 20.0, 30.0, 30.0, 32.0, 20.0, 32.0, 20.0, 30.0, 30.0, 32.0, 30.0, 30.0, 37.0, 37.0, 37.0, 37.0, 37.0, 22.0, 22.0, 37.0, 37.0, 37.0, 37.0, 37.0, 22.0, 22.0]
+patch_ees: {'left_sole': [0.05, 0.026, 0.13, 0.026], 'right_sole': [0.05, 0.026, 0.13, 0.026], 'left_ee': [0.0175, 0.0175, 0.0175, 0.0175], 'right_ee': [0.0175, 0.0175, 0.0175, 0.0175]}
+
+=== ROB_CONSTR_FACTORY (lines 1-145) ===
+rcf:  1: import casadi
+rcf:  2: 
+rcf:  3: from dataclasses import dataclass
+rcf:  4: from abc import ABC, abstractmethod
+rcf:  5: 
+rcf:  6: from faro.ocp.moto_contact.force_constr_funcs import (
+rcf:  7:     sliding_patch_friction,
+rcf:  8:     zero_wrench_int_switch,
+rcf:  9:     ee_patch_env_force_constr,
+rcf: 10: )
+rcf: 11: 
+rcf: 12: from faro.ocp.moto_contact.kin_constr_funcs import plane_bounded_plane_res_param
+rcf: 13: 
+rcf: 14: 
+rcf: 15: @dataclass
+rcf: 16: class RobConstraintVars:
+rcf: 17:     """V_i_ee is WORLD; W_rob is world-aligned [force, moment] about p_i_ee."""
+rcf: 18:     p_i_ee: casadi.SX
+rcf: 19:     R_i_ee: casadi.SX
+rcf: 20:     V_i_ee: casadi.SX
+rcf: 21:     p_n_ee: casadi.SX
+rcf: 22:     R_n_ee: casadi.SX
+rcf: 23:     p_bnds: casadi.SX
+rcf: 24:     W_rob: casadi.SX
+rcf: 25:     active: casadi.SX
+rcf: 26:     is_int_switch: casadi.SX
+rcf: 27: 
+rcf: 28: @dataclass
+rcf: 29: class EnvConstraintVars:
+rcf: 30:     """Target geometry in world coordinates and WORLD spatial twist fp_V."""
+rcf: 31:     fp_p: casadi.SX
+rcf: 32:     fp_R: casadi.SX
+rcf: 33:     fp_V: casadi.SX
+rcf: 34:     fp_pn: casadi.SX
+rcf: 35:     fp_Rn: casadi.SX
+rcf: 36:     fp_bnds: casadi.SX
+rcf: 37:     mu: casadi.SX
+rcf: 38:     containment_margin: casadi.SX = 0.05
+rcf: 39: 
+rcf: 40: 
+rcf: 41: class BaseContactConstraint(ABC):
+rcf: 42:     def __init__(self):
+rcf: 43:         self.has_kin_eqs = False
+rcf: 44:         self.has_kin_ineqs = False
+rcf: 45:         self.has_ctrl_eqs = False
+rcf: 46:         self.has_ctrl_ineqs = False
+rcf: 47: 
+rcf: 48:     @abstractmethod
+rcf: 49:     def get_kin_eqs(self, vars: RobConstraintVars,
+rcf: 50:                     env_vars: EnvConstraintVars) -> casadi.SX:
+rcf: 51:         """
+rcf: 52:         Return a CasADi SX vector that must be driven to 0.
+rcf: 53:         """
+rcf: 54:         pass
+rcf: 55: 
+rcf: 56:     @abstractmethod
+rcf: 57:     def get_kin_ineqs(self, vars: RobConstraintVars,
+rcf: 58:                       env_vars: EnvConstraintVars) -> casadi.SX:
+rcf: 59:         """
+rcf: 60:         Return a CasADi SX vector g(x) such that g(x) >= 0.
+rcf: 61:         """
+rcf: 62:         pass
+rcf: 63: 
+rcf: 64:     @abstractmethod
+rcf: 65:     def get_ctrl_eqs(self, vars: RobConstraintVars,
+rcf: 66:                      env_vars: EnvConstraintVars) -> casadi.SX:
+rcf: 67:         """
+rcf: 68:         Return a CasADi SX vector that must be driven to 0.
+rcf: 69:         """
+rcf: 70:         pass
+rcf: 71: 
+rcf: 72:     @abstractmethod
+rcf: 73:     def get_ctrl_ineqs(self, vars: RobConstraintVars,
+rcf: 74:                        env_vars: EnvConstraintVars) -> casadi.SX:
+rcf: 75:         """
+rcf: 76:         Return a CasADi SX vector g(x) such that g(x) >= 0.
+rcf: 77:         """
+rcf: 78:         pass
+rcf: 79: 
+rcf: 80: class RobotPatchEnvPatchConstraint(BaseContactConstraint):
+rcf: 81:     def __init__(self):
+rcf: 82:         super().__init__()
+rcf: 83: 
+rcf: 84:         self.has_kin_eqs    = True
+rcf: 85:         self.has_kin_ineqs  = True
+rcf: 86:         self.has_ctrl_eqs   = True
+rcf: 87:         self.has_ctrl_ineqs = True
+rcf: 88:         
+rcf: 89:         self.stick_bounded_plane_func = plane_bounded_plane_res_param(parameterized_margin=True)
+rcf: 90: 
+rcf: 91:         self.stick_fric_func = ee_patch_env_force_constr()
+rcf: 92: 
+rcf: 93:         self.zero_wrench_int_switch = zero_wrench_int_switch()
+rcf: 94:         self.sliding_fric_func = sliding_patch_friction()
+rcf: 95: 
+rcf: 96:     def get_kin_constraints(self, vars: RobConstraintVars,
+rcf: 97:                     env_vars: EnvConstraintVars):
+rcf: 98: 
+rcf: 99:         stick_plane_res, stick_plane_ineq = self.stick_bounded_plane_func(
+rcf:100:             vars.p_i_ee,
+rcf:101:             vars.R_i_ee,
+rcf:102:             vars.p_n_ee,
+rcf:103:             vars.R_n_ee,
+rcf:104:             vars.p_bnds,
+rcf:105:             env_vars.fp_p,
+rcf:106:             env_vars.fp_R,
+rcf:107:             env_vars.fp_pn,
+rcf:108:             env_vars.fp_Rn,
+rcf:109:             env_vars.fp_bnds,
+rcf:110:             vars.active,
+rcf:111:             env_vars.containment_margin
+rcf:112:         )
+rcf:113: 
+rcf:114:         return stick_plane_res, stick_plane_ineq
+rcf:115: 
+rcf:116:     def get_kin_eqs(self, vars: RobConstraintVars, env_vars: EnvConstraintVars):
+rcf:117:         return self.get_kin_constraints(vars, env_vars)[0]
+rcf:118: 
+rcf:119:     def get_kin_ineqs(self, vars: RobConstraintVars, env_vars: EnvConstraintVars):
+rcf:120:         return self.get_kin_constraints(vars, env_vars)[1]
+rcf:121: 
+rcf:122:     def get_sliding_kin_eqs(self, vars: RobConstraintVars, env_vars: EnvConstraintVars):
+rcf:123:         # Keep normal contact and tilt; in-plane translation and yaw may change.
+rcf:124:         return self.get_kin_constraints(vars, env_vars)[0][2:5]
+rcf:125:             
+rcf:126:     def get_ctrl_eqs(self, vars: RobConstraintVars,
+rcf:127:                      env_vars: EnvConstraintVars) -> casadi.SX:
+rcf:128:         return self.get_wrench_eqs(vars, env_vars)
+rcf:129: 
+rcf:130:     def get_wrench_eqs(self, vars: RobConstraintVars, env_vars: EnvConstraintVars):
+rcf:131:         return self.zero_wrench_int_switch(vars.W_rob, vars.is_int_switch)
+rcf:132: 
+rcf:133:     def get_sliding_constraints(self, vars: RobConstraintVars, env_vars: EnvConstraintVars):
+rcf:134:         return self.sliding_fric_func(vars.p_i_ee, env_vars.fp_R,
+rcf:135:             vars.V_i_ee, env_vars.fp_V, vars.W_rob[:3], env_vars.mu)
+rcf:136: 
+rcf:137:     def get_ctrl_ineqs(self, vars: RobConstraintVars,
+rcf:138:                     env_vars: EnvConstraintVars) -> casadi.SX:
+rcf:139:         return self.get_wrench_ineqs(vars, env_vars)
+rcf:140: 
+rcf:141:     def get_wrench_ineqs(self, vars: RobConstraintVars, env_vars: EnvConstraintVars):
+rcf:142:         return self.stick_fric_func(vars.p_i_ee,
+rcf:143:                                      vars.R_i_ee,
+rcf:144:                                      vars.p_bnds,
+rcf:145:                                      env_vars.fp_p,
+
+=== TO_EVAL (lines 240-390) ===
+te:240:         (the physical check knows nothing about the task goal)."""
+te:241:         return (self.converged or self.physically_valid) and self.goal_met
+te:242: 
+te:243:     @property
+te:244:     def effective_max_violation(self) -> float:
+te:245:         """Violation used for scoring: the solver's for a converged solve;
+te:246:         for a physically valid one, the physical check's worst metric
+te:247:         relative to its threshold, scaled to the feasibility tolerance
+te:248:         (TO_FEASIBILITY_TOL, so it never exceeds a converged solve's);
+te:249:         otherwise the solver's."""
+te:250:         if self.converged or not self.physically_valid:
+te:251:             return self.max_constraint_violation
+te:252:         import trajectory_check
+te:253: 
+te:254:         return TO_FEASIBILITY_TOL * trajectory_check.normalized(self.physical["worst"])
+te:255: 
+te:256: 
+te:257: def to_mode(task: TaskContext) -> str:
+te:258:     """The TO treatment of the task's terminal goal: soft / hard / off."""
+te:259:     return task.terminal_goal.to if task.terminal_goal is not None else "off"
+te:260: 
+te:261: 
+te:262: def goal_check(task: Any, results: Mapping[str, Any], slack: Optional[float] = None,
+te:263:                error_fn: Optional[Callable[[Any, np.ndarray], np.ndarray]] = None) -> Optional[Dict[str, Any]]:
+te:264:     """The trajectory's final state against every target of the task's
+te:265:     terminal goal, with the solver's own residual (faro's target error:
+te:266:     position, rotation log in the target frame, joints) and the targets'
+te:267:     componentwise TO tolerances. ``met`` allows ``slack`` (default
+te:268:     TO_FEASIBILITY_TOL, the primal residual at which a solve counts as
+te:269:     converged) beyond the tolerance, so a trajectory that did not converge
+te:270:     is held to the same standard as one that did. None when the task has
+te:271:     no terminal goal or no target could be checked; never raises."""
+te:272:     goal = getattr(task, "terminal_goal", None)
+te:273:     if goal is None:
+te:274:         return None
+te:275:     if error_fn is None:
+te:276:         try:
+te:277:             from faro.search.goal import _target_error as error_fn
+te:278:         except Exception as e:  # noqa: BLE001
+te:279:             print(f"[to_eval] goal check unavailable: {type(e).__name__}: {e}", flush=True)
+te:280:             return None
+te:281:     slack = TO_FEASIBILITY_TOL if slack is None else float(slack)
+te:282:     targets: Dict[str, Dict[str, Any]] = {}
+te:283:     for key, group in (("obj_xs", getattr(goal, "objects", None) or {}),
+te:284:                        ("robot_xs", getattr(goal, "robots", None) or {})):
+te:285:         states = results.get(key) or {}
+te:286:         for name, target in group.items():
+te:287:             try:
+te:288:                 state = np.asarray(states[name], dtype=float)[-1]
+te:289:                 err = np.abs(np.asarray(error_fn(target, state), dtype=float).reshape(-1))
+te:290:                 tol = np.asarray(target.tolerance("to"), dtype=float).reshape(-1)
+te:291:                 excess = np.maximum(err - tol, 0.0)
+te:292:             except Exception as e:  # noqa: BLE001 - diagnostics only
+te:293:                 print(f"[to_eval] goal check of {name} failed: {type(e).__name__}: {e}", flush=True)
+te:294:                 continue
+te:295:             rec: Dict[str, Any] = {"excess": round(float(excess.max(initial=0.0)), 4),
+te:296:                                    "position_error": round(float(np.linalg.norm(err[:3])), 4),
+te:297:                                    "position_tolerance": round(float(tol[:3].max(initial=0.0)), 4)}
+te:298:             if err.size >= 6:
+te:299:                 rec["rotation_error"] = round(float(np.linalg.norm(err[3:6])), 4)
+te:300:                 rec["rotation_tolerance"] = round(float(tol[3:6].max(initial=0.0)), 4)
+te:301:             if err.size > 6:
+te:302:                 rec["joint_error"] = round(float(err[6:].max()), 4)
+te:303:             targets[name] = rec
+te:304:     if not targets:
+te:305:         return None
+te:306:     worst = max(t["excess"] for t in targets.values())
+te:307:     return {"mode": getattr(goal, "to", "off"), "met": bool(worst <= slack), "slack": slack,
+te:308:             "excess": worst, "targets": targets}
+te:309: 
+te:310: 
+te:311: def scale_weights(weights: Dict[str, Any], scale: Mapping[str, float]) -> Dict[str, Any]:
+te:312:     """Multiply named cost-weight entries in place and return *weights*.
+te:313: 
+te:314:     A key may name a shared top-level entry (object / time weights) or a
+te:315:     per-robot entry under ``weights["robots"][robot_id]`` (e.g.
+te:316:     ``state_cost_W``); per-robot keys are scaled for every robot.
+te:317:     Unknown keys raise ``KeyError`` rather than silently doing nothing.
+te:318:     """
+te:319:     for key, factor in scale.items():
+te:320:         hit = False
+te:321:         if key in weights and key != "robots":
+te:322:             weights[key] = weights[key] * factor
+te:323:             hit = True
+te:324:         for robot_weights in weights.get("robots", {}).values():
+te:325:             if key in robot_weights:
+te:326:                 robot_weights[key] = robot_weights[key] * factor
+te:327:                 hit = True
+te:328:         if not hit:
+te:329:             raise KeyError(f"unknown TO cost weight {key!r}")
+te:330:     return weights
+te:331: 
+te:332: 
+te:333: def _goal_suffix(task: TaskContext) -> str:
+te:334:     """'' when TO has no terminal goal (the original cache names), else
+te:335:     '_to<mode>'."""
+te:336:     mode = getattr(task.terminal_goal, "to", "off") if task.terminal_goal is not None else "off"
+te:337:     return "" if mode == "off" else f"_to{mode}"
+te:338: 
+te:339: 
+te:340: MOTO_GEN = "moto_gen"   # faro's MotoBuildConfig.code_gen_path (relative to the cwd)
+te:341: 
+te:342: 
+te:343: def codegen_name(task: TaskContext, name_suffix: str = "") -> Tuple[str, str]:
+te:344:     """(scene part, suffix) of a TO problem's moto codegen folder
+te:345:     ``<scene><goal suffix><suffix>``."""
+te:346:     return task.scene.name.replace(".", "_"), _goal_suffix(task) + name_suffix
+te:347: 
+te:348: 
+te:349: def _seed_codegen(base: str, rest: str, root: str = MOTO_GEN) -> Optional[str]:
+te:350:     """Create ``root/<base><rest>`` from the newest per-horizon folder of
+te:351:     the same problem (``<base>_<nodes><rest>``, the layout before per-scene
+te:352:     folders) so already compiled functions are not rebuilt; moto's hash check
+te:353:     recompiles only functions whose code changed. Returns the source folder."""
+te:354:     import re
+te:355:     import shutil
+te:356: 
+te:357:     dst = os.path.join(root, base + rest)
+te:358:     if os.path.isdir(dst) or not os.path.isdir(root):
+te:359:         return None
+te:360:     pat = re.compile(rf"^{re.escape(base)}_\d+{re.escape(rest)}$")
+te:361:     cands = [os.path.join(root, d) for d in os.listdir(root) if pat.match(d)
+te:362:              and os.path.isdir(os.path.join(root, d, ".moto_artifacts"))]
+te:363:     if not cands:
+te:364:         return None
+te:365:     src = max(cands, key=os.path.getmtime)
+te:366:     try:
+te:367:         shutil.copytree(src, dst, ignore=shutil.ignore_patterns("*.lock"))
+te:368:         print(f"[to_eval] codegen cache {dst} seeded from {src}", flush=True)
+te:369:         return src
+te:370:     except OSError as e:
+te:371:         print(f"[to_eval] codegen seed from {src} failed: {e}", flush=True)
+te:372:         shutil.rmtree(dst, ignore_errors=True)
+te:373:         return None
+te:374: 
+te:375: 
+te:376: @timed("to")
+te:377: def solve_to(
+te:378:     task: TaskContext,
+te:379:     plan: Dict[str, List[Tuple]],
+te:380:     *,
+te:381:     nodes_per_mode: int = NODES_PER_MODE,
+te:382:     time_per_mode: float = TIME_PER_MODE,
+te:383:     weight_scale: Optional[Mapping[str, float]] = None,
+te:384:     kso_results: Optional[Mapping[str, Any]] = None,
+te:385:     segment_modes: Optional[int] = None,
+te:386: ) -> ToSolve:
+te:387:     """Build, solve and score the TO problem for a flat-channel *plan*.
+te:388: 
+te:389:     ``results`` additionally carries ``step_ts`` (per-node durations
+te:390:     ``dt_traj[i] * t_scale[i]``) so replays reproduce the optimizer's
+
+=== 0006/0000 ALL 20 MODES ===
+m= 0 LS=[1, 1] RS=[1, 1] LE=[]     RE=[]     C=[6, 1, 1] ts=1.26 | Kr=[-0.03 -0.    0.78] Tr=[-0.06  0.07  0.78] KC=[0.4  0.   0.15] TC=[0.4  0.   0.15] | LE=  0.0 RE=  0.0 LS=198.6 RS=202.9 pwr= -3.73(right_wrist_pitch_joint) qex=-0.151
+m= 1 LS=[1, 1] RS=[]     LE=[]     RE=[]     C=[6, 1, 1] ts=1.30 | Kr=[-0.02  0.03  0.78] Tr=[0.02 0.11 0.81] KC=[0.4  0.   0.15] TC=[0.4  0.   0.15] | LE=  0.0 RE=  0.0 LS=462.5 RS=  0.0 pwr= -4.60(left_wrist_pitch_joint) qex=-0.126
+m= 2 LS=[]     RS=[1, 1] LE=[]     RE=[]     C=[6, 1, 1] ts=1.12 | Kr=[-0.02  0.13  0.77] Tr=[-0.14  0.02  0.74] KC=[0.4  0.   0.15] TC=[0.4  0.   0.15] | LE=  0.0 RE=  0.0 LS=  0.0 RS=428.5 pwr= -4.67(left_wrist_pitch_joint) qex=-0.106
+m= 3 LS=[1, 1] RS=[1, 1] LE=[]     RE=[]     C=[6, 1, 1] ts=1.48 | Kr=[ 0.01 -0.04  0.52] Tr=[-0.13 -0.04  0.18] KC=[0.4  0.   0.15] TC=[0.4  0.   0.15] | LE=  0.0 RE=  0.0 LS=367.5 RS=315.9 pwr= -2.95(right_wrist_yaw_joint) qex=-0.015
+m= 4 LS=[1, 1] RS=[1, 1] LE=[15, 1] RE=[17, 1] C=[6, 1, 1] ts=1.20 | Kr=[-0.05 -0.03  0.46] Tr=[0.   0.01 0.11] KC=[0.4  0.   0.15] TC=[0.4  0.   0.15] | LE=198.3 RE=160.4 LS=256.7 RS=312.1 pwr=  1.15(right_shoulder_pitch_joint) qex= 0.002
+m= 5 LS=[1, 1] RS=[1, 1] LE=[15, 1] RE=[17, 1] C=[]       ts=1.60 | Kr=[0.04 0.15 0.77] Tr=[-0.29 -0.09  0.63] KC=[0.37 0.2  0.75] TC=[-0.6  -0.24  1.16] | LE=149.3 RE=149.4 LS=252.7 RS=343.5 pwr= -0.34(left_elbow_joint) qex= 0.002
+m= 6 LS=[1, 1] RS=[]     LE=[15, 1] RE=[17, 1] C=[]       ts=1.52 | Kr=[0.07 0.03 0.73] Tr=[-0.19 -0.2   0.76] KC=[0.4  0.   0.77] TC=[-0.38 -0.19  1.34] | LE=110.5 RE=111.6 LS=462.2 RS=  0.0 pwr= -1.54(right_wrist_pitch_joint) qex= 0.001
+m= 7 LS=[]     RS=[1, 1] LE=[15, 1] RE=[17, 1] C=[]       ts=1.27 | Kr=[ 0.32 -0.05  0.78] Tr=[0.1  0.01 0.78] KC=[ 0.6  -0.12  0.97] TC=[ 0.01 -0.13  1.26] | LE=131.3 RE=133.5 LS=  0.0 RS=429.5 pwr= -0.18(right_wrist_pitch_joint) qex= 0.002
+m= 8 LS=[1, 1] RS=[1, 1] LE=[15, 1] RE=[17, 1] C=[]       ts=1.51 | Kr=[ 0.54 -0.01  0.77] Tr=[0.31 0.07 0.75] KC=[ 0.99 -0.01  0.88] TC=[ 0.9  -0.04  0.98] | LE= 81.3 RE= 86.1 LS=198.7 RS=223.1 pwr= -1.78(left_wrist_yaw_joint) qex=-0.005
+m= 9 LS=[1, 1] RS=[1, 1] LE=[15, 1] RE=[17, 1] C=[6, 2, 1] ts=1.25 | Kr=[ 0.54 -0.01  0.77] Tr=[0.31 0.07 0.74] KC=[ 0.99 -0.01  0.88] TC=[ 0.95 -0.04  0.88] | LE= 79.7 RE=129.7 LS=103.4 RS=215.0 pwr= -0.66(left_shoulder_roll_joint) qex=-0.011
+m=10 LS=[1, 1] RS=[1, 1] LE=[]     RE=[]     C=[6, 2, 1] ts=1.39 | Kr=[ 0.32 -0.05  0.77] Tr=[0.17 0.13 0.73] KC=[ 0.99 -0.01  0.88] TC=[ 0.95 -0.04  0.88] | LE=  0.0 RE=  0.0 LS=186.2 RS=281.5 pwr= -3.84(left_wrist_yaw_joint) qex=-0.007
+m=11 LS=[1, 1] RS=[]     LE=[]     RE=[]     C=[6, 2, 1] ts=1.31 | Kr=[0.37 0.01 0.81] Tr=[0.23 0.33 0.81] KC=[ 0.99 -0.01  0.88] TC=[ 0.95 -0.04  0.88] | LE=  0.0 RE=  0.0 LS=395.2 RS=  0.0 pwr= -4.52(right_wrist_pitch_joint) qex=-0.007
+m=12 LS=[1, 1] RS=[2, 1] LE=[]     RE=[]     C=[6, 2, 1] ts=1.24 | Kr=[0.38 0.01 0.82] Tr=[0.36 0.34 0.81] KC=[ 0.99 -0.01  0.88] TC=[ 0.95 -0.04  0.88] | LE=  0.0 RE=  0.0 LS=548.0 RS=128.6 pwr= -3.43(left_wrist_pitch_joint) qex=-0.000
+m=13 LS=[]     RS=[2, 1] LE=[]     RE=[]     C=[6, 2, 1] ts=1.35 | Kr=[0.47 0.   1.39] Tr=[0.84 0.39 1.51] KC=[ 0.99 -0.01  0.88] TC=[ 0.95 -0.04  0.88] | LE=  0.0 RE=  0.0 LS=  0.0 RS=439.3 pwr= -3.74(right_wrist_pitch_joint) qex=-0.026
+m=14 LS=[2, 1] RS=[2, 1] LE=[]     RE=[]     C=[6, 2, 1] ts=1.04 | Kr=[0.47 0.   1.39] Tr=[0.97 0.48 1.5 ] KC=[ 0.99 -0.01  0.88] TC=[ 0.95 -0.04  0.88] | LE=  0.0 RE=  0.0 LS=257.5 RS=207.5 pwr= -4.63(right_wrist_pitch_joint) qex=-0.169
+m=15 LS=[2, 1] RS=[]     LE=[]     RE=[]     C=[6, 2, 1] ts=1.32 | Kr=[0.49 0.16 1.47] Tr=[1.03 0.39 1.53] KC=[ 0.99 -0.01  0.88] TC=[ 0.95 -0.04  0.88] | LE=  0.0 RE=  0.0 LS=448.6 RS=  0.0 pwr= -4.67(right_wrist_pitch_joint) qex=-0.143
+m=16 LS=[2, 1] RS=[14, 1] LE=[]     RE=[]     C=[6, 2, 1] ts=1.03 | Kr=[0.49 0.16 1.47] Tr=[0.98 0.21 1.49] KC=[ 0.99 -0.01  0.88] TC=[ 0.95 -0.04  0.88] | LE=  0.0 RE=  0.0 LS=314.2 RS=225.9 pwr= -4.54(left_wrist_pitch_joint) qex=-0.013
+m=17 LS=[]     RS=[14, 1] LE=[]     RE=[]     C=[6, 2, 1] ts=1.40 | Kr=[0.79 0.01 1.78] Tr=[ 1.   -0.02  1.8 ] KC=[ 0.99 -0.01  0.88] TC=[ 0.95 -0.04  0.88] | LE=  0.0 RE=  0.0 LS=  0.0 RS=413.5 pwr= -4.27(right_wrist_pitch_joint) qex=-0.013
+m=18 LS=[14, 1] RS=[14, 1] LE=[]     RE=[]     C=[6, 2, 1] ts=1.20 | Kr=[0.98 0.01 1.82] Tr=[0.97 0.01 1.83] KC=[ 0.99 -0.01  0.88] TC=[ 0.95 -0.04  0.88] | LE=  0.0 RE=  0.0 LS=220.8 RS=211.0 pwr= -4.22(left_wrist_yaw_joint) qex=-0.089
+m=19 LS=[14, 1] RS=[14, 1] LE=[9, 1] RE=[11, 1] C=[6, 2, 1] ts=1.05 | Kr=[0.99 0.   1.82] Tr=[0.99 0.   1.84] KC=[ 0.99 -0.01  0.88] TC=[ 0.95 -0.04  0.88] | LE= 87.2 RE= 94.5 LS=201.9 RS=194.6 pwr= -2.81(right_shoulder_roll_joint) qex=-0.022
+
+=== MODES 4-7 WRENCH DETAIL (RE & LE min/max) ===
+m=4 RE min=[-45.65, -160.4, 0.0, -1.31, 0.0, 0.0] max=[0.0, 0.0, 73.67, 1.0, 3.8, 0.98]
+m=4 LE min=[-17.75, 0.0, 0.0, -2.37, 0.0, -1.36] max=[26.57, 198.28, 76.6, 0.0, 6.19, 0.0]
+m=5 RE min=[-4.91, -114.93, -84.35, -6.12, -2.32, -0.15] max=[121.86, 149.36, 17.37, 3.15, 3.22, 4.68]
+m=5 LE min=[-116.65, -149.31, -46.96, -3.76, -1.47, -2.91] max=[0.08, 124.93, 65.32, 2.43, 1.93, 0.63]
+m=6 RE min=[-1.25, -83.35, 18.1, 0.14, -0.97, -0.85] max=[103.29, 111.57, 67.73, 0.97, 0.68, 0.9]
+m=6 LE min=[-110.45, -100.0, -91.91, -0.55, -0.95, -0.7] max=[-10.48, 86.37, -33.6, 1.89, 1.49, 0.87]
+m=7 RE min=[-66.23, -133.48, -68.91, -1.57, -2.49, -2.11] max=[57.85, -40.1, 24.12, 1.02, 2.61, -0.4]
+m=7 LE min=[-49.77, 47.08, -43.81, -0.39, -2.49, -0.1] max=[60.42, 131.29, 45.4, 1.0, -0.28, 1.04]
+
+=== 0006/0000 SOLVER LOG (iter 0..5, 65..72, last 10) ===
+   0: [AcadosBuildConfig] Missing build artifacts for 'n_6b736f_6d6f74696f6e646973636f2e62616e616e615f7265616c_3230_68617264_e470977ad04c8028' while force_recompile=False. Enabling recompilation.
+   1: KSO {'passed': True, 'max_violation': 0.0063503168100364615, 'seconds': 32.29524248896632, 'violations': []}
+   2: TO {'status': 1, 'fail_reason': '', 'outer_iters': 300, 'stalled': False, 'best_outer_iter': 68, 'rescues': 0, 'best_prim': 10.216221135629768, 'max_violation': 7.392567759066324, 'total_violation': 1555.5884380903794, 'cost': 611.4254570578745, 'build_s': 2169.1981110572815, 'solve_s': 1065.2191259860992, 'seconds': 3234.668609259068, 'violations': [{'solver': 'to', 'mode': 4, 'subject': 'right_ee', 'family': 'friction', 'value': 7.392567759066324, 'unit': 'N', 'sign': 1.0, 'other': 'crate right', 'raw': 'n_6565_726f626f74_72696768745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 7, 'subject': 'robot', 'family': 'torque', 'value': 6.409761127878163, 'unit': 'N·m', 'sign': 1.0, 'other': '', 'raw': 'n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73', 'attempts': 1}, {'solver': 'to', 'mode': 7, 'subject': 'robot', 'family': 'torque', 'value': 6.301579873567562, 'unit': 'N·m', 'sign': 1.0, 'other': '', 'raw': 'n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567', 'attempts': 1}, {'solver': 'to', 'mode': 4, 'subject': 'right_ee', 'family': 'friction', 'value': 6.232835934520779, 'unit': 'N', 'sign': 1.0, 'other': 'crate right', 'raw': 'n_6565_726f626f74_72696768745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 4, 'subject': 'right_ee', 'family': 'friction', 'value': 6.215582453004998, 'unit': 'N', 'sign': 1.0, 'other': 'crate right', 'raw': 'n_6565_726f626f74_72696768745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 4, 'subject': 'right_ee', 'family': 'friction', 'value': 6.132103145944583, 'unit': 'N', 'sign': 1.0, 'other': 'crate right', 'raw': 'n_6565_726f626f74_72696768745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 6, 'subject': 'right_ee', 'family': 'friction', 'value': 5.030670885663362, 'unit': 'N', 'sign': 1.0, 'other': 'crate right', 'raw': 'n_6565_726f626f74_72696768745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 6, 'subject': 'right_ee', 'family': 'friction', 'value': 4.896596177142179, 'unit': 'N', 'sign': 1.0, 'other': 'crate right', 'raw': 'n_6565_726f626f74_72696768745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 7, 'subject': 'right_ee', 'family': 'friction', 'value': 4.520314540403151, 'unit': 'N', 'sign': 1.0, 'other': 'crate right', 'raw': 'n_6565_726f626f74_72696768745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 4, 'subject': 'right_ee', 'family': 'friction', 'value': 4.5089655486511475, 'unit': 'N', 'sign': 1.0, 'other': 'crate right', 'raw': 'n_6565_726f626f74_72696768745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 5, 'subject': 'right_ee', 'family': 'friction', 'value': 4.114313285163675, 'unit': 'N', 'sign': 1.0, 'other': 'crate right', 'raw': 'n_6565_726f626f74_72696768745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 4, 'subject': 'robot', 'family': 'torque', 'value': 3.9894601249474277, 'unit': 'N·m', 'sign': 1.0, 'other': '', 'raw': 'n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567', 'attempts': 1}], 'passed': False}
+   3: {"accepted": false, "scene": "motiondisco.banana_real", "stage": "TO", "start_unix": 1798440589.2128012, "modes": 20, "discrete": true, "kso": {"passed": true, "max_violation": 0.0063503168100364615, "seconds": 32.29524248896632, "violations": []}, "to": {"status": 1, "fail_reason": "", "outer_iters": 300, "stalled": false, "best_outer_iter": 68, "rescues": 0, "best_prim": 10.216221135629768, "max_violation": 7.392567759066324, "total_violation": 1555.5884380903794, "cost": 611.4254570578745, "build_s": 2169.1981110572815, "solve_s": 1065.2191259860992, "seconds": 3234.668609259068, "violations": [{"solver": "to", "mode": 4, "subject": "right_ee", "family": "friction", "value": 7.392567759066324, "unit": "N", "sign": 1.0, "other": "crate right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 7, "subject": "robot", "family": "torque", "value": 6.409761127878163, "unit": "N\u00b7m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 7, "subject": "robot", "family": "torque", "value": 6.301579873567562, "unit": "N\u00b7m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 4, "subject": "right_ee", "family": "friction", "value": 6.232835934520779, "unit": "N", "sign": 1.0, "other": "crate right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 4, "subject": "right_ee", "family": "friction", "value": 6.215582453004998, "unit": "N", "sign": 1.0, "other": "crate right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 4, "subject": "right_ee", "family": "friction", "value": 6.132103145944583, "unit": "N", "sign": 1.0, "other": "crate right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 6, "subject": "right_ee", "family": "friction", "value": 5.030670885663362, "unit": "N", "sign": 1.0, "other": "crate right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 6, "subject": "right_ee", "family": "friction", "value": 4.896596177142179, "unit": "N", "sign": 1.0, "other": "crate right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 7, "subject": "right_ee", "family": "friction", "value": 4.520314540403151, "unit": "N", "sign": 1.0, "other": "crate right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 4, "subject": "right_ee", "family": "friction", "value": 4.5089655486511475, "unit": "N", "sign": 1.0, "other": "crate right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 5, "subject": "right_ee", "family": "friction", "value": 4.114313285163675, "unit": "N", "sign": 1.0, "other": "crate right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 4, "subject": "robot", "family": "torque", "value": 3.9894601249474277, "unit": "N\u00b7m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}], "passed": false}, "end_unix": 1798443856.4599898}

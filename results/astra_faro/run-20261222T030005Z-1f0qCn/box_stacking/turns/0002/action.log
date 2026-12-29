@@ -1,0 +1,54 @@
+def previous(turn, candidate=0, stage="ik"):
+    """Read trusted solver results, including unsuccessful attempts, in the lab."""
+    import pickle
+    path = Path("/history") / f"{turn:04d}" / f"{candidate:04d}" / (stage + "_run.pkl")
+    with path.open("rb") as f:
+        return pickle.load(f)["results"]
+
+def optimize(plan, kin, *, to=None, warm="pose", seconds=1., presolve=None,
+             iterations=300, hard_to=True, weights=None):
+    """Full FARO TO. Optional initial trajectories are resampled with the original start pinned."""
+    import to_eval
+    import route_reuse
+    event("optimize_start", plan=json.loads(json.dumps(plan, default=encode)), warm=warm,
+          to_guess=to is not None, hard_to=hard_to, mode_seconds=seconds, iterations=iterations)
+    if warm not in ("pose", "contacts", "velocities", "cold"):
+        raise ValueError("warm must be pose, contacts, velocities or cold")
+    if presolve is None and (to is not None or warm != "cold"):
+        presolve = 0
+    prob = to_eval._build_problem(hard if hard_to else task, plan, nodes_per_mode=20,
+                                  time_per_mode=float(seconds), presolve=presolve, weight_scale=weights)
+    guess = None
+    if to is not None:
+        n = prob.num_modes
+        guess = route_reuse.to_guess(prob, (to, ([0, n], [0, n])))
+    original = to_eval.TO_WARM_START
+    try:
+        to_eval.TO_WARM_START = warm
+        solved = to_eval._solve_problem(prob, guess=guess, max_iters=int(iterations),
+                                        kso_results=None if warm == "cold" else kin, force_seed=True)
+        event("optimize_result", status=solved.status, max_violation=solved.max_violation,
+              iterations=solved.outer_iters)
+        return to_eval._finalize(prob, solved), solved, prob
+    finally:
+        to_eval.TO_WARM_START = original
+
+saved ['to_constraints.json', 'report.json', 'plan.json', 'performance.jsonl', 'to_run.pkl', 'solver.log', 'ik_run.pkl', 'solver.stderr', 'solver.time.json', 'kso_metrics.json', '.hydra', 'request.json', 'best_run.pkl']
+green_box [[0.6   0.35  0.845]
+ [0.6   0.35  0.845]
+ [0.6   0.35  0.845]
+ [0.571 0.066 1.115]
+ [0.571 0.066 1.115]]
+white_box [[0.6   0.035 0.865]
+ [0.6   0.035 0.865]
+ [0.6   0.035 0.865]
+ [0.6   0.035 0.865]
+ [0.6   0.035 0.865]]
+yellow_box [[ 0.6   -0.35   0.915]
+ [ 0.6   -0.35   0.915]
+ [ 0.6   -0.35   0.915]
+ [ 0.6   -0.35   0.915]
+ [ 0.6   -0.35   0.915]]
+restart best ['x0_dict', 'u0_dict', 'robot_xs', 'obj_xs', 'vdot_rob', 'rob_Ws', 'obj_Vdots', 'obj_Ws', 't_scale', 'torques', 'torque_limit', 'step_ts']
+Queued 0000.json
+Queued 0001.json

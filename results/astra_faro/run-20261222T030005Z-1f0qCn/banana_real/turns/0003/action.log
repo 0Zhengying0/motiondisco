@@ -1,0 +1,32 @@
+Available results ['.hydra', 'best_run.pkl', 'ik_run.pkl', 'kso_metrics.json', 'performance.jsonl', 'plan.json', 'report.json', 'request.json', 'solver.log', 'solver.stderr', 'solver.time.json', 'to_constraints.json', 'to_run.pkl']
+best ufunc 'isfinite' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+to ufunc 'isfinite' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+Queued 0000.json
+def optimize(plan, kin, *, to=None, warm="pose", seconds=1., presolve=None,
+             iterations=300, hard_to=True, weights=None):
+    """Full FARO TO. Optional initial trajectories are resampled with the original start pinned."""
+    import to_eval
+    import route_reuse
+    event("optimize_start", plan=json.loads(json.dumps(plan, default=encode)), warm=warm,
+          to_guess=to is not None, hard_to=hard_to, mode_seconds=seconds, iterations=iterations)
+    if warm not in ("pose", "contacts", "velocities", "cold"):
+        raise ValueError("warm must be pose, contacts, velocities or cold")
+    if presolve is None and (to is not None or warm != "cold"):
+        presolve = 0
+    prob = to_eval._build_problem(hard if hard_to else task, plan, nodes_per_mode=20,
+                                  time_per_mode=float(seconds), presolve=presolve, weight_scale=weights)
+    guess = None
+    if to is not None:
+        n = prob.num_modes
+        guess = route_reuse.to_guess(prob, (to, ([0, n], [0, n])))
+    original = to_eval.TO_WARM_START
+    try:
+        to_eval.TO_WARM_START = warm
+        solved = to_eval._solve_problem(prob, guess=guess, max_iters=int(iterations),
+                                        kso_results=None if warm == "cold" else kin, force_seed=True)
+        event("optimize_result", status=solved.status, max_violation=solved.max_violation,
+              iterations=solved.outer_iters)
+        return to_eval._finalize(prob, solved), solved, prob
+    finally:
+        to_eval.TO_WARM_START = original
+

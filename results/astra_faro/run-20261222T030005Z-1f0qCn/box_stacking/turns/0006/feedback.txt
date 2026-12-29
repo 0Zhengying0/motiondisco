@@ -1,0 +1,58 @@
+Python exit 0 after 0.6s (124=timeout)
+weight scaling def scale_weights(weights: Dict[str, Any], scale: Mapping[str, float]) -> Dict[str, Any]:
+    """Multiply named cost-weight entries in place and return *weights*.
+
+    A key may name a shared top-level entry (object / time weights) or a
+    per-robot entry under ``weights["robots"][robot_id]`` (e.g.
+    ``state_cost_W``); per-robot keys are scaled for every robot.
+    Unknown keys raise ``KeyError`` rather than silently doing nothing.
+    """
+    for key, factor in scale.items():
+        hit = False
+        if key in weights and key != "robots":
+            weights[key] = weights[key] * factor
+            hit = True
+        for robot_weights in weights.get("robots", {}).values():
+            if key in robot_weights:
+                robot_weights[key] = robot_weights[key] * factor
+                hit = True
+        if not hit:
+            raise KeyError(f"unknown TO cost weight {key!r}")
+    return weights
+
+weights {'robots': {'robot': {'state_cost_W': array([0.001, 0.001, 0.001, 0.1  , 0.1  , 0.001, 0.1  , 0.1  , 0.1  ,
+       0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  ,
+       0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  ,
+       0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.01 ,
+       0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 ,
+       0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 ,
+       0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 ,
+       0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.001, 0.001,
+       0.001, 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 ]), 'acc_cost_W': array([0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001,
+       0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001,
+       0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001,
+       0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001]), 'wrench': array([0.0001, 0.0001, 0.0001, 0.0001, 0.0001, 0.0001]), 'state_cost_We': array([1.e-03, 1.e-03, 1.e-03, 1.e-01, 1.e-01, 1.e-03, 1.e+01, 1.e+01,
+       1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01,
+       1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01,
+       1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01,
+       1.e+01, 1.e+01, 1.e+01, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00,
+       1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00,
+       1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00,
+       1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00,
+       1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e-01, 1.e-01,
+       1.e-01, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00])}}, 'time_scale_cost_W': array([10.]), 'object_state_cost_W': array([0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01,
+       0.01]), 'object_ctrl_cost_W': array([0.01  , 0.01  , 0.01  , 0.01  , 0.01  , 0.01  , 0.0001, 0.0001,
+       0.0001, 0.0001, 0.0001, 0.0001]), 'object_state_cost_We': array([0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 1.  , 1.  , 1.  , 1.  , 1.  ,
+       1.  ])}
+weight scale selection "unknown TO cost weight 'robots'"
+Queued 0000.json
+prior fields ['x0_dict', 'u0_dict', 'robot_xs', 'obj_xs', 'vdot_rob', 'rob_Ws', 'obj_Vdots', 'obj_Ws', 't_scale', 'torques', 'torque_limit', 'step_ts']
+prior green_box boundary xyz [[0.6, 0.35, 0.845], [0.6, 0.35, 0.845], [0.6, 0.35, 0.845], [0.596, 0.034, 1.122], [0.599, 0.035, 1.115]] final velocity [0.0, 0.0, 0.0, -0.0, 0.0, -0.0]
+prior white_box boundary xyz [[0.6, 0.035, 0.865], [0.6, 0.035, 0.865], [0.6, 0.035, 0.865], [0.6, 0.035, 0.865], [0.6, 0.035, 0.865]] final velocity [0.0, 0.0, 0.0, -0.0, 0.0, -0.0]
+prior yellow_box boundary xyz [[0.6, -0.35, 0.915], [0.6, -0.35, 0.915], [0.6, -0.35, 0.915], [0.6, -0.35, 0.915], [0.6, -0.35, 0.915]] final velocity [0.0, -0.0, 0.0, -0.0, 0.0, -0.0]
+slide seed [0.46       0.33       0.84501349] max frame error 0.10601086989387709
+Queued 0001.json
+
+
+Candidate 0000: {"accepted": false, "scene": "motiondisco.box_stacking", "stage": "TO", "start_unix": 1797920997.611975, "modes": 4, "discrete": true, "kso": {"passed": true, "max_violation": 0.006604448502243607, "seconds": 2.9991881430032663, "violations": []}, "to": {"status": 1, "fail_reason": "", "outer_iters": 550, "rescues": 17, "best_prim": 0.9544941104259976, "max_violation": 1.8353133098153194, "total_violation": 436.3208914771808, "cost": 592.7811253191276, "build_s": 10.435195922851562, "solve_s": 877.2157354354858, "seconds": 887.800440009989, "violations": [{"solver": "to", "mode": 1, "subject": "left_ee", "family": "friction", "value": 1.8353133098153194, "unit": "N", "sign": 1.0, "other": "green_box right", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "left_ee", "family": "friction", "value": 1.7961010096728884, "unit": "N", "sign": 1.0, "other": "green_box right", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 2, "subject": "robot", "family": "torque", "value": 1.5941248953979539, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 2, "subject": "robot", "family": "torque", "value": 1.578264376774925, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 3, "subject": "robot", "family": "torque", "value": 1.2420584584624663, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 3, "subject": "robot", "family": "torque", "value": 1.229714023456225, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "left_ee", "family": "friction", "value": 1.2170191187284516, "unit": "N", "sign": 1.0, "other": "green_box right", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "left_ee", "family": "friction", "value": 1.1853692474923392, "unit": "N", "sign": 1.0, "other": "green_box right", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "robot", "family": "torque", "value": 1.1532710019163517, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "left_ee", "family": "friction", "value": 1.1439572705313878, "unit": "N", "sign": 1.0, "other": "green_box right", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "left_ee", "family": "friction", "value": 1.1208033351395414, "unit": "N", "sign": 1.0, "other": "green_box right", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "left_ee", "family": "friction", "value": 1.0281209410845662, "unit": "N", "sign": 1.0, "other": "green_box right", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}], "passed": false}, "end_unix": 1797921888.6231952, "stderr": "<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}
+Candidate 0001: {"accepted": false, "scene": "motiondisco.box_stacking", "stage": "TO", "start_unix": 1797921889.7109854, "modes": 5, "discrete": true, "kso": {"passed": true, "max_violation": 0.007121674766482219, "seconds": 5.107420657004695, "violations": []}, "to": {"status": 1, "fail_reason": "", "outer_iters": 380, "rescues": 8, "best_prim": 0.43746766799959147, "max_violation": 12.286515292878153, "total_violation": 667.0166248388307, "cost": 705.7673320279093, "build_s": 10.387644290924072, "solve_s": 749.5688376426697, "seconds": 760.2110171670065, "violations": [{"solver": "to", "mode": 2, "subject": "green_box", "family": "sliding", "value": 12.286515292878153, "unit": "N", "sign": 1.0, "other": "table_short top", "raw": "obj_green_box_sliding_ctrl_eqs", "attempts": 1}, {"solver": "to", "mode": 2, "subject": "green_box", "family": "sliding", "value": 7.23698684197717, "unit": "N", "sign": 1.0, "other": "table_short top", "raw": "obj_green_box_sliding_ctrl_eqs", "attempts": 1}, {"solver": "to", "mode": 2, "subject": "green_box", "family": "sliding", "value": 6.483119865329841, "unit": "N", "sign": 1.0, "other": "table_short top", "raw": "obj_green_box_sliding_ctrl_eqs", "attempts": 1}, {"solver": "to", "mode": 2, "subject": "green_box", "family": "sliding", "value": 4.313740171785542, "unit": "N", "sign": 1.0, "other": "table_short top", "raw": "obj_green_box_sliding_ctrl_eqs", "attempts": 1}, {"solver": "to", "mode": 2, "subject": "green_box", "family": "sliding", "value": 2.4695463342439536, "unit": "N", "sign": 1.0, "other": "table_short top", "raw": "obj_green_box_sliding_ctrl_eqs", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "left_ee", "family": "friction", "value": 2.378002652423426, "unit": "N", "sign": 1.0, "other": "green_box right", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 2, "subject": "green_box", "family": "sliding", "value": 1.7153229216608439, "unit": "N", "sign": 1.0, "other": "table_short top", "raw": "obj_green_box_sliding_ctrl_eqs", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "left_ee", "family": "friction", "value": 1.5899824764238275, "unit": "N", "sign": 1.0, "other": "green_box right", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "left_ee", "family": "friction", "value": 1.1183559689444387, "unit": "N", "sign": 1.0, "other": "green_box right", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "left_ee", "family": "friction", "value": 0.9784590898846233, "unit": "N", "sign": 1.0, "other": "green_box right", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 4, "subject": "robot", "family": "torque", "value": 0.9685682274691771, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 4, "subject": "robot", "family": "torque", "value": 0.9667667833290778, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}], "passed": false}, "end_unix": 1797922655.3415868, "stderr": "<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}

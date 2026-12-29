@@ -1,0 +1,187 @@
+Python exit 1 after 0.6s (124=timeout)
+= mu * fz.
+          mu * fz + fy,  # -y facet: fy >= -mu * fz.
+          fz,           # Unilateral contact: normal force >= 0.
+      )
+      return casadi.Function("linearized_friction_cone", [force, mu], [ineqs],
+                             ["force", "mu"], ["ineqs"])
+  @lru_cache(maxsize=1)
+  def sliding_patch_friction():
+      """Saturated Coulomb friction paired with the shared linear friction cone.
+      Both velocities are WORLD spatial twists (linear part at the world origin).
+      Shift their difference to the source patch before rotating into the target.
+      Tangential force saturates the circular Coulomb cone in target axes.
+      The shared wrench cone supplies normal-force, CoP and torsional bounds.
+      Direction constraints are bilinear and saturation is quadratic.
+      Inequalities use >= 0. The squared-speed row is redundant but explicitly
+      permits zero speed and every tangential direction, without a speed norm.
+      """
+      p = casadi.SX.sym("p", 3)
+      R_env = casadi.SX.sym("R_env", 9)
+      V = casadi.SX.sym("V", 6)
+      V_env = casadi.SX.sym("V_env", 6)
+      force = casadi.SX.sym("force", 3)
+      mu = casadi.SX.sym("mu")
+      R = casadi.reshape(R_env, 3, 3)  # Target axes in WORLD.
+      relative = V - V_env  # Relative WORLD spatial twist.
+      velocity = R.T @ (relative[:3] + casadi.cross(relative[3:], p))  # Point slip in target axes.
+      v_t = velocity[:2]  # Tangential slip: exclude the normal component.
+      f = R.T @ force
+      f_t, f_n = f[:2], f[2]  # Tangential and normal force in target axes.
+      eqs = casadi.vertcat(
+          v_t[0] * f_t[1] - v_t[1] * f_t[0],  # Collinearity: force is parallel to slip.
+          casadi.dot(f_t, f_t) - (mu * f_n) ** 2,  # Saturation: the force lies on the friction cone.
+      )
+      ineqs = casadi.vertcat(
+          -casadi.dot(f_t, v_t),  # Opposition: friction does no positive work.
+          casadi.dot(v_t, v_t),  # Nonnegative squared speed: allows rest and any slip direction.
+      )
+      return casadi.Function("sliding_patch_friction",
+          [p, R_env, V, V_env, force, mu], [eqs, ineqs],
+          ["p", "R_env", "V", "V_env", "force", "mu"],
+          ["eqs", "ineqs"])
+  @lru_cache(maxsize=1)
+  def zero_wrench_int_switch() -> casadi.Function:
+      wrench = casadi.SX.sym("f_contact", 6)
+      is_int_switch = casadi.SX.sym("is_int_switch", 1)
+      return casadi.Function(
+          "ee_free",
+          [wrench, is_int_switch], [is_int_switch * wrench],
+          ["wrench", "is_int_switch"], ["zero_wrench_int_switch"],
+      )
+  @lru_cache(maxsize=1)
+  def zero_wrench_impact() -> casadi.Function:
+      wrench = casadi.SX.sym("f_contact", 6)
+      active = casadi.SX.sym("active", 1)
+      impact = casadi.SX.sym("impact", 1)
+      return casadi.Function(
+          "ee_free",
+          [wrench, active, impact], [(1 - impact) * (1 - active) * wrench],
+          ["wrench", "active", "impact"], ["zero_wrench"],
+      )
+  @lru_cache(maxsize=1)
+  def ee_patch_env_force_constr():
+      use_simple_torsion = True
+      p_patch = casadi.SX.sym("p", 3)
+      R_patch_ = casadi.SX.sym("R", 9)
+      R_patch = casadi.reshape(R_patch_, 3, 3)
+      patch_bnds = casadi.SX.sym("p_bounds", 4)  # (posx, posy, negx, negy)
+      fp_p = casadi.SX.sym("fp_p", 3)
+      fp_R_ = casadi.SX.sym("fp_R", 9)
+      fp_R = casadi.reshape(fp_R_, 3, 3)
+      fp_bnds = casadi.SX.sym("fp_bnds", 4)      # (posx, posy, negx, negy)
+      W_ee_ = casadi.SX.sym("object_body_wrench", 6)
+      mu = casadi.SX.sym("mu", 1)
+      active = casadi.SX.sym("active", 1)
+      W_ee = cpin.Force(linear=W_ee_[:3], angular=W_ee_[3:])
+  ... (189 more lines)
+
+=== ocp/formulation/to.py (615 code lines) ===
+  """Coupled manifold trajectory optimization for an ordered scene of robots."""
+  from dataclasses import replace
+  from functools import cached_property
+  import casadi
+  import numpy as np
+  import moto
+  from faro.configs.scene import Scene
+  from faro.configs.identifiers import robot_name, interface_name, capsule_name, solver_name
+  from faro.ocp.robot_blocks import setup_robot_blocks, BlockLayout
+  from faro.ocp.moto_states import StateLayout, configuration_states, difference
+  from faro.ocp.utils import pose_error
+  from faro.search.goal import PositionTarget, ConfigurationTarget
+  from faro.ocp.collision import collision_distances, object_poses, contact_collision_multiplier
+  from faro.ocp.object_features import ObjectFeatures
+  from faro.ocp.contact_wrenches import robot_contact_wrenches, robot_ee_poses
+  from faro.ocp.kinematics import rob_com
+  from faro.utils.contact_type import NUM_CONTACT_TYPES
+  from faro.ocp.dynamics import (
+      kinematic_centroidal_momentum, centroidal_dynamics, get_joint_torques,
+      ext_Wobj_body, single_rigid_body_dynamics,
+  )
+  from faro.ocp.moto_contact.rob_constr_factory import (
+      RobConstraintVars, EnvConstraintVars, RobotPatchEnvPatchConstraint,
+  )
+  from faro.ocp.moto_contact.obj_constr_factory import (
+      ObjConstraintVars, ObjectPatchEnvPatchConstraint,
+  )
+  class ToFormulation:
+      def __init__(self, scene: Scene, collision_index, robot_collision_models=None,
+                   verbose=False, terminal_goal=None):
+          self.scene = scene
+          self.verbose = verbose
+          self.terminal_goal = terminal_goal
+          if terminal_goal is not None:
+              terminal_goal.validate(scene)
+          self.robots = setup_robot_blocks(scene, robot_collision_models)
+          self.robot_layouts = {
+              rid: StateLayout(robot.nq, robot.nv, centroidal=True)
+              for rid, robot in self.robots.items()
+          }
+          self.ee_constr_models = {
+              key: RobotPatchEnvPatchConstraint() for key in scene.robot_interfaces
+          }
+          self.fixed_env_objects = scene.fixed_env_objects
+          self.env_objects = scene.env_objects
+          self.total_env_features = scene.total_env_features
+          self.object_features = ObjectFeatures(scene)
+          self.coll_pair_names = list(collision_index.pair_names)
+          self.collision_idx = collision_index
+          self.obj_constr_models = {
+              name: ObjectPatchEnvPatchConstraint() for name in self.env_objects
+          }
+          self.obj_n_q, self.obj_n_v = 7, 6
+          self.object_layout = StateLayout(7, 6)
+          self.obj_n_x = self.object_layout.dim
+          self.obj_n_dx = self.object_layout.tdim
+          self.obj_n_u = 12
+          self.parameters = {}
+          self.contact_type_constraints = {}
+          self.use_gauss_newton_costs = True
+          self.rigid_body_dynamics = single_rigid_body_dynamics()
+          self.momentum_funcs = {
+              rid: kinematic_centroidal_momentum(robot.cmodel, robot.cdata)
+              for rid, robot in self.robots.items()
+          }
+          self.centroidal_funcs = {
+              rid: centroidal_dynamics(robot.cmodel, robot.cdata, list(robot.cfg.patch_ees))
+              for rid, robot in self.robots.items()
+          }
+          self.get_torques_funcs = {
+              rid: get_joint_torques(robot.cmodel, robot.cdata, list(robot.cfg.patch_ees))
+              for rid, robot in self.robots.items()
+          }
+          self.rob_com_funcs = {
+              rid: rob_com(robot.cmodel, robot.cdata)
+              for rid, robot in self.robots.items()
+          }
+          self._setup_param_symbols()
+          self._build_stage_symbols()
+      def _sumsqr_cost(self, name, residual, weight, *, nonlinear=False):
+          """Build a weighted sum-of-squares with configurable curvature.
+          Moto uses a one-half objective convention. Scaling the residual by
+          sqrt(2) gives the objective r.T W r. Gauss-Newton is the default;
+          for an affine residual it is already the exact Hessian. In
+          exact mode, nonlinear vector residuals are decomposed into scalar
+          costs because Moto's public vector factory is Gauss-Newton-only.
+          """
+          scaled_residual = np.sqrt(2.0) * residual
+          if (
+              self.use_gauss_newton_costs
+  ... (525 more lines)
+
+=== SEED PKLS WRENCHES ===
+best_run.pkl: keys=['x0_dict', 'u0_dict', 'robot_xs', 'obj_xs', 'vdot_rob', 'rob_Ws', 'obj_Vdots', 'obj_Ws', 't_scale', 'torques', 'torque_limit', 'step_ts'], best_iterate=None
+  rob_Ws[robot][left_sole] (280, 6): M0:c0=189.8(z:137.5/188.6),c1=23.6(z:-0.4/5.1) | M1:c0=173.8(z:119.5/173.7),c1=16.5(z:-5.0/0.8) | M2:c0=240.9(z:60.3/239.3),c1=30.6(z:-2.4/4.4) | M3:c0=112.4(z:44.9/109.7),c1=24.7(z:2.7/21.8) | M4:c0=184.2(z:49.6/179.8),c1=25.6(z:-17.4/21.1) | M5:c0=424.1(z:290.5/416.1),c1=22.0(z:-20.1/9.7) | M6:c0=360.1(z:185.9/358.5),c1=23.2(z:-22.5/-3.3) | M8:c0=248.8(z:161.2/247.7),c1=10.1(z:0.8/3.3) | M9:c0=464.9(z:295.3/457.6),c1=15.4(z:-7.3/5.8) | M10:c0=308.9(z:190.8/305.8),c1=16.4(z:-4.2/1.7) | M12:c0=222.0(z:157.1/217.1),c1=7.6(z:-1.0/0.5) | M13:c0=189.4(z:108.9/187.7),c1=6.7(z:-2.6/0.7)
+  rob_Ws[robot][right_sole] (280, 6): M0:c0=214.5(z:140.4/213.6),c1=26.8(z:-0.5/5.4) | M1:c0=176.8(z:128.5/176.7),c1=22.0(z:-5.8/0.8) | M2:c0=220.4(z:121.7/219.6),c1=28.1(z:-3.2/4.0) | M3:c0=236.3(z:121.2/223.3),c1=55.5(z:3.1/47.4) | M4:c0=240.1(z:57.3/231.3),c1=37.6(z:-30.0/25.6) | M6:c0=240.1(z:59.2/223.3),c1=13.7(z:-13.7/4.4) | M7:c0=416.3(z:269.9/376.3),c1=43.7(z:-39.9/25.0) | M8:c0=186.0(z:147.2/185.8),c1=5.6(z:-0.6/2.7) | M10:c0=157.3(z:126.7/156.5),c1=7.4(z:-7.3/-0.7) | M11:c0=422.7(z:285.4/419.9),c1=25.6(z:-16.6/3.4) | M12:c0=200.4(z:148.6/198.3),c1=6.1(z:-0.8/2.7) | M13:c0=155.0(z:109.8/154.5),c1=7.3(z:-1.8/2.1)
+  rob_Ws[robot][left_ee] (280, 6): M1:c0=131.3(z:0.0/60.0),c1=6.7(z:-0.1/0.3) | M2:c0=112.2(z:-21.1/11.0),c1=2.1(z:-0.5/-0.1) | M3:c0=147.8(z:42.9/75.8),c1=6.5(z:-2.8/-0.9) | M13:c0=137.8(z:0.0/30.6),c1=6.0(z:-0.1/0.9)
+  rob_Ws[robot][right_ee] (280, 6): M1:c0=118.8(z:0.0/44.5),c1=11.6(z:-0.5/0.0) | M2:c0=113.1(z:-18.0/7.2),c1=1.5(z:-0.0/0.5) | M3:c0=211.5(z:44.1/84.8),c1=5.9(z:-0.2/2.1) | M13:c0=81.5(z:-0.0/20.4),c1=2.9(z:-0.4/0.0)
+
+Traceback (most recent call last):
+  File "<string>", line 2, in <module>
+  File "<frozen runpy>", line 287, in run_path
+  File "<frozen runpy>", line 98, in _run_module_code
+  File "<frozen runpy>", line 88, in _run_code
+  File "/action.py", line 60, in <module>
+    for ch, arr in cdict.items():
+                   ^^^^^^^^^^^
+AttributeError: 'numpy.ndarray' object has no attribute 'items'. Did you mean: 'item'?

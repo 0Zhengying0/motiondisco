@@ -1,0 +1,23 @@
+Traceback (most recent call last):
+  File "/action.py", line 61, in <module>
+    torq = np.asarray(best_res["torques"], dtype=float)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: float() argument must be a string or a real number, not 'dict'
+<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.
+Traceback (most recent call last):
+  File "/action.py", line 84, in <module>
+    prob = to_eval._build_problem(lab.hard, plan, nodes_per_mode=20, time_per_mode=1.0, presolve=0)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/scratch/slurm/54893398/free-faro.a18KDJ/src/shinka/performance.py", line 114, in measured
+    return fn(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^
+  File "/scratch/slurm/54893398/free-faro.a18KDJ/src/examples/loco_manipulation/to_eval.py", line 535, in _build_problem
+    to_task.update_mode_oh_via_tup(faro_plan)
+  File "/scratch/slurm/54893398/free-faro.a18KDJ/src/submodules/faro/src/faro/tasks/to_task.py", line 73, in update_mode_oh_via_tup
+    traj_params = encode_contact_schedule_from_tuples(
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/scratch/slurm/54893398/free-faro.a18KDJ/src/submodules/faro/src/faro/utils/contact_type.py", line 164, in encode_contact_schedule_from_tuples
+    _parse_ee_tuple_strict(value, context=f"{key}[mode={i}]")
+  File "/scratch/slurm/54893398/free-faro.a18KDJ/src/submodules/faro/src/faro/utils/contact_type.py", line 116, in _parse_ee_tuple_strict
+    raise TypeError(f"{context}: expected () or (env_id,type), got {item}")
+TypeError: ('ee', 'robot', 'left_sole')[mode=0]: expected () or (env_id,type), got [1, 1]

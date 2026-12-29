@@ -1,0 +1,209 @@
+Python exit 1 after 0.6s (124=timeout)
+right_shoulder_roll_joint q=[-2.25, 1.59] tau= 25.0 vel=37.0
+ j24 right_shoulder_yaw_joint q=[-2.62, 2.62] tau= 25.0 vel=37.0
+ j25 right_elbow_joint      q=[-1.05, 2.09] tau= 25.0 vel=37.0
+ j26 right_wrist_roll_joint q=[-1.97, 1.97] tau= 25.0 vel=37.0
+ j27 right_wrist_pitch_joint q=[-1.61, 1.61] tau=  5.0 vel=22.0
+ j28 right_wrist_yaw_joint  q=[-1.61, 1.61] tau=  5.0 vel=22.0
+2. LAB.PY & TO_WARM_START:
+--- append_mode ---
+def append_mode(plan: Dict[str, List[Tuple]], **channel_updates) -> None:
+    """
+    Append exactly one new mode to ``plan``. Any channel not mentioned
+    in ``channel_updates`` keeps its previous value (inheritance), so
+    grasps and object-carry states persist automatically.
+
+    Mutates ``plan`` in place. ``plan`` must already contain at least
+    one mode (start from ``get_initial_mode()``). Updates that name a
+    channel not present in ``plan`` raise ``ValueError``.
+    """
+    if not plan or not next(iter(plan.values()), None):
+        raise ValueError(
+            "plan must contain the initial mode before append_mode "
+            "(seed it with get_initial_mode())"
+        )
+    unknown = set(channel_updates) - set(plan)
+    if unknown:
+        raise ValueError(
+            f"append_mode got unknown channel(s): {sorted(unknown)}; "
+            f"known channels: {sorted(plan)}"
+        )
+    for ch, seq in plan.items():
+        seq.append(channel_updates.get(ch, seq[-1]))
+--- walk ---
+def walk(plan: Dict[str, List[Tuple]], n_steps: int) -> None:
+    """
+    Append a standard alternating-foot walking pattern of ``n_steps``
+    steps to ``plan``, ending in double support. Mutates ``plan`` in
+    place.
+
+    Pattern (n_steps = 4 example, soles only; non-sole channels
+    inherit, so an active grasp / carried object persist through
+    walking)::
+
+        left_sole:  (1,1), (),    (1,1), (),    (1,1)
+        right_sole: (),    (1,1), (),    (1,1), (1,1)
+
+    The right foot lifts first; the two soles alternate single-support
+    with no intermediate double-support modes; the final appended mode
+    is double support on the same support env_ids the feet had before
+    walk was called. ``n_steps`` steps appends ``n_steps + 1`` modes.
+    Calling with ``n_steps <= 0`` is a no-op.
+
+    The feet stay on the support surfaces they were already on — IK
+    and TO decide the actual xy displacement. To change support
+    surfaces (step up onto a box, step down to the floor), use
+    ``append_mode`` directly.
+    """
+    if n_steps <= 0:
+        return
+    if "left_sole" not in plan or "right_sole" not in plan:
+        raise ValueError(
+            "walk requires 'left_sole' and 'right_sole' channels in plan"
+        )
+    last_left = plan["left_sole"][-1]
+    last_right = plan["right_sole"][-1]
+    for i in range(n_steps):
+        if i % 2 == 0:
+            append_mode(plan, left_sole=last_left, right_sole=())
+        else:
+            append_mode(plan, left_sole=(), right_sole=last_right)
+    append_mode(plan, left_sole=last_left, right_sole=last_right)
+--- probe ---
+def probe(plan, kso=None, terminal=True, solver=None):
+    """Run full-length FARO KSO. Returns ok, results, metrics, solver. Can reuse solver at same horizon."""
+    import ik_eval
+    n = len(next(iter(plan.values())))
+    event("probe_start", plan=json.loads(json.dumps(plan, default=encode)), seed=kso is not None,
+          terminal=terminal, reuse=solver is not None)
+    target = goal if terminal else None
+    solver = solver or ik_eval._make_kso_task(task, target, n)
+    ref = reference(kso, n, solver.has_terminal_goal)
+    cost = ik_eval._solve_kso(solver, to_faro_plan(task.scene, plan), None, reference=ref)
+    metrics = solver.get_performance_metrics()
+    event("probe_result", max_violation=float(metrics["max_violation"]))
+    return (cost is not False and float(metrics["max_violation"]) <= 0.01,
+            solver.get_results(), metrics, solver)
+--- optimize ---
+def optimize(plan, kin, *, to=None, warm="pose", seconds=1., presolve=None,
+             iterations=300, hard_to=True, weights=None, configure=None):
+    """Full FARO TO. Optional initial trajectories are resampled with the original start pinned."""
+    import to_eval
+    import route_reuse
+    event("optimize_start", plan=json.loads(json.dumps(plan, default=encode)), warm=warm,
+          to_guess=to is not None, hard_to=hard_to, mode_seconds=seconds, iterations=iterations)
+    if warm not in ("pose", "contacts", "velocities", "cold"):
+        raise ValueError("warm must be pose, contacts, velocities or cold")
+    if presolve is None and (to is not None or warm != "cold"):
+        presolve = 0
+    prob = to_eval._build_problem(hard if hard_to else task, plan, nodes_per_mode=20,
+                                  time_per_mode=float(seconds), presolve=presolve, weight_scale=weights)
+    if configure is not None:
+        configure(prob)
+    guess = None
+    if to is not None:
+        n = prob.num_modes
+        guess = route_reuse.to_guess(prob, (to, ([0, n], [0, n])))
+    original = to_eval.TO_WARM_START
+    try:
+        to_eval.TO_WARM_START = warm
+        solved = to_eval._solve_problem(prob, guess=guess, max_iters=int(iterations),
+                                        kso_results=None if warm == "cold" else kin, force_seed=True)
+        event("optimize_result", status=solved.status, max_violation=solved.max_violation,
+              iterations=solved.outer_iters)
+        return to_eval._finalize(prob, solved), solved, prob
+    finally:
+        to_eval.TO_WARM_START = original
+--- build_guess ---
+def build_guess(
+    to_task: Any, kso_results: Mapping[str, Any], plan: Mapping[str, Sequence[Tuple]],
+    num_modes: int, nodes_per_mode: int, with_velocities: bool = True,
+) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """(x0_dict, u0_dict) for ``moto_wrap.set_warm_start``. With
+    ``with_velocities=False`` velocities, momenta and accelerations stay
+    zero (faro's choice for its own guess) and only poses and contact
+    forces come from the plan."""
+    import pinocchio as pin
+
+    scene = to_task.scene
+    n = num_modes * nodes_per_mode
+    times = node_times(to_task.dt_traj[:n])
+    dts = np.diff(times)
+    x0: Dict[str, Dict[str, np.ndarray]] = {"robots": {}, "objects": {}}
+    u0: Dict[str, Any] = {"robots": {}, "objects": {}, "t_scale": np.ones(n)}
+    modes = node_modes(n, num_modes, nodes_per_mode)
+    face_owner = {fid: name for fid, (name, _local) in scene.faces.by_id.items()}
+    object_masses = {name: float(cfg.mass) for name, cfg in scene.env_objects.items()}
+    robot_parts: Dict[str, Tuple[float, np.ndarray, Any]] = {}
+
+    for rid, cfg in scene.robots.items():
+        model = cfg.pin_model
+        data = model.createData()
+        # A start-padded KSO may stand on the same supports while moving its
+        # joints before the first retained frame. TO pins node zero to its guess.
+        keys = np.array(kso_results["robot_xs"][rid], dtype=float, copy=True)
+        keys[0] = to_task.resolved.robots[rid].q
+        w = interpolation_weights(times, keyframe_nodes(len(keys), num_modes, nodes_per_mode))
+        qs = np.stack([pin.interpolate(model, keys[a], keys[b], f) for a, b, f in w])
+        vs = np.zeros((n + 1, model.nv))
+        if with_velocities:
+            for k in range(n):
+                vs[k] = pin.difference(model, qs[k], qs[k + 1]) / max(dts[k], 1e-6)
+        acc = np.diff(vs, axis=0) / np.maximum(dts, 1e-6)[:, None]
+        coms = np.stack([np.asarray(pin.centerOfMass(model, data, q)) for q in qs])
+        moms = np.stack([np.asarray(pin.computeCentroidalMomentum(model, data, q, v).vector)
+                         for q, v in zip(qs, vs)])
+        x0["robots"][rid] = np.hstack((qs, vs, coms, moms))
+        x0["robots"][rid][0] = to_task.resolved.robots[rid].x
+        mass = float(pin.computeTotalMass(model))
+        robot_parts[rid] = (mass, acc, cfg)
+
+    obj_qs: Dict[str, np.ndarray] = {}
+    for name in scene.env_objects:
+        keys = np.array(kso_results["obj_xs"][name], dtype=float, copy=True)
+        keys[0] = to_task.resolved.env_objects[name].q
+        w = interpolation_weights(times, keyframe_nodes(len(keys), num_modes, nodes_per_mode))
+        qs = np.stack([_interp_pose(keys[a], keys[b], f) for a, b, f in w])
+        obj_qs[name] = qs
+        vs = np.zeros((n + 1, 6))
+        for k in range(n if with_velocities else 0):
+            vs[k] = pin.log6(pin.XYZQUATToSE3(qs[k]).actInv(pin.XYZQUATToSE3(qs[k + 1]))).vector \
+                / max(dts[k], 1e-6)
+        x0["objects"][name] = np.hstack((qs, vs))
+3. POWER_LIMIT & MU:
+  ocp/formulation/to.py:436
+                slope = robot.cfg.tau_max / robot.cfg.vel_max
+                for suffix, expr in (("pos", tau + slope * vn[6:]), ("neg", tau - slope * vn[6:])):
+                    name = robot_name(rid, "Power_limit_" + suffix)
+                    inequalities[name] = moto.ineq.create(name,
+                        casadi.vertcat(-robot.cfg.tau_max - expr, expr - robot.cfg.tau_max))
+                name = robot_name(rid, "joint_pos_bound")
+                inequalities[name] = moto.ineq.create(name,
+                    casadi.vertcat(robot.cfg.q_min - q[7:], q[7:] - robot.cfg.q_max))
+                name = robot_name(rid, "joint_vel_bound")
+                inequalities[name] = moto.ineq.create(name,
+                    casadi.vertcat(-robot.cfg.vel_max - v[6:], v[6:] - robot.cfg.vel_max))
+            inequalities["time_scale_bound"] = moto.ineq.create("time_scale_bound",
+  ocp/moto_contact/force_constr_funcs.py:8
+    
+    @lru_cache(maxsize=1)
+    def linearized_friction_cone():
+        """Four-facet friction pyramid in contact axes; inequalities are >= 0.
+    
+        The bounds are affine in force for fixed mu, including at zero force.
+        This square pyramid is an outer approximation of the circular cone.
+        """
+        force = casadi.SX.sym("force", 3)
+        mu = casadi.SX.sym("mu")
+        fx, fy, fz = force[0], force[1], force[2]
+        ineqs = casadi.vertcat(
+
+Traceback (most recent call last):
+  File "<string>", line 2, in <module>
+  File "<frozen runpy>", line 287, in run_path
+  File "<frozen runpy>", line 98, in _run_module_code
+  File "<frozen runpy>", line 88, in _run_code
+  File "/action.py", line 31, in <module>
+    for bname, bobj in lab.task.scene.bodies.items():
+                       ^^^^^^^^^^^^^^^^^^^^^
+AttributeError: 'Scene' object has no attribute 'bodies'

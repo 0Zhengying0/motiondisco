@@ -1,0 +1,210 @@
+Python exit 1 after 0.2s (124=timeout)
+pick_blank(vlist, i):
+118:         return vlist[i] if i < len(vlist) else None
+120:     def fmt_float(x, width=10, sci=True):
+121:         if x is None:
+122:             return " " * width
+123:         try:
+124:             xf = float(x)
+125:             s = f"{xf:.2e}" if sci else f"{xf:.2f}"
+126:             return s.rjust(width)
+127:         except Exception:
+128:             return str(x)[:width].rjust(width)
+130:     def fmt_int(x, width=8):
+131:         if x is None:
+132:             return " " * width
+133:         try:
+134:             return f"{int(round(float(x))):d}".rjust(width)
+135:         except Exception:
+136:             return str(x)[:width].rjust(width)
+138:     w_it = 5
+139:     w_time = 10
+140:     w_res = 10
+141:     w_qpstat = 10
+142:     w_qpit = 8
+143:     w_alpha = 10
+144:     w_norm = 8
+146:     if first_iteration:
+147:         rows_printed = 0
+148:         print(
+149:             "  "
+150:             + "#it".rjust(w_it)
+151:             + " " + "time_ms".rjust(w_time)
+152:             + " " + "res_stat".rjust(w_res)
+153:             + " " + "res_eq".rjust(w_res)
+154:             + " " + "res_ineq".rjust(w_res)
+155:             + " " + "res_comp".rjust(w_res)
+156:             + " " + "qp1_stat".rjust(w_qpstat)
+157:             + " " + "qp1_it".rjust(w_qpit)
+158:             + " " + "qp2_stat".rjust(w_qpstat)
+159:             + " " + "qp2_it".rjust(w_qpit)
+160:             + " " + "qp3_stat".rjust(w_qpstat)
+161:             + " " + "qp3_it".rjust(w_qpit)
+162:             + " " + "alpha".rjust(w_alpha)
+163:             + " " + "||pi||".rjust(w_norm)
+164:             + " " + "||lam||".rjust(w_norm)
+165:         )
+167:         if debug_qp:
+168:             for k in ["qp1_it", "qp2_it", "qp3_it", "qp1_stat", "qp2_stat", "qp3_stat"]:
+169:                 arr = d.get(k, [])
+170:                 nz = []
+171:                 for idx, val in enumerate(arr):
+172:                     try:
+173:                         if int(round(float(val))) != 0:
+174:                             nz.append(idx)
+175:                     except Exception:
+176:                         pass
+177:                 print(f"[debug] {k}: len={len(arr)}, nonzero_indices={nz[:20]}{'...' if len(nz) > 20 else ''}")
+179:     start = rows_printed
+180:     n_it = len(it_list)
+
+=== tasks/to_task.py (537 lines) key lines ===
+ 12: from faro.search.goal import TerminalGoal
+ 25: class ToTask(TimedTask):
+ 26:     def __init__(self, scene: Scene, resolved_state: ResolvedSceneState,
+ 27:                  terminal_goal: TerminalGoal | None = None):
+ 30:         self.terminal_goal = terminal_goal
+ 36:             terminal_goal=terminal_goal,
+ 47:     def print_scene_info(self):
+ 51:     def build_solver(self, cfg):
+ 66:     def update_mode_oh_via_tup(self, tuple_dict:
+ 92:     def set_fixed_params(self, n_nodes=None, weights=None):
+ 93:         """Sets constant parameters (physics, weights, bounds)."""
+113:         const_params.update(_common.flatten_cost_weights(
+114:             self.scene, weights, self.formulation.params))
+116:         goal = self.terminal_goal
+117:         if goal is not None and goal.to != "off":
+118:             for kind, targets in (("robot", goal.robots), ("object", goal.objects)):
+120:                     const_params[solver_name(kind, owner, "goal_reference")] = target.value
+121:                     if goal.to == "soft":
+122:                         const_params[solver_name(kind, owner, "goal_weight")] = target.weights("to")
+128:     def _update_collision_params(self):
+137:     def resolve_collisions(self, robot_states, obj_states):
+150:     def set_initial_coll_params(self):
+165:     def reset_initial_state(self):
+179:             "t_scale": np.ones(self.N),
+183:             self.moto_wrap.set_warm_start(self.sqp, x0_dict, u0_dict)
+184:         self.moto_wrap.set_warm_start(self.sqp_coll, x0_dict, u0_dict)
+186:     def initialize_solver(self, interface_tups):
+189:             if self.moto_wrap.build_cfg.presolve_max_iters > 0 else None
+198:     def _has_nonfinite_result_component(self, value):
+214:     def _has_nonfinite_results(self, results):
+217:     def _sqp_update_failed(self, res):
+245:     def solve(self, max_nlp_iters = 50, verbose=False):
+250:         The collision-free presolve uses ``presolve_max_iters``; zero skips it
+252:         the primal residual is below ``feasibility_tol``, not full KKT convergence.
+266:         presolve_max_iters = self.moto_wrap.build_cfg.presolve_max_iters
+267:         if presolve_max_iters > 0:
+268:             res = self._moto_update(self._get_sqp(False), int(presolve_max_iters), verbose=verbose)
+276:             self.moto_wrap.set_warm_start(
+285:         # taking the first collision SQP step, including when presolve is skipped.
+307:                     moto.sqp.iter_result_exceed_max_iter,
+309:                 and res.inf_prim_res < self.moto_wrap.build_cfg.feasibility_tol
+322:             self.sqp_coll.settings.ipm.warm_start = True
+326:     def _get_sqp(self, coll):
+331:                 "The collision-free solver is disabled; set presolve_max_iters > 0 "
+336:     def get_results(self, include_torque=False, coll=None):
+337:         """Read the presolve result when available, otherwise the collision result.
+363:     def print_top_n_constr_vio(self, n=20):
+367:             tol=1e-8
+370:     def sum_constraint_violations(self):
+373:     def max_constraint_violation(self):
+376:     def get_param_traj(self, param_name):
+379:     def get_top_n_collisions(self, robot_states, obj_states, n=10, do_print=False):
+384:     def _validate_interface_containment(self, interface_one_hots):
+389:     def get_finite_diff_jerk_cost(self, rob_vds):
+393:     def visualize_trajectory(self, rob_xs, obj_xs, rob_Ws, obj_Ws,
+394:                              t_scale, transparent_robot = False,
+400:         step_ts = self.get_step_ts({"t_scale": t_scale})
+487:     def get_ts(self, results):
+491:     def get_step_ts(self, results):
+495:         matches t_scale, even when a legacy array includes a terminal entry.
+497:         t_scale = np.asarray(results["t_scale"], dtype=float).reshape(-1)
+500:         if dt_traj.size == t_scale.size + 1:
+502:         elif dt_traj.size != t_scale.size:
+504:                 "dt_traj must have either len(t_scale) or len(t_scale) + 1 entries."
+507:         return dt_traj * t_scale
+509:     def plot_joint_trajectories(self, rob_xs, rob_torques, t_scale=None):
+512:         Pass results["t_scale"] to include the optimized interval durations.
+515:         if t_scale is None:
+516:             t_scale = np.ones(self.N)
+517:         step_ts = self.get_step_ts({"t_scale": t_scale})
+526:     def plot_timescale_traj(self, t_scale):
+528:         step_ts = self.get_step_ts({"t_scale": t_scale})
+531:     def get_collision_metrics(self, rob_xs, obj_xs, penetration_threshold: float = 1e-3):
+
+=== solvers/moto.py (544 lines) key lines ===
+ 17: class MotoBuildConfig:
+ 24:     tol: float = 1e-4
+ 29:     presolve_max_iters: int = 10
+ 30:     feasibility_tol: float = 0.05
+ 35:     def __post_init__(self):
+ 51:             isinstance(self.presolve_max_iters, bool)
+ 52:             or not isinstance(self.presolve_max_iters, Integral)
+ 53:             or self.presolve_max_iters < 0
+ 55:             raise ValueError("presolve_max_iters must be a nonnegative integer")
+ 58: class Moto:
+ 59:     def __init__(self, formulation: ToFormulation, 
+ 73:     def _is_node_term(expr):
+ 89:     def _add_stage_term(cls, stage, expr):
+ 97:     def build_ocp(self):
+137:         self.terminal_exprs = list(self.form.get_cost_term().values())
+139:         eqs, ineqs = self.form.get_terminal_constraints()
+142:                 self.terminal_exprs.append(constraint)
+145:     def build_sqp(self, interface_tups, coll=False):
+159:         def create_phase_problem(mode_idx: int):
+180:         sqp.ed.add(self.terminal_exprs)
+195:         sqp.settings.prim_tol = self.build_cfg.tol
+196:         sqp.settings.dual_tol = 1e0
+197:         sqp.settings.comp_tol = self.build_cfg.tol
+198:         sqp.settings.rf.max_iters = 2
+204:         sqp.settings.restoration.max_iter = 100
+215:     def _validated_warm_start(self, x0_dict, u0_dict):
+229:             "t_scale": (self.N,),
+232:         def validate(values, shapes, label):
+259:     def _state_blocks(self, next_state=False):
+272:     def set_warm_start(self, sqp, x0_dict, u0_dict):
+274:         states, controls = self._validated_warm_start(x0_dict, u0_dict)
+282:             node.value[self.form.sym["t_scale"]] = controls["t_scale"][k]
+297:     def update_params_const(self, sqp, constant_params):
+298:         def set_all(data: moto.sqp.data_type):
+307:     def update_params_traj(self, sqp, trajectory_params):
+308:         def make_traj_param_cb(param, trajectory):
+310:             def callback(data):
+330:     def get_results(self, sqp) -> Dict[str, Any]:
+343:         t_scale = np.empty(self.N)
+353:             t_scale[k] = np.asarray(node.value[self.form.sym["t_scale"]]).item()
+370:             "t_scale": t_scale,
+377:             "t_scale": t_scale,
+380:     def get_param_traj(self, sqp, param_name: str):
+382:         def make_const_param_cb(param):
+383:             def callback(data: moto.sqp.data_type):
+394:     def _scalar_violation(kind: str, raw_scalar: float) -> float:
+402:     def collect_constraint_violations(self, sqp, early_stop=None):
+412:         def inspect(node: moto.sqp.data_type):
+447:     def filtered_constraint_violations(
+450:         tol=1e-8,
+467:         rows = [r for r in rows if r["violation"] > tol]
+470:     def sum_constraint_violations(
+473:         tol=1e-8,
+480:             tol=tol,
+488:     def max_constraint_violation(
+491:         tol=1e-8,
+498:             tol=tol,
+506:     def print_top_constraint_violations(
+510:         tol=1e-8,
+517:             tol=tol,
+
+=== SEED PKLS SUMMARY ===
+ik_run.pkl: rob_end=[0.9881, -0.0, 1.8197] crate_end=[0.9523, -0.0523, 0.8807]
+best_run.pkl: rob_end=[0.9931, 0.0026, 1.8377] crate_end=[0.981, -0.0815, 0.881]
+
+Traceback (most recent call last):
+  File "<string>", line 2, in <module>
+  File "<frozen runpy>", line 287, in run_path
+  File "<frozen runpy>", line 98, in _run_module_code
+  File "<frozen runpy>", line 88, in _run_code
+  File "/action.py", line 55, in <module>
+    sl = arr[m*20:(m+1)*20]
+         ~~~^^^^^^^^^^^^^^^
+IndexError: too many indices for array: array is 0-dimensional, but 1 were indexed

@@ -1,0 +1,390 @@
+You are Gemini Hydrogen High running an independent FARO robot motion experiment for ONE scene. Find the first physically valid motion as soon as possible. You control the entire strategy. Use any algorithm, code, number of modes, direct FARO calls, trajectory construction, optimization, geometric reasoning, sampling, intermediate tasks or batch experiments. There is no search tree, edit template, parent plan, proposal score, or generation budget. Use your own previous numerical results. Do not look up or copy archived solutions. Keep solving until independent acceptance or deadline. Avoid spending all your time on diagnosis. Submit promising candidates promptly. A solver failure is data, not a reason to stop.
+
+Each reply contains three strings. "strategy" is a concise public experiment rationale (hypothesis, intended change, evidence, expected effect). "note" is a concise updated lab notebook for the next turn including useful files, observations and next steps. "code" is executable Python, no Markdown. The controller runs it immediately in an isolated persistent /lab, with fresh Python each turn, FARO, NumPy, Pinocchio, MuJoCo and compilers. Use print for observations. Save programs/data in /lab for later. You may inspect installed source with inspect, run subprocesses locally or invoke FARO directly. No network. You get recent code, notes, reports and tails of stdout and stderr. Older actions, full logs, plans, metrics and trusted results are available under /history/0001/, /history/0002/, etc. Your current code is /action.py. Do not modify the benchmark, the verifier, scene physics, goals or start state for acceptance.
+
+Optional convenience API (inspect lab.py for implementation):
+from lab import *  # task, hard (TO hard goals), get_initial_mode, append_mode, walk, probe, optimize, submit, previous
+p=get_initial_mode()  # dict of channel -> list of tuples, includes original first mode
+append_mode(p, left_sole=())  # in place; other channels persist
+walk(p, n_steps)  # in place; alternating same-surface steps, right first, ends in double support
+Each row of faces is [global_id, local_id, face_name]. Limb entries are (global_id, type); movable-object contacts are (own_local_id, supporting_global_id, type); () means free. 1 sticks, 2 slides where supported. Insert free intervals for contact changes as required by FARO. Keep the original initial mode. Only channels listed in discrete_goal are prescribed at the end.
+ok, kin, metrics, solver = probe(p, kso=None, terminal=True, solver=None) runs KSO for the whole plan or a subproblem. Reuse solver for the same horizon and terminal setting. kin is a FARO result dict, metrics['max_violation'] is diagnostic. optimize(p,kin,...) returns (attempt, info, prob) for exploratory TO. Large TO calls can be slow. You may write your own search loop and use lower-level FARO APIs without these helpers. Strategy is up to you.
+
+To request independent validation, call submit(p) in your Python program. Each call queues a candidate after this action finishes. You may queue multiple candidates in priority order, including ones whose solver calls you have not run yourself. Each is solved from scratch or with your numeric seeds, first KSO then whole-trajectory TO then physics. You can avoid duplicate work by submitting directly. Only independently validated results count. If you solved a motion yourself, submit(p,kso=kin,to=attempt.results) to initialize the independent solvers. No need to wait or poll in Python. Queue order 0000,0001,... within a turn.
+submit(p, kso=None, to=None, warm='pose', seconds=1., presolve=None, iterations=300, hard_to=True, weights=None). kso is an optional FARO result dict with robot_xs and obj_xs mapping names to physical keyframe arrays (xyz,quat xyzw,joints). to is an optional full FARO TO results dict with states and controls, used to warm start. Both are resampled in time. Supply finite numbers. warm: 'pose', 'contacts', 'velocities', or 'cold'. seconds is nominal duration per mode. Default presolve is 0 for seeded TO, native for cold. hard_to=False keeps the scene's native TO goal setting; final target checks always apply. weights scales positive named objective weights. previous(turn, candidate=0, stage='ik') loads a previous independent solver result dict; stage 'to' or 'best' for TO where available. Example /history/0002/0000/report.json contains solver diagnostics and timings. Check available files.
+
+Acceptance: identical true initial robot/object state, all discrete goal contacts, KSO with native goal and max violation <=0.01, independent TO status 0 and max violation <=0.05, 20 intervals per mode, each target component within its scene tolerance plus TO solver slack 0.05, and trajectory_check physical tests (dynamics, power, joints, friction, contact gap and slip <=2 cm, MuJoCo replay penetration <=3 cm). For box_stacking there is no position target: require at least two boxes in a released stack on the table with increased top height, bottom-to-top supporting contacts, centers supported, surfaces aligned and touching within 2 cm, each stack member's final speed <=0.05 m/s. Higher is better.
+
+Stop on the first independent full TO pass. Replay is reported separately.
+Scene (SI units)
+{"scene": "motiondisco.banana_real", "task": "Reach and grasp the banana.", "bodies": {"floor": {"xyz_quat": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0], "movable": false, "half_extents": [5.0, 3.5], "mass": null}, "table_short": {"xyz_quat": [1.0, 0.0, 0.365, 0.0, 0.0, 0.0, 1.0], "movable": false, "half_extents": [0.35, 0.7, 0.365], "mass": null}, "banana": {"xyz_quat": [1.0, 0.0, 2.5, 0.0, 0.0, 0.0, 1.0], "movable": false, "half_extents": [0.03, 0.03, 0.075], "mass": null}, "crate": {"xyz_quat": [0.4, 0.0, 0.15, 0.0, 0.0, 0.0, 1.0], "movable": true, "half_extents": [0.15, 0.2, 0.15], "mass": 2.078}}, "faces": {"floor": [[1, 1, "surface"]], "table_short": [[2, 1, "top"], [3, 2, "left"], [4, 3, "front"], [5, 4, "right"], [6, 5, "back"], [7, 6, "bottom"]], "banana": [[8, 1, "top"], [9, 2, "left"], [10, 3, "front"], [11, 4, "right"], [12, 5, "back"], [13, 6, "bottom"]], "crate": [[14, 1, "top"], [15, 2, "left"], [16, 3, "front"], [17, 4, "right"], [18, 5, "back"], [19, 6, "bottom"]]}, "initial": {"left_sole": [[1, 1]], "right_sole": [[1, 1]], "left_ee": [[]], "right_ee": [[]], "crate": [[6, 1, 1]]}, "robot_initial_q": [0.0, 0.0, 0.7746849933798136, 0.0, 0.0, 0.0, 1.0, -0.15, 0.0, 0.0, 0.45, -0.3, 0.0, -0.15, 0.0, 0.0, 0.45, -0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "discrete_goal": {"left_ee": [9, 1], "right_ee": [11, 1]}, "final_targets": {"robot": {"xyz": [0.988, 0.0, 1.82], "tolerance": [0.0, 0.0, 0.0]}}, "native_kso": "hard", "native_to": "off"}
+Turn 15. About 21642 seconds remain, including model and solver runtime.
+Recent experiment notes
+Turn 1: Turn 1: Inspecting lab.py, task structure, robot kinematics/joint limits, and FARO setup for motiondisco.banana_real. Next turn: design contact mode sequence based on robot reach/step limits and probe KSO.
+Turn 2: Turn 2: Inspecting env.py, ik_eval.py, to_eval.py, scene geometry/faces/collision rules, G1 joint limits/kinematics, and running 3 quick KSO probes (direct floor->table, floor->crate->table, and lifting crate onto table while standing on table). Next: analyze KSO results and TO/physics constraints to construct full valid motion plan.
+Turn 3: Turn 3: Inspecting ik_eval/to_eval details and running full 18-mode KSO probe (floor -> crate -> table -> lift crate to table -> release -> step onto crate -> grasp banana) with terminal=True. Submitting KSO-passing trajectory for independent KSO+TO+physics validation. Next: inspect TO report/diagnostics from Turn 3 submission or refine KSO/mode timings if TO fails.
+Turn 4: Turn 4: Inspecting lab.py, ik_eval.py, to_eval.py, and Candidate 3/0000's KSO keyframes/pose at k=18, plus checking G1 leg/arm reachability at target robot.xyz=[0.988, 0.0, 1.82] and banana z=2.5. Next turn: construct/seed an exact feasible KSO trajectory (with crate placed near x=1.00 on table_short) and submit for full KSO+TO validation.
+Turn 5: Turn 5: Inspecting lab.py, ik_eval.py, to_eval.py (lines 180-290), G1 joint limits, and solving exact Pinocchio terminal IK at pelvis=[0.988, 0.0, 1.82] with soles at z=1.030 and hands on banana faces. Next turn: use exact geometry & solver APIs to solve KSO cleanly and submit for independent TO validation.
+Turn 6: Turn 6: Inspecting lab.py, Turn 3 plan/report, G1 leg geometry/effort limits, and Pinocchio 0->0.73 m step-up IK; probing and submitting clean 17-mode Plan A (walk -> grasp crate -> walk holding crate -> place crate on table -> release -> step onto table -> step onto crate -> grasp banana). Next: inspect independent KSO+TO result for Plan A and refine KSO seeding or stepping-stone strategy if needed.
+Turn 7: Turn 7: Diagnosing Candidate 6/0000's TO failure (right_ee friction and robot Power_limit violations), inspecting /history/0006/0000/to_run.pkl, solver.log, to_eval.py, and FARO constraint definitions for Power_limit and ee ctrl_ineqs. Next: design an improved mode sequence and/or KSO trajectory + TO parameters and submit for validation.
+Turn 8: Turn 8: Inspecting lab.py (walk, append_mode), robot.cfg (tau_max, vel_max, patch_ees), to_eval.py config, and /history/0006/0000/to_run.pkl full mode-by-mode violation, wrench, and Power_limit joint breakdown. Next: use exact bottlenecks to design a fast, low-torque, well-seeded trajectory and validate.
+Turn 9: Turn 9: Fixed RobotConfig attribute lookup (rob.tau_max directly) and inspecting robot limits, env.py, trajectory_check.py, to_eval.py, FARO Power_limit/ctrl_ineqs, and full 20-mode physics/wrench/power diagnostics on /history/0006/0000/to_run.pkl. Next turn: design an improved mode plan and well-seeded KSO trajectory targeting zero friction and Power_limit violations, and submit for validation.
+Turn 10: Turn 10: Fixing Turn 9 stdout truncation and shape mismatch to inspect compactly: robot dimensions/limits, rob_constr_factory ctrl_ineqs and to.py Power_limit definitions, to_eval settings, and 0006/0000 full 20-mode KSO vs TO trajectories, wrenches, and power violations. Next turn: use exact mode diagnostics to fix mode sequence/durations/KSO poses and submit candidate(s).
+Turn 11: Turn 11: Fixing Turn 10 AttributeError (rob.nu -> rob.nj) to print compact robot config, FARO ctrl_ineqs & Power_limit formulas, to_eval settings, and 0006/0000 full 20-mode KSO vs TO trajectories, wrenches, and power violations. Next: inspect exact bottlenecks and design/submit improved candidate(s).
+Turn 12: Turn 12: Fixed int(idx[1]) indexing and inspected rob_constr_factory.py, to_eval.py, robot limits, and full 20-mode breakdown + wrenches/power/solver log of 0006/0000. Next: use exact per-mode diagnostics to craft and submit improved plan(s).
+Turn 13: Turn 13: Reading top of Turn 12 feedback (rob_constr_factory.py, to_eval.py, modes 0-9 of 0006/0000), lab.py submit/probe/optimize definitions, and detailed modes 0-9 Power_limit/pose breakdown for 0006/0000. Next turn: design and submit improved candidate(s) fixing modes 4-7 friction and Power_limit violations.
+Turn 14: Turn 14: Inspecting lab.py (1-105), rob_constr_factory.py wrench cone constraints, to_eval.py build/cache/warm-start logic, 0006/0000 plan + KSO poses across all 20 modes, and /history + /lab contents with compact output to avoid truncation. Next: design and probe/submit improved trajectory fixing modes 0-9.
+Recent actions and observations, oldest to newest
+ -4.63(right_wrist_pitch_joint) qex=-0.169
+m=15 LS=[2, 1] RS=[]     LE=[]     RE=[]     C=[6, 2, 1] ts=1.32 | Kr=[0.49 0.16 1.47] Tr=[1.03 0.39 1.53] KC=[ 0.99 -0.01  0.88] TC=[ 0.95 -0.04  0.88] | LE=  0.0 RE=  0.0 LS=448.6 RS=  0.0 pwr= -4.67(right_wrist_pitch_joint) qex=-0.143
+m=16 LS=[2, 1] RS=[14, 1] LE=[]     RE=[]     C=[6, 2, 1] ts=1.03 | Kr=[0.49 0.16 1.47] Tr=[0.98 0.21 1.49] KC=[ 0.99 -0.01  0.88] TC=[ 0.95 -0.04  0.88] | LE=  0.0 RE=  0.0 LS=314.2 RS=225.9 pwr= -4.54(left_wrist_pitch_joint) qex=-0.013
+m=17 LS=[]     RS=[14, 1] LE=[]     RE=[]     C=[6, 2, 1] ts=1.40 | Kr=[0.79 0.01 1.78] Tr=[ 1.   -0.02  1.8 ] KC=[ 0.99 -0.01  0.88] TC=[ 0.95 -0.04  0.88] | LE=  0.0 RE=  0.0 LS=  0.0 RS=413.5 pwr= -4.27(right_wrist_pitch_joint) qex=-0.013
+m=18 LS=[14, 1] RS=[14, 1] LE=[]     RE=[]     C=[6, 2, 1] ts=1.20 | Kr=[0.98 0.01 1.82] Tr=[0.97 0.01 1.83] KC=[ 0.99 -0.01  0.88] TC=[ 0.95 -0.04  0.88] | LE=  0.0 RE=  0.0 LS=220.8 RS=211.0 pwr= -4.22(left_wrist_yaw_joint) qex=-0.089
+m=19 LS=[14, 1] RS=[14, 1] LE=[9, 1] RE=[11, 1] C=[6, 2, 1] ts=1.05 | Kr=[0.99 0.   1.82] Tr=[0.99 0.   1.84] KC=[ 0.99 -0.01  0.88] TC=[ 0.95 -0.04  0.88] | LE= 87.2 RE= 94.5 LS=201.9 RS=194.6 pwr= -2.81(right_shoulder_roll_joint) qex=-0.022
+
+=== MODES 4-7 WRENCH DETAIL (RE & LE min/max) ===
+m=4 RE min=[-45.65, -160.4, 0.0, -1.31, 0.0, 0.0] max=[0.0, 0.0, 73.67, 1.0, 3.8, 0.98]
+m=4 LE min=[-17.75, 0.0, 0.0, -2.37, 0.0, -1.36] max=[26.57, 198.28, 76.6, 0.0, 6.19, 0.0]
+m=5 RE min=[-4.91, -114.93, -84.35, -6.12, -2.32, -0.15] max=[121.86, 149.36, 17.37, 3.15, 3.22, 4.68]
+m=5 LE min=[-116.65, -149.31, -46.96, -3.76, -1.47, -2.91] max=[0.08, 124.93, 65.32, 2.43, 1.93, 0.63]
+m=6 RE min=[-1.25, -83.35, 18.1, 0.14, -0.97, -0.85] max=[103.29, 111.57, 67.73, 0.97, 0.68, 0.9]
+m=6 LE min=[-110.45, -100.0, -91.91, -0.55, -0.95, -0.7] max=[-10.48, 86.37, -33.6, 1.89, 1.49, 0.87]
+m=7 RE min=[-66.23, -133.48, -68.91, -1.57, -2.49, -2.11] max=[57.85, -40.1, 24.12, 1.02, 2.61, -0.4]
+m=7 LE min=[-49.77, 47.08, -43.81, -0.39, -2.49, -0.1] max=[60.42, 131.29, 45.4, 1.0, -0.28, 1.04]
+
+=== 0006/0000 SOLVER LOG (iter 0..5, 65..72, last 10) ===
+   0: [AcadosBuildConfig] Missing build artifacts for 'n_6b736f_6d6f74696f6e646973636f2e62616e616e615f7265616c_3230_68617264_e470977ad04c8028' while force_recompile=False. Enabling recompilation.
+   1: KSO {'passed': True, 'max_violation': 0.0063503168100364615, 'seconds': 32.29524248896632, 'violations': []}
+   2: TO {'status': 1, 'fail_reason': '', 'outer_iters': 300, 'stalled': False, 'best_outer_iter': 68, 'rescues': 0, 'best_prim': 10.216221135629768, 'max_violation': 7.392567759066324, 'total_violation': 1555.5884380903794, 'cost': 611.4254570578745, 'build_s': 2169.1981110572815, 'solve_s': 1065.2191259860992, 'seconds': 3234.668609259068, 'violations': [{'solver': 'to', 'mode': 4, 'subject': 'right_ee', 'family': 'friction', 'value': 7.392567759066324, 'unit': 'N', 'sign': 1.0, 'other': 'crate right', 'raw': 'n_6565_726f626f74_72696768745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 7, 'subject': 'robot', 'family': 'torque', 'value': 6.409761127878163, 'unit': 'N·m', 'sign': 1.0, 'other': '', 'raw': 'n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73', 'attempts': 1}, {'solver': 'to', 'mode': 7, 'subject': 'robot', 'family': 'torque', 'value': 6.301579873567562, 'unit': 'N·m', 'sign': 1.0, 'other': '', 'raw': 'n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567', 'attempts': 1}, {'solver': 'to', 'mode': 4, 'subject': 'right_ee', 'family': 'friction', 'value': 6.232835934520779, 'unit': 'N', 'sign': 1.0, 'other': 'crate right', 'raw': 'n_6565_726f626f74_72696768745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 4, 'subject': 'right_ee', 'family': 'friction', 'value': 6.215582453004998, 'unit': 'N', 'sign': 1.0, 'other': 'crate right', 'raw': 'n_6565_726f626f74_72696768745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 4, 'subject': 'right_ee', 'family': 'friction', 'value': 6.132103145944583, 'unit': 'N', 'sign': 1.0, 'other': 'crate right', 'raw': 'n_6565_726f626f74_72696768745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 6, 'subject': 'right_ee', 'family': 'friction', 'value': 5.030670885663362, 'unit': 'N', 'sign': 1.0, 'other': 'crate right', 'raw': 'n_6565_726f626f74_72696768745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 6, 'subject': 'right_ee', 'family': 'friction', 'value': 4.896596177142179, 'unit': 'N', 'sign': 1.0, 'other': 'crate right', 'raw': 'n_6565_726f626f74_72696768745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 7, 'subject': 'right_ee', 'family': 'friction', 'value': 4.520314540403151, 'unit': 'N', 'sign': 1.0, 'other': 'crate right', 'raw': 'n_6565_726f626f74_72696768745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 4, 'subject': 'right_ee', 'family': 'friction', 'value': 4.5089655486511475, 'unit': 'N', 'sign': 1.0, 'other': 'crate right', 'raw': 'n_6565_726f626f74_72696768745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 5, 'subject': 'right_ee', 'family': 'friction', 'value': 4.114313285163675, 'unit': 'N', 'sign': 1.0, 'other': 'crate right', 'raw': 'n_6565_726f626f74_72696768745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 4, 'subject': 'robot', 'family': 'torque', 'value': 3.9894601249474277, 'unit': 'N·m', 'sign': 1.0, 'other': '', 'raw': 'n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567', 'attempts': 1}], 'passed': False}
+   3: {"accepted": false, "scene": "motiondisco.banana_real", "stage": "TO", "start_unix": 1798440589.2128012, "modes": 20, "discrete": true, "kso": {"passed": true, "max_violation": 0.0063503168100364615, "seconds": 32.29524248896632, "violations": []}, "to": {"status": 1, "fail_reason": "", "outer_iters": 300, "stalled": false, "best_outer_iter": 68, "rescues": 0, "best_prim": 10.216221135629768, "max_violation": 7.392567759066324, "total_violation": 1555.5884380903794, "cost": 611.4254570578745, "build_s": 2169.1981110572815, "solve_s": 1065.2191259860992, "seconds": 3234.668609259068, "violations": [{"solver": "to", "mode": 4, "subject": "right_ee", "family": "friction", "value": 7.392567759066324, "unit": "N", "sign": 1.0, "other": "crate right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 7, "subject": "robot", "family": "torque", "value": 6.409761127878163, "unit": "N\u00b7m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 7, "subject": "robot", "family": "torque", "value": 6.301579873567562, "unit": "N\u00b7m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 4, "subject": "right_ee", "family": "friction", "value": 6.232835934520779, "unit": "N", "sign": 1.0, "other": "crate right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 4, "subject": "right_ee", "family": "friction", "value": 6.215582453004998, "unit": "N", "sign": 1.0, "other": "crate right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 4, "subject": "right_ee", "family": "friction", "value": 6.132103145944583, "unit": "N", "sign": 1.0, "other": "crate right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 6, "subject": "right_ee", "family": "friction", "value": 5.030670885663362, "unit": "N", "sign": 1.0, "other": "crate right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 6, "subject": "right_ee", "family": "friction", "value": 4.896596177142179, "unit": "N", "sign": 1.0, "other": "crate right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 7, "subject": "right_ee", "family": "friction", "value": 4.520314540403151, "unit": "N", "sign": 1.0, "other": "crate right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 4, "subject": "right_ee", "family": "friction", "value": 4.5089655486511475, "unit": "N", "sign": 1.0, "other": "crate right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 5, "subject": "right_ee", "family": "friction", "value": 4.114313285163675, "unit": "N", "sign": 1.0, "other": "crate right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 4, "subject": "robot", "family": "torque", "value": 3.9894601249474277, "unit": "N\u00b7m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}], "passed": false}, "end_unix": 1798443856.4599898}
+
+
+Full turn: /history/0012/ (feedback.txt and per-candidate files).
+
+Turn 13: Read the truncated top section of Turn 12's output (/history/0012/feedback.txt), lab.py API implementation, and modes 0-9 power/pose breakdown of 0006/0000. Evidence: modes 10-19 of 0006/0000 already have zero power/joint violations, while TO failed only in modes 4-7 (right_ee friction and Power_limit). Expected effect: reveal exact wrench cone math, TO build/cache behavior, and mode 4-7 root causes so Turn 14 can submit a clean candidate.
+import json, os, pickle
+import numpy as np
+import faro, to_eval, lab
+
+print("=== HISTORY & CACHE ===")
+print("history:", sorted(os.listdir("/history")))
+if os.path.exists("/lab"):
+    print("lab:", sorted(os.listdir("/lab")))
+
+print("\n=== TURN 12 FEEDBACK TOP (lines 1-170) ===")
+with open("/history/0012/feedback.txt") as f:
+    lines = f.read().splitlines()
+for i, l in enumerate(lines[:170], 1):
+    print(f"{i:3d}: {l}")
+
+print("\n=== LAB.PY SUBMIT / PROBE / OPTIMIZE ===")
+with open(lab.__file__) as f:
+    lab_lines = f.read().splitlines()
+for i, l in enumerate(lab_lines, 1):
+    if "def " in l or i > 100:
+        print(f"lab:{i:3d}: {l}")
+
+print("\n=== 0006/0000 MODES 0-9 DETAIL & PWR JTS ===")
+rob = lab.task.scene.robots[lab.task.robot_id]
+jnames = list(rob.pin_model.names)
+tau_max = np.array(rob.tau_max)
+vel_max = np.array(rob.vel_max)
+slope = tau_max / vel_max
+n_act = len(tau_max)
+v_start = rob.nq + (rob.nv - n_act)
+
+h6 = "/history/0006/0000"
+with open(os.path.join(h6, "plan.json")) as f:
+    p6 = json.load(f)
+with open(os.path.join(h6, "to_run.pkl"), "rb") as f:
+    res = pickle.load(f)["results"]
+
+rxs = np.array(res["robot_xs"][lab.task.robot_id])
+cxs = np.array(res["obj_xs"]["crate"])
+torques = np.array(res["torques"][lab.task.robot_id])
+t_scale = np.array(res["t_scale"]).reshape(-1)
+rob_Ws = {k: np.array(v) for k, v in res["rob_Ws"][lab.task.robot_id].items()}
+
+for m in range(10):
+    i0, i1 = m * 20, (m + 1) * 20
+    tau_m = torques[i0:i1]
+    vn_m = rxs[i0 + 1:i1 + 1, v_start:v_start + n_act]
+    pwr = np.maximum(np.abs(tau_m + slope * vn_m), np.abs(tau_m - slope * vn_m)) - tau_max
+    idx = np.unravel_index(np.argmax(pwr), pwr.shape)
+    jname = jnames[int(idx[1]) + 2]
+    print(f"m={m} ts={t_scale[i0:i1].mean():.2f} pwr={pwr[idx]:6.2f}({jname}) tau={tau_m[idx]:.2f} vn={vn_m[idx]:.2f} tmax={tau_max[int(idx[1])]:.1f} vmax={vel_max[int(idx[1])]:.1f}")
+    if pwr[idx] > 0:
+        bad = np.where(pwr.max(0) > 0)[0]
+        print("  all pwr>0:", [(jnames[int(j)+2], round(float(pwr[:, j].max()), 2)) for j in bad])
+    print(f"  rob_end={np.round(rxs[i1,:7],3).tolist()} crate_end={np.round(cxs[i1,:7],3).tolist()}")
+
+Python exit 0 after 0.6s (124=timeout)
+s': 3234.668609259068, 'violations': [{'solver': 'to', 'mode': 4, 'subject': 'right_ee', 'family': 'friction', 'value': 7.392567759066324, 'unit': 'N', 'sign': 1.0, 'other': 'crate right', 'raw': 'n_6565_726f626f74_72696768745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 7, 'subject': 'robot', 'family': 'torque', 'value': 6.409761127878163, 'unit': 'N·m', 'sign': 1.0, 'other': '', 'raw': 'n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73', 'attempts': 1}, {'solver': 'to', 'mode': 7, 'subject': 'robot', 'family': 'torque', 'value': 6.301579873567562, 'unit': 'N·m', 'sign': 1.0, 'other': '', 'raw': 'n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567', 'attempts': 1}, {'solver': 'to', 'mode': 4, 'subject': 'right_ee', 'family': 'friction', 'value': 6.232835934520779, 'unit': 'N', 'sign': 1.0, 'other': 'crate right', 'raw': 'n_6565_726f626f74_72696768745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 4, 'subject': 'right_ee', 'family': 'friction', 'value': 6.215582453004998, 'unit': 'N', 'sign': 1.0, 'other': 'crate right', 'raw': 'n_6565_726f626f74_72696768745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 4, 'subject': 'right_ee', 'family': 'friction', 'value': 6.132103145944583, 'unit': 'N', 'sign': 1.0, 'other': 'crate right', 'raw': 'n_6565_726f626f74_72696768745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 6, 'subject': 'right_ee', 'family': 'friction', 'value': 5.030670885663362, 'unit': 'N', 'sign': 1.0, 'other': 'crate right', 'raw': 'n_6565_726f626f74_72696768745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 6, 'subject': 'right_ee', 'family': 'friction', 'value': 4.896596177142179, 'unit': 'N', 'sign': 1.0, 'other': 'crate right', 'raw': 'n_6565_726f626f74_72696768745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 7, 'subject': 'right_ee', 'family': 'friction', 'value': 4.520314540403151, 'unit': 'N', 'sign': 1.0, 'other': 'crate right', 'raw': 'n_6565_726f626f74_72696768745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 4, 'subject': 'right_ee', 'family': 'friction', 'value': 4.5089655486511475, 'unit': 'N', 'sign': 1.0, 'other': 'crate right', 'raw': 'n_6565_726f626f74_72696768745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 5, 'subject': 'right_ee', 'family': 'friction', 'value': 4.114313285163675, 'unit': 'N', 'sign': 1.0, 'other': 'crate right', 'raw': 'n_6565_726f626f74_72696768745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 4, 'subject': 'robot', 'family': 'torque', 'value': 3.9894601249474277, 'unit': 'N·m', 'sign': 1.0, 'other': '', 'raw': 'n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567', 'attempts': 1}], 'passed': False}
+ 28:    3: {"accepted": false, "scene": "motiondisco.banana_real", "stage": "TO", "start_unix": 1798440589.2128012, "modes": 20, "discrete": true, "kso": {"passed": true, "max_violation": 0.0063503168100364615, "seconds": 32.29524248896632, "violations": []}, "to": {"status": 1, "fail_reason": "", "outer_iters": 300, "stalled": false, "best_outer_iter": 68, "rescues": 0, "best_prim": 10.216221135629768, "max_violation": 7.392567759066324, "total_violation": 1555.5884380903794, "cost": 611.4254570578745, "build_s": 2169.1981110572815, "solve_s": 1065.2191259860992, "seconds": 3234.668609259068, "violations": [{"solver": "to", "mode": 4, "subject": "right_ee", "family": "friction", "value": 7.392567759066324, "unit": "N", "sign": 1.0, "other": "crate right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 7, "subject": "robot", "family": "torque", "value": 6.409761127878163, "unit": "N\u00b7m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 7, "subject": "robot", "family": "torque", "value": 6.301579873567562, "unit": "N\u00b7m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 4, "subject": "right_ee", "family": "friction", "value": 6.232835934520779, "unit": "N", "sign": 1.0, "other": "crate right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 4, "subject": "right_ee", "family": "friction", "value": 6.215582453004998, "unit": "N", "sign": 1.0, "other": "crate right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 4, "subject": "right_ee", "family": "friction", "value": 6.132103145944583, "unit": "N", "sign": 1.0, "other": "crate right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 6, "subject": "right_ee", "family": "friction", "value": 5.030670885663362, "unit": "N", "sign": 1.0, "other": "crate right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 6, "subject": "right_ee", "family": "friction", "value": 4.896596177142179, "unit": "N", "sign": 1.0, "other": "crate right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 7, "subject": "right_ee", "family": "friction", "value": 4.520314540403151, "unit": "N", "sign": 1.0, "other": "crate right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 4, "subject": "right_ee", "family": "friction", "value": 4.5089655486511475, "unit": "N", "sign": 1.0, "other": "crate right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 5, "subject": "right_ee", "family": "friction", "value": 4.114313285163675, "unit": "N", "sign": 1.0, "other": "crate right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 4, "subject": "robot", "family": "torque", "value": 3.9894601249474277, "unit": "N\u00b7m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}], "passed": false}, "end_unix": 1798443856.4599898}
+ 29: 
+
+=== LAB.PY SUBMIT / PROBE / OPTIMIZE ===
+lab: 16: def brief():
+lab: 36: def encode(a):
+lab: 42: def submit(plan, *, kso=None, to=None, warm="pose", seconds=1., presolve=None,
+lab: 62: def previous(turn, candidate=0, stage="ik"):
+lab: 70: def reference(data, n, terminal):
+lab: 77: def probe(plan, kso=None, terminal=True, solver=None):
+lab: 93: def optimize(plan, kin, *, to=None, warm="pose", seconds=1., presolve=None,
+lab:101:         raise ValueError("warm must be pose, contacts, velocities or cold")
+lab:102:     if presolve is None and (to is not None or warm != "cold"):
+lab:103:         presolve = 0
+lab:104:     prob = to_eval._build_problem(hard if hard_to else task, plan, nodes_per_mode=20,
+lab:105:                                   time_per_mode=float(seconds), presolve=presolve, weight_scale=weights)
+lab:106:     if configure is not None:
+lab:107:         configure(prob)
+lab:108:     guess = None
+lab:109:     if to is not None:
+lab:110:         n = prob.num_modes
+lab:111:         guess = route_reuse.to_guess(prob, (to, ([0, n], [0, n])))
+lab:112:     original = to_eval.TO_WARM_START
+lab:113:     try:
+lab:114:         to_eval.TO_WARM_START = warm
+lab:115:         solved = to_eval._solve_problem(prob, guess=guess, max_iters=int(iterations),
+lab:116:                                         kso_results=None if warm == "cold" else kin, force_seed=True)
+lab:117:         event("optimize_result", status=solved.status, max_violation=solved.max_violation,
+lab:118:               iterations=solved.outer_iters)
+lab:119:         return to_eval._finalize(prob, solved), solved, prob
+lab:120:     finally:
+lab:121:         to_eval.TO_WARM_START = original
+lab:122: 
+lab:123: 
+lab:124: if __name__ == "__main__":
+lab:125:     print(json.dumps(brief(), default=encode, allow_nan=False))
+
+=== 0006/0000 MODES 0-9 DETAIL & PWR JTS ===
+m=0 ts=1.26 pwr= -3.73(right_wrist_pitch_joint) tau=-1.22 vn=-0.20 tmax=5.0 vmax=22.0
+  rob_end=[-0.062, 0.071, 0.78, -0.013, -0.021, 0.006, 1.0] crate_end=[0.4, 0.0, 0.15, -0.0, -0.0, 0.0, 1.0]
+m=1 ts=1.30 pwr= -4.60(left_wrist_pitch_joint) tau=-0.38 vn=0.10 tmax=5.0 vmax=22.0
+  rob_end=[0.022, 0.111, 0.806, -0.091, 0.004, 0.229, 0.969] crate_end=[0.4, 0.0, 0.15, 0.0, 0.0, 0.0, 1.0]
+m=2 ts=1.12 pwr= -4.67(left_wrist_pitch_joint) tau=0.33 vn=0.02 tmax=5.0 vmax=22.0
+  rob_end=[-0.136, 0.018, 0.744, 0.066, 0.027, 0.87, 0.489] crate_end=[0.4, 0.0, 0.15, -0.0, 0.0, 0.0, 1.0]
+m=3 ts=1.48 pwr= -2.95(right_wrist_yaw_joint) tau=0.78 vn=5.58 tmax=5.0 vmax=22.0
+  rob_end=[-0.13, -0.039, 0.18, 0.494, 0.174, 0.72, 0.455] crate_end=[0.4, 0.0, 0.15, -0.0, -0.0, 0.0, 1.0]
+m=4 ts=1.20 pwr=  1.15(right_shoulder_pitch_joint) tau=9.99 vn=23.92 tmax=25.0 vmax=37.0
+  all pwr>0: [('waist_roll_joint', 0.66), ('right_shoulder_pitch_joint', 1.15)]
+  rob_end=[0.0, 0.01, 0.106, 0.55, -0.103, 0.689, 0.461] crate_end=[0.4, 0.0, 0.15, -0.0, -0.0, 0.0, 1.0]
+m=5 ts=1.60 pwr= -0.34(left_elbow_joint) tau=9.56 vn=22.34 tmax=25.0 vmax=37.0
+  rob_end=[-0.293, -0.088, 0.63, -0.068, -0.084, 0.88, 0.463] crate_end=[-0.602, -0.243, 1.159, 0.835, -0.087, 0.533, -0.103]
+m=6 ts=1.52 pwr= -1.54(right_wrist_pitch_joint) tau=0.21 vn=14.27 tmax=5.0 vmax=22.0
+  rob_end=[-0.192, -0.204, 0.763, -0.053, 0.006, 0.749, 0.661] crate_end=[-0.375, -0.192, 1.342, 0.364, -0.919, 0.144, 0.035]
+m=7 ts=1.27 pwr= -0.18(right_wrist_pitch_joint) tau=-4.52 vn=1.34 tmax=5.0 vmax=22.0
+  rob_end=[0.104, 0.01, 0.776, 0.079, 0.068, 0.157, 0.982] crate_end=[0.008, -0.131, 1.258, -0.314, -0.836, -0.109, -0.436]
+m=8 ts=1.51 pwr= -1.78(left_wrist_yaw_joint) tau=0.65 vn=11.31 tmax=5.0 vmax=22.0
+  rob_end=[0.31, 0.072, 0.748, -0.001, 0.286, -0.058, 0.957] crate_end=[0.898, -0.038, 0.983, 0.002, -0.176, -0.098, 0.98]
+m=9 ts=1.25 pwr= -0.66(left_shoulder_roll_joint) tau=-22.59 vn=2.58 tmax=25.0 vmax=37.0
+  rob_end=[0.311, 0.065, 0.738, -0.061, 0.34, 0.027, 0.938] crate_end=[0.95, -0.042, 0.88, -0.0, -0.0, -0.099, 0.995]
+
+
+Full turn: /history/0013/ (feedback.txt and per-candidate files).
+
+Turn 14: Hypothesis: Turn 12's top stdout was truncated before showing rob_constr_factory.py, 0006/0000's plan.json, and KSO keyframes for modes 0-9; inspecting these compactly will reveal why TO failed in modes 4-7 (e.g., bad KSO poses or crate grasp/lift mode sequence) and how TO caching/warm-starting works. Intended change: print compact excerpts of lab.py, rob_constr_factory.py, to_eval.py, and 0006/0000's plan and KSO keyframes. Evidence: Turn 12/13 showed TO put the robot pelvis at z=0.106 in mode 4 and swung the crate behind the robot in modes 5-7 while modes 10-19 had zero violations. Expected effect: pinpoint the exact root cause in modes 0-9 and build/submit a clean candidate next turn.
+import json, os, pickle, inspect
+import numpy as np
+import faro, to_eval, lab
+
+print("=== 1. LAB.PY (1..105) ===")
+with open(lab.__file__) as f:
+    for i, l in enumerate(f.read().splitlines()[:105], 1):
+        print(f"lab:{i:3d}: {l}")
+
+print("\n=== 2. ROB_CONSTR_FACTORY WRENCH CONE ===")
+rcf_py = os.path.join(os.path.dirname(faro.__file__), "ocp", "moto_contact", "rob_constr_factory.py")
+with open(rcf_py) as f:
+    lines = f.read().splitlines()
+for i, l in enumerate(lines[:145], 1):
+    if l.strip():
+        print(f"rcf:{i:3d}: {l}")
+
+print("\n=== 3. TO_EVAL KEY FUNCTIONS (170..390) ===")
+with open(to_eval.__file__) as f:
+    tlines = f.read().splitlines()
+for i, l in enumerate(tlines, 1):
+    if 170 <= i <= 390 and (
+        "def " in l or "cache" in l.lower() or "build" in l.lower()
+        or "warm" in l.lower() or "presolve" in l.lower()
+        or "kso" in l.lower() or "guess" in l.lower()
+        or "segment" in l.lower() or "repair" in l.lower()
+        or "Acados" in l or "compile" in l.lower()
+    ):
+        print(f"te:{i:3d}: {l}")
+
+print("\n=== 4. 0006/0000 PLAN + KSO POSES (ALL MODES) ===")
+h6 = "/history/0006/0000"
+with open(os.path.join(h6, "plan.json")) as f:
+    p6 = json.load(f)
+with open(os.path.join(h6, "ik_run.pkl"), "rb") as f:
+    ik6 = pickle.load(f)["results"]
+with open(os.path.join(h6, "report.json")) as f:
+    rep6 = json.load(f)
+print("rep6 summary:", {k: rep6.get(k) for k in ("accepted", "stage", "modes", "kso", "physics", "final_targets", "error")})
+if "to" in rep6:
+    print("rep6 to keys:", {k: v for k, v in rep6["to"].items() if k != "violations"})
+
+k_rxs = np.array(ik6["robot_xs"][lab.task.robot_id])
+k_cxs = np.array(ik6["obj_xs"]["crate"])
+print(f"k_rxs shape={k_rxs.shape} k_cxs shape={k_cxs.shape}")
+print(f"k0: r={np.round(k_rxs[0,:7],3).tolist()} c={np.round(k_cxs[0,:7],3).tolist()}")
+for m in range(len(p6["left_sole"])):
+    km = min(m + 1, len(k_rxs) - 1)
+    print(
+        f"m={m:2d} LS={str(p6['left_sole'][m]):6s} RS={str(p6['right_sole'][m]):6s} "
+        f"LE={str(p6['left_ee'][m]):6s} RE={str(p6['right_ee'][m]):6s} C={str(p6['crate'][m]):9s} | "
+        f"Kr={np.round(k_rxs[km,:7],3).tolist()} KC={np.round(k_cxs[km,:7],3).tolist()}"
+    )
+
+print("\n=== 5. HISTORY & LAB FILES ===")
+for t in sorted(os.listdir("/history")):
+    p = os.path.join("/history", t)
+    if os.path.isdir(p):
+        subs = [s for s in sorted(os.listdir(p)) if os.path.isdir(os.path.join(p, s))]
+        print(f"history/{t}: {subs}")
+print("lab:", sorted(os.listdir("/lab")) if os.path.exists("/lab") else "none")
+
+Python exit 0 after 0.6s (124=timeout)
+ be driven to 0.
+rcf: 69:         """
+rcf: 70:         pass
+rcf: 72:     @abstractmethod
+rcf: 73:     def get_ctrl_ineqs(self, vars: RobConstraintVars,
+rcf: 74:                        env_vars: EnvConstraintVars) -> casadi.SX:
+rcf: 75:         """
+rcf: 76:         Return a CasADi SX vector g(x) such that g(x) >= 0.
+rcf: 77:         """
+rcf: 78:         pass
+rcf: 80: class RobotPatchEnvPatchConstraint(BaseContactConstraint):
+rcf: 81:     def __init__(self):
+rcf: 82:         super().__init__()
+rcf: 84:         self.has_kin_eqs    = True
+rcf: 85:         self.has_kin_ineqs  = True
+rcf: 86:         self.has_ctrl_eqs   = True
+rcf: 87:         self.has_ctrl_ineqs = True
+rcf: 89:         self.stick_bounded_plane_func = plane_bounded_plane_res_param(parameterized_margin=True)
+rcf: 91:         self.stick_fric_func = ee_patch_env_force_constr()
+rcf: 93:         self.zero_wrench_int_switch = zero_wrench_int_switch()
+rcf: 94:         self.sliding_fric_func = sliding_patch_friction()
+rcf: 96:     def get_kin_constraints(self, vars: RobConstraintVars,
+rcf: 97:                     env_vars: EnvConstraintVars):
+rcf: 99:         stick_plane_res, stick_plane_ineq = self.stick_bounded_plane_func(
+rcf:100:             vars.p_i_ee,
+rcf:101:             vars.R_i_ee,
+rcf:102:             vars.p_n_ee,
+rcf:103:             vars.R_n_ee,
+rcf:104:             vars.p_bnds,
+rcf:105:             env_vars.fp_p,
+rcf:106:             env_vars.fp_R,
+rcf:107:             env_vars.fp_pn,
+rcf:108:             env_vars.fp_Rn,
+rcf:109:             env_vars.fp_bnds,
+rcf:110:             vars.active,
+rcf:111:             env_vars.containment_margin
+rcf:112:         )
+rcf:114:         return stick_plane_res, stick_plane_ineq
+rcf:116:     def get_kin_eqs(self, vars: RobConstraintVars, env_vars: EnvConstraintVars):
+rcf:117:         return self.get_kin_constraints(vars, env_vars)[0]
+rcf:119:     def get_kin_ineqs(self, vars: RobConstraintVars, env_vars: EnvConstraintVars):
+rcf:120:         return self.get_kin_constraints(vars, env_vars)[1]
+rcf:122:     def get_sliding_kin_eqs(self, vars: RobConstraintVars, env_vars: EnvConstraintVars):
+rcf:123:         # Keep normal contact and tilt; in-plane translation and yaw may change.
+rcf:124:         return self.get_kin_constraints(vars, env_vars)[0][2:5]
+rcf:126:     def get_ctrl_eqs(self, vars: RobConstraintVars,
+rcf:127:                      env_vars: EnvConstraintVars) -> casadi.SX:
+rcf:128:         return self.get_wrench_eqs(vars, env_vars)
+rcf:130:     def get_wrench_eqs(self, vars: RobConstraintVars, env_vars: EnvConstraintVars):
+rcf:131:         return self.zero_wrench_int_switch(vars.W_rob, vars.is_int_switch)
+rcf:133:     def get_sliding_constraints(self, vars: RobConstraintVars, env_vars: EnvConstraintVars):
+rcf:134:         return self.sliding_fric_func(vars.p_i_ee, env_vars.fp_R,
+rcf:135:             vars.V_i_ee, env_vars.fp_V, vars.W_rob[:3], env_vars.mu)
+rcf:137:     def get_ctrl_ineqs(self, vars: RobConstraintVars,
+rcf:138:                     env_vars: EnvConstraintVars) -> casadi.SX:
+rcf:139:         return self.get_wrench_ineqs(vars, env_vars)
+rcf:141:     def get_wrench_ineqs(self, vars: RobConstraintVars, env_vars: EnvConstraintVars):
+rcf:142:         return self.stick_fric_func(vars.p_i_ee,
+rcf:143:                                      vars.R_i_ee,
+rcf:144:                                      vars.p_bnds,
+rcf:145:                                      env_vars.fp_p,
+
+=== 3. TO_EVAL KEY FUNCTIONS (170..390) ===
+te:173: def incremental_plan(num_modes: int) -> bool:
+te:175:     by window, without a full-plan KSO)."""
+te:176:     return TO_INCREMENTAL and TO_SEGMENT_MODES > 0 and num_modes > TO_SEGMENT_MODES
+te:207:     # Segmented solves: one record per segment (to_segments.SegmentOutcome
+te:209:     segments: Optional[List[Dict[str, Any]]] = None
+te:211:     # Segmented solves: modes solved before the first segment that neither
+te:215:     # Walking-step repairs applied during the solve (_step_repair records)
+te:218:     repairs: List[Dict[str, Any]] = field(default_factory=list)
+te:221:     # solution (None when KSO ran on the whole plan instead), and how many
+te:222:     # leading modes were reused from the run's window cache.
+te:223:     kso_feasible: Optional[bool] = None
+te:224:     cached_modes: int = 0
+te:227:     def physically_valid(self) -> bool:
+te:231:     def goal_met(self) -> bool:
+te:237:     def valid(self) -> bool:
+te:244:     def effective_max_violation(self) -> float:
+te:257: def to_mode(task: TaskContext) -> str:
+te:262: def goal_check(task: Any, results: Mapping[str, Any], slack: Optional[float] = None,
+te:311: def scale_weights(weights: Dict[str, Any], scale: Mapping[str, float]) -> Dict[str, Any]:
+te:333: def _goal_suffix(task: TaskContext) -> str:
+te:334:     """'' when TO has no terminal goal (the original cache names), else
+te:340: MOTO_GEN = "moto_gen"   # faro's MotoBuildConfig.code_gen_path (relative to the cwd)
+te:343: def codegen_name(task: TaskContext, name_suffix: str = "") -> Tuple[str, str]:
+te:349: def _seed_codegen(base: str, rest: str, root: str = MOTO_GEN) -> Optional[str]:
+te:352:     folders) so already compiled functions are not rebuilt; moto's hash check
+te:353:     recompiles only functions whose code changed. Returns the source folder."""
+te:360:     pat = re.compile(rf"^{re.escape(base)}_\d+{re.escape(rest)}$")
+te:368:         print(f"[to_eval] codegen cache {dst} seeded from {src}", flush=True)
+te:377: def solve_to(
+te:384:     kso_results: Optional[Mapping[str, Any]] = None,
+te:385:     segment_modes: Optional[int] = None,
+te:387:     """Build, solve and score the TO problem for a flat-channel *plan*.
+
+=== 4. 0006/0000 PLAN + KSO POSES (ALL MODES) ===
+rep6 summary: {'accepted': False, 'stage': 'TO', 'modes': 20, 'kso': {'passed': True, 'max_violation': 0.0063503168100364615, 'seconds': 32.29524248896632, 'violations': []}, 'physics': None, 'final_targets': None, 'error': None}
+rep6 to keys: {'status': 1, 'fail_reason': '', 'outer_iters': 300, 'stalled': False, 'best_outer_iter': 68, 'rescues': 0, 'best_prim': 10.216221135629768, 'max_violation': 7.392567759066324, 'total_violation': 1555.5884380903794, 'cost': 611.4254570578745, 'build_s': 2169.1981110572815, 'solve_s': 1065.2191259860992, 'seconds': 3234.668609259068, 'passed': False}
+k_rxs shape=(21, 36) k_cxs shape=(21, 7)
+k0: r=[0.0, 0.0, 0.775, 0.0, 0.0, 0.0, 1.0] c=[0.4, 0.0, 0.15, 0.0, 0.0, 0.0, 1.0]
+m= 0 LS=[1, 1] RS=[1, 1] LE=[]     RE=[]     C=[6, 1, 1] | Kr=[-0.025, -0.0, 0.777, 0.0, -0.009, -0.0, 1.0] KC=[0.4, 0.0, 0.15, -0.0, -0.0, 0.0, 1.0]
+m= 1 LS=[1, 1] RS=[]     LE=[]     RE=[]     C=[6, 1, 1] | Kr=[-0.019, 0.034, 0.783, -0.011, 0.008, 0.122, 0.992] KC=[0.4, 0.0, 0.15, 0.0, 0.0, 0.0, 1.0]
+m= 2 LS=[]     RS=[1, 1] LE=[]     RE=[]     C=[6, 1, 1] | Kr=[-0.02, 0.128, 0.768, -0.006, -0.024, 0.227, 0.973] KC=[0.4, 0.0, 0.15, -0.0, 0.0, 0.0, 1.0]
+m= 3 LS=[1, 1] RS=[1, 1] LE=[]     RE=[]     C=[6, 1, 1] | Kr=[0.011, -0.037, 0.522, 0.286, 0.535, 0.135, 0.783] KC=[0.4, 0.0, 0.15, -0.0, -0.0, 0.0, 1.0]
+m= 4 LS=[1, 1] RS=[1, 1] LE=[15, 1] RE=[17, 1] C=[6, 1, 1] | Kr=[-0.047, -0.034, 0.458, 0.351, 0.497, 0.21, 0.765] KC=[0.4, 0.0, 0.15, -0.0, -0.0, 0.0, 1.0]
+m= 5 LS=[1, 1] RS=[1, 1] LE=[15, 1] RE=[17, 1] C=[]        | Kr=[0.037, 0.154, 0.771, -0.019, 0.143, 0.192, 0.971] KC=[0.372, 0.196, 0.754, -0.056, -0.406, 0.187, 0.893]
+m= 6 LS=[1, 1] RS=[]     LE=[15, 1] RE=[17, 1] C=[]        | Kr=[0.065, 0.029, 0.734, 0.073, 0.046, 0.17, 0.982] KC=[0.401, 0.002, 0.772, -0.053, -0.479, 0.082, 0.873]
+m= 7 LS=[]     RS=[1, 1] LE=[15, 1] RE=[17, 1] C=[]        | Kr=[0.323, -0.054, 0.776, -0.004, -0.024, -0.014, 1.0] KC=[0.602, -0.123, 0.969, -0.08, -0.671, -0.028, 0.737]
+m= 8 LS=[1, 1] RS=[1, 1] LE=[15, 1] RE=[17, 1] C=[]        | Kr=[0.543, -0.013, 0.767, 0.017, 0.194, 0.031, 0.98] KC=[0.991, -0.006, 0.88, -0.0, -0.0, -0.011, 1.0]
+m= 9 LS=[1, 1] RS=[1, 1] LE=[15, 1] RE=[17, 1] C=[6, 2, 1] | Kr=[0.543, -0.013, 0.767, 0.017, 0.193, 0.033, 0.98] KC=[0.991, -0.006, 0.88, -0.0, -0.0, -0.011, 1.0]
+m=10 LS=[1, 1] RS=[1, 1] LE=[]     RE=[]     C=[6, 2, 1] | Kr=[0.323, -0.049, 0.771, -0.01, -0.056, 0.0, 0.998] KC=[0.991, -0.006, 0.88, -0.0, -0.0, -0.011, 1.0]
+m=11 LS=[1, 1] RS=[]     LE=[]     RE=[]     C=[6, 2, 1] | Kr=[0.375, 0.011, 0.815, -0.382, -0.282, 0.126, 0.871] KC=[0.991, -0.006, 0.88, 0.0, -0.0, -0.011, 1.0]
+m=12 LS=[1, 1] RS=[2, 1] LE=[]     RE=[]     C=[6, 2, 1] | Kr=[0.376, 0.011, 0.815, -0.384, -0.275, 0.119, 0.873] KC=[0.991, -0.006, 0.88, 0.0, -0.0, -0.011, 1.0]
+m=13 LS=[]     RS=[2, 1] LE=[]     RE=[]     C=[6, 2, 1] | Kr=[0.467, 0.002, 1.39, 0.015, -0.212, -0.018, 0.977] KC=[0.991, -0.006, 0.88, 0.0, -0.0, -0.011, 1.0]
+m=14 LS=[2, 1] RS=[2, 1] LE=[]     RE=[]     C=[6, 2, 1] | Kr=[0.467, 0.002, 1.39, 0.015, -0.211, -0.018, 0.977] KC=[0.991, -0.006, 0.88, 0.0, -0.0, -0.011, 1.0]
+m=15 LS=[2, 1] RS=[]     LE=[]     RE=[]     C=[6, 2, 1] | Kr=[0.49, 0.156, 1.469, -0.15, -0.286, 0.043, 0.946] KC=[0.991, -0.005, 0.88, 0.0, 0.0, -0.011, 1.0]
+m=16 LS=[2, 1] RS=[14, 1] LE=[]     RE=[]     C=[6, 2, 1] | Kr=[0.491, 0.156, 1.47, -0.151, -0.284, 0.044, 0.946] KC=[0.991, -0.005, 0.88, -0.0, 0.0, -0.011, 1.0]
+m=17 LS=[]     RS=[14, 1] LE=[]     RE=[]     C=[6, 2, 1] | Kr=[0.787, 0.012, 1.776, -0.001, -0.128, -0.031, 0.991] KC=[0.991, -0.006, 0.88, 0.0, 0.0, -0.011, 1.0]
+m=18 LS=[14, 1] RS=[14, 1] LE=[]     RE=[]     C=[6, 2, 1] | Kr=[0.977, 0.009, 1.821, -0.0, 0.022, -0.034, 0.999] KC=[0.991, -0.006, 0.881, 0.0, 0.0, -0.011, 1.0]
+m=19 LS=[14, 1] RS=[14, 1] LE=[9, 1] RE=[11, 1] C=[6, 2, 1] | Kr=[0.988, 0.0, 1.82, 0.001, 0.018, -0.023, 1.0] KC=[0.991, -0.006, 0.881, 0.0, -0.0, -0.011, 1.0]
+
+=== 5. HISTORY & LAB FILES ===
+history/0001: []
+history/0002: []
+history/0003: ['0000']
+history/0004: []
+history/0005: []
+history/0006: ['0000']
+history/0007: []
+history/0008: []
+history/0009: []
+history/0010: []
+history/0011: []
+history/0012: []
+history/0013: []
+history/0014: []
+lab: ['kin_full.pkl', 'moto_gen', 'solvers']
+
+
+Full turn: /history/0014/ (feedback.txt and per-candidate files).

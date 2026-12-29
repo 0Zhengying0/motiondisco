@@ -1,0 +1,119 @@
+TO guess reader def to_guess(prob, reference_data):
+    import to_segments
+
+    data, (dst, src) = reference_data
+    old_x, old_u = to_segments.warm_start_dicts(data)
+    old_n = len(old_u["t_scale"])
+    old_grid = old_n / src[-1]
+    times = np.interp(np.arange(prob.num_nodes+1) / prob.nodes_per_mode, dst, src) * old_grid
+    controls_at = np.minimum(old_n-1, np.floor(times[:-1]).astype(int))
+    def controls(value):
+        if isinstance(value, dict):
+            return {k: controls(v) for k,v in value.items()}
+        return np.asarray(value)[controls_at].copy()
+    guessed = {}
+    for group, bodies in old_x.items():
+        initial = prob.task.resolved_state
+        owners = initial.robots if group == "robots" else initial.env_objects
+        guessed[group] = {}
+        for name, xs in bodies.items():
+            qs = interp_states(xs, times)
+            qs[0] = owners[name].x
+            guessed[group][name] = qs
+    return guessed, controls(old_u)
+
+/x0_dict/robots/robot (721, 80)
+/x0_dict/objects/white_box (721, 13)
+/u0_dict/robots/robot/acceleration (720, 35)
+/u0_dict/robots/robot/wrenches/left_sole (720, 6)
+/u0_dict/robots/robot/wrenches/right_sole (720, 6)
+/u0_dict/robots/robot/wrenches/left_ee (720, 6)
+/u0_dict/robots/robot/wrenches/right_ee (720, 6)
+/u0_dict/objects/white_box (720, 12)
+/u0_dict/t_scale (720,)
+/robot_xs/robot (721, 80)
+/obj_xs/white_box (721, 13)
+/vdot_rob/robot (720, 35)
+/rob_Ws/robot/left_sole (720, 6)
+/rob_Ws/robot/right_sole (720, 6)
+/rob_Ws/robot/left_ee (720, 6)
+/rob_Ws/robot/right_ee (720, 6)
+/obj_Vdots/white_box (720, 6)
+/obj_Ws/white_box (720, 6)
+/t_scale (720,)
+/torques/robot (720, 29)
+/torque_limit/robot (29,)
+/step_ts (720,)
+5 () [-1.243 -0.136  0.771  0.     0.047  0.263  0.964] [-0.947 -0.116  0.94   0.054 -0.674  0.065  0.734]
+6 (6, 2, 1) [-1.162 -0.09   0.757 -0.005  0.243  0.265  0.933] [-0.846  0.159  0.865 -0.     0.     0.498  0.867]
+7 (6, 2, 1) [-1.162 -0.09   0.757 -0.005  0.243  0.266  0.933] [-0.846  0.159  0.865  0.     0.     0.498  0.867]
+8 (6, 2, 1) [-1.238 -0.171  0.769  0.008  0.025  0.273  0.962] [-0.846  0.159  0.865  0.    -0.     0.498  0.867]
+9 (6, 2, 1) [-1.203 -0.117  0.833 -0.282 -0.31   0.523  0.742] [-0.846  0.159  0.865  0.    -0.     0.498  0.867]
+10 (6, 2, 1) [-1.109 -0.121  0.787  0.103 -0.666  0.723  0.152] [-0.846  0.159  0.865  0.    -0.     0.498  0.867]
+11 (6, 2, 1) [-1.038 -0.224  1.497  0.013 -0.036 -0.446  0.894] [-0.846  0.159  0.865 -0.    -0.     0.498  0.867]
+12 (6, 2, 1) [-1.012 -0.195  1.329 -0.801  0.392  0.389  0.231] [-0.846  0.159  0.865  0.     0.     0.498  0.867]
+13 () [-0.992 -0.238  1.328 -0.789  0.377  0.392  0.287] [-0.846  0.159  0.865 -0.     0.     0.498  0.867]
+14 (6, 2, 1) [-0.939  0.037  0.918 -0.475  0.451 -0.734  0.175] [-0.569  0.027  0.865 -0.    -0.     0.364  0.931]
+15 (6, 2, 1) [-0.938  0.039  0.917 -0.48   0.45  -0.732  0.178] [-0.569  0.027  0.865 -0.    -0.     0.364  0.931]
+landing hip estimate [-1.06838819  0.23696014  0.78050928] box [-0.79558513  0.12904978  0.865     ] shift [ 0.   -0.18]
+park/lift/repark 6 13 14
+shifted TO array ['x0_dict', 'objects', 'white_box']
+shifted TO array ['obj_xs', 'white_box']
+Queued 0000.json
+@timed("to_build")
+def _build_problem(task: TaskContext, plan: Dict[str, List[Tuple]], *, nodes_per_mode: int,
+                   time_per_mode: float, weight_scale: Optional[Mapping[str, float]] = None,
+                   name_suffix: str = "", presolve: Optional[int] = None,
+                   weight_fn: Optional[Callable[[Dict[str, Any]], Any]] = None) -> _Problem:
+    import time
+
+    prepare_linear_solver()
+    from faro.cost.state_ctrl_cost import make_ocp_weights
+    from faro.search.evaluation import num_modes_cms
+    from faro.solvers.moto import MotoBuildConfig
+    from faro.tasks.to_task import ToTask
+
+    t0 = time.time()
+    faro_plan = to_faro_plan(task.scene, plan)
+    num_modes = num_modes_cms(faro_plan)
+    num_nodes = num_modes * nodes_per_mode
+    if presolve is None and TO_PRESOLVE:
+        presolve = int(TO_PRESOLVE)
+
+    # One codegen folder per scene and TO goal mode under moto_gen/. The
+    # generated code does not depend on the horizon (node count and contact
+    # schedule are runtime parameters: the 800- and 820-node truck folders
+    # held identical code for all 348 functions), and moto reuses a compiled
+    # function when its code hash matches, recompiling only what changed.
+    base, rest = codegen_name(task, name_suffix)
+    _seed_codegen(base, rest)
+    name = base + rest
+    to_task = ToTask(
+        scene=task.scene,
+        resolved_state=task.resolved_state,
+        terminal_goal=task.terminal_goal,
+    )
+    configure_geometry(to_task)
+    to_task.build_solver(
+        cfg=MotoBuildConfig(
+            name=name,
+            num_modes=num_modes,
+            nodes_per_mode=nodes_per_mode,
+            time_per_mode=time_per_mode,
+            tol=1e-2,
+            feasibility_tol=TO_FEASIBILITY_TOL,
+            n_job=TO_N_JOB,
+            **({"presolve_max_iters": int(presolve)} if presolve is not None else {}),
+        ),
+    )
+    to_task.initialize_solver(faro_plan)
+    to_task.update_mode_oh_via_tup(faro_plan)
+    weights = make_ocp_weights(task.scene.robots)
+    if weight_scale:
+        scale_weights(weights, weight_scale)
+    if weight_fn is not None:   # in-place edits beyond whole-entry scales (to_static.rest_weights)
+        weight_fn(weights)
+    to_task.set_fixed_params(n_nodes=num_nodes, weights=weights)
+    return _Problem(to_task, task, plan, faro_plan, num_modes, num_nodes, nodes_per_mode,
+                    time_per_mode, build_time_s=time.time() - t0)
+

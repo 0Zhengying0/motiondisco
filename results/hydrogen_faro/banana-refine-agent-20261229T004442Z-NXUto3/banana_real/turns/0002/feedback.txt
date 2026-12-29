@@ -1,0 +1,128 @@
+Python exit 1 after 0.6s (124=timeout)
+=== LAB.PY (125 lines) ===
+  1: """Astra's optional FARO helpers. No search policy or program templates."""
+  2: from dataclasses import replace
+  3: import json
+  4: import os
+  5: from pathlib import Path
+  6: import numpy as np
+  7: from _task_loader import load_task, scene_faces, to_faro_plan
+  8: from env import append_mode, walk, get_initial_mode
+  9: from shinka.performance import event
+ 11: task = load_task()
+ 12: goal = task.terminal_goal
+ 13: hard = replace(task, terminal_goal=replace(goal, to="hard")) if goal else task
+ 16: def brief():
+ 17:     bodies = {}
+ 18:     for states in (task.resolved_state.fixed_env_objects, task.resolved_state.env_objects):
+ 19:         for name, state in states.items():
+ 20:             body = task.scene.objects[name]
+ 21:             bodies[name] = dict(xyz_quat=np.round(state.q, 6).tolist(),
+ 22:                                 movable=name in task.scene.env_objects,
+ 23:                                 half_extents=getattr(body, "half_extents", None),
+ 24:                                 mass=getattr(body, "mass", None))
+ 25:     targets = {}
+ 26:     if goal:
+ 27:         for name, target in {**(goal.robots or {}), **(goal.objects or {})}.items():
+ 28:             targets[name] = dict(xyz=target.xyz, tolerance=target.tolerance("to"))
+ 29:     return dict(scene=task.scene.name, task=task.description, bodies=bodies,
+ 30:                 faces=scene_faces(task.scene), initial=get_initial_mode(),
+ 31:                 robot_initial_q=task.resolved_state.robots[task.robot_id].q,
+ 32:                 discrete_goal=task.discrete_goal, final_targets=targets,
+ 33:                 native_kso=getattr(goal, "kso", None), native_to=getattr(goal, "to", None))
+ 36: def encode(a):
+ 37:     if isinstance(a, (np.ndarray, np.generic)):
+ 38:         return a.tolist()
+ 39:     raise TypeError(type(a).__name__)
+ 42: def submit(plan, *, kso=None, to=None, warm="pose", seconds=1., presolve=None,
+ 43:            iterations=300, hard_to=True, weights=None):
+ 44:     """Queue for independent solution & certification after this action.
+ 45:     kso/to are optional FARO get_results() dicts for initialisation only.
+ 46:     """
+ 47:     folder = Path(os.environ["ASTRA_OUTBOX"])
+ 48:     path = folder / f"{len(list(folder.glob('*.json'))):04d}.json"
+ 49:     # Keep only numeric state/control blocks, excluding solver-specific keys.
+ 50:     states = ("robot_xs", "obj_xs")
+ 51:     controls = ("vdot_rob", "rob_Ws", "obj_Vdots", "obj_Ws", "t_scale")
+ 52:     if kso is not None:
+ 53:         kso = {key: kso.get(key, {}) for key in states}
+ 54:     if to is not None:
+ 55:         to = {key: to.get(key, {}) for key in states+controls}
+ 56:     req = dict(plan=plan, kso=kso, to=to, warm=warm, seconds=seconds,
+ 57:                presolve=presolve, iterations=iterations, hard_to=hard_to, weights=weights)
+ 58:     path.write_text(json.dumps(req, default=encode, allow_nan=False))
+ 59:     print("Queued", path.name, flush=True)
+ 62: def previous(turn, candidate=0, stage="ik"):
+ 63:     """Read trusted solver results, including unsuccessful attempts, in the lab."""
+ 64:     import pickle
+ 65:     path = Path("/history") / f"{turn:04d}" / f"{candidate:04d}" / (stage + "_run.pkl")
+ 66:     with path.open("rb") as f:
+ 67:         return pickle.load(f)["results"]
+ 70: def reference(data, n, terminal):
+ 71:     if data is None:
+ 72:         return None
+ 73:     size = len(data["robot_xs"][task.robot_id])
+ 74:     return ((data, ([0, n - 1 + int(terminal)], [0, size - 1])), n)
+ 77: def probe(plan, kso=None, terminal=True, solver=None):
+ 78:     """Run full-length FARO KSO. Returns ok, results, metrics, solver. Can reuse solver at same horizon."""
+ 79:     import ik_eval
+ 80:     n = len(next(iter(plan.values())))
+ 81:     event("probe_start", plan=json.loads(json.dumps(plan, default=encode)), seed=kso is not None,
+ 82:           terminal=terminal, reuse=solver is not None)
+ 83:     target = goal if terminal else None
+ 84:     solver = solver or ik_eval._make_kso_task(task, target, n)
+ 85:     ref = reference(kso, n, solver.has_terminal_goal)
+ 86:     cost = ik_eval._solve_kso(solver, to_faro_plan(task.scene, plan), None, reference=ref)
+ 87:     metrics = solver.get_performance_metrics()
+ 88:     event("probe_result", max_violation=float(metrics["max_violation"]))
+ 89:     return (cost is not False and float(metrics["max_violation"]) <= 0.01,
+ 90:             solver.get_results(), metrics, solver)
+ 93: def optimize(plan, kin, *, to=None, warm="pose", seconds=1., presolve=None,
+ 94:              iterations=300, hard_to=True, weights=None, configure=None):
+ 95:     """Full FARO TO. Optional initial trajectories are resampled with the original start pinned."""
+ 96:     import to_eval
+ 97:     import route_reuse
+ 98:     event("optimize_start", plan=json.loads(json.dumps(plan, default=encode)), warm=warm,
+ 99:           to_guess=to is not None, hard_to=hard_to, mode_seconds=seconds, iterations=iterations)
+100:     if warm not in ("pose", "contacts", "velocities", "cold"):
+101:         raise ValueError("warm must be pose, contacts, velocities or cold")
+102:     if presolve is None and (to is not None or warm != "cold"):
+103:         presolve = 0
+104:     prob = to_eval._build_problem(hard if hard_to else task, plan, nodes_per_mode=20,
+105:                                   time_per_mode=float(seconds), presolve=presolve, weight_scale=weights)
+106:     if configure is not None:
+107:         configure(prob)
+108:     guess = None
+109:     if to is not None:
+110:         n = prob.num_modes
+111:         guess = route_reuse.to_guess(prob, (to, ([0, n], [0, n])))
+112:     original = to_eval.TO_WARM_START
+113:     try:
+114:         to_eval.TO_WARM_START = warm
+115:         solved = to_eval._solve_problem(prob, guess=guess, max_iters=int(iterations),
+116:                                         kso_results=None if warm == "cold" else kin, force_seed=True)
+117:         event("optimize_result", status=solved.status, max_violation=solved.max_violation,
+118:               iterations=solved.outer_iters)
+119:         return to_eval._finalize(prob, solved), solved, prob
+120:     finally:
+121:         to_eval.TO_WARM_START = original
+124: if __name__ == "__main__":
+125:     print(json.dumps(brief(), default=encode, allow_nan=False))
+=== FARO PY (73) ===
+__init__.py, ocp/collision.py, ocp/contact_wrenches.py, ocp/dynamics.py, ocp/kinematics.py, ocp/moto_states.py, ocp/object_features.py, ocp/ocp_description.py, ocp/robot_blocks.py, ocp/utils.py, ocp/formulation/ik.py, ocp/formulation/kso.py, ocp/formulation/to.py, ocp/moto_contact/force_constr_funcs.py, ocp/moto_contact/kin_constr_funcs.py, ocp/moto_contact/obj_constr_factory.py, ocp/moto_contact/rob_constr_factory.py, ocp/ik_contact/kin_constr_funcs.py, ocp/ik_contact/obj_constr_factory.py, ocp/ik_contact/rob_constr_factory.py, ocp/kso_contact/kin_constr_funcs.py, ocp/kso_contact/obj_constr_factory.py, ocp/kso_contact/rob_constr_factory.py, utils/contact_mode.py, utils/contact_type.py, utils/contact_validation.py, utils/geom_utils.py, utils/results.py, collision/collision_index.py, collision/collision_manager.py, collision/collision_rules.py, collision/robot_collision_model.py, solvers/_owned_results.py, solvers/acados.py, solvers/acados_wrapper.py, solvers/ipopt_single_stage.py, solvers/moto.py, cost/ik_state_ctrl_cost.py, cost/kso_state_ctrl_cost.py, cost/state_ctrl_cost.py, search/evaluation.py, search/goal.py, search/problem.py, search/reporting.py, search/tree_search.py, search/tree_search_runner.py, evaluators/_results.py, evaluators/kin_edge.py, evaluators/kin_node.py, evaluators/kso.py, evaluators/to.py, graph/contact_mode_graph.py, graph/ct_types.py, graph/domains.py, graph/modespace.py, graph/oracle_view.py, graph/rules.py, graph/rule_def/_contacts.py, graph/rule_def/node_invariant.py, graph/rule_def/transition.py, configs/g1.py, configs/identifiers.py, configs/mujoco.py, configs/objects.py, configs/robot.py, configs/scene.py, tasks/_common.py, tasks/_contacts.py, tasks/_diagnostics.py, tasks/_timing.py, tasks/ik_task.py, tasks/kso_task.py, tasks/to_task.py
+=== BEST_RUN SUMMARY (nodes_per_mode=20) ===
+t_scale mean/mode: M0:1.306 M1:1.137 M2:1.358 M3:1.251 M4:1.374 M5:1.197 M6:1.129 M7:1.397 M8:1.091 M9:1.139 M10:1.124 M11:1.142 M12:1.194 M13:1.183
+t_scale min=0.8386 max=1.9991 total_T=16.87427642340065
+torques keys=['robot'], tlim keys=['robot']
+tau/lim[robot] shape=(280, 29) max/mode: M0:0.94 M1:0.88 M2:0.95 M3:0.98 M4:0.94 M5:0.70 M6:0.85 M7:0.91 M8:0.18 M9:0.59 M10:0.29 M11:0.86 M12:0.28 M13:0.96
+rob_Ws keys=['robot']
+
+Traceback (most recent call last):
+  File "<string>", line 2, in <module>
+  File "<frozen runpy>", line 287, in run_path
+  File "<frozen runpy>", line 98, in _run_module_code
+  File "<frozen runpy>", line 88, in _run_code
+  File "/action.py", line 54, in <module>
+    per_m_max = [float(np.max(np.abs(w[m*20:(m+1)*20]))) for m in range(14)]
+                                     ~^^^^^^^^^^^^^^^
+KeyError: slice(0, 20, None)

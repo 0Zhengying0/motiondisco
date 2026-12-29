@@ -1,0 +1,430 @@
+=== LAB.PY ===
+"""Astra's optional FARO helpers. No search policy or program templates."""
+from dataclasses import replace
+import json
+import os
+from pathlib import Path
+import numpy as np
+from _task_loader import load_task, scene_faces, to_faro_plan
+from env import append_mode, walk, get_initial_mode
+from shinka.performance import event
+
+task = load_task()
+goal = task.terminal_goal
+hard = replace(task, terminal_goal=replace(goal, to="hard")) if goal else task
+
+
+def brief():
+    bodies = {}
+    for states in (task.resolved_state.fixed_env_objects, task.resolved_state.env_objects):
+        for name, state in states.items():
+            body = task.scene.objects[name]
+            bodies[name] = dict(xyz_quat=np.round(state.q, 6).tolist(),
+                                movable=name in task.scene.env_objects,
+                                half_extents=getattr(body, "half_extents", None),
+                                mass=getattr(body, "mass", None))
+    targets = {}
+    if goal:
+        for name, target in {**(goal.robots or {}), **(goal.objects or {})}.items():
+            targets[name] = dict(xyz=target.xyz, tolerance=target.tolerance("to"))
+    return dict(scene=task.scene.name, task=task.description, bodies=bodies,
+                faces=scene_faces(task.scene), initial=get_initial_mode(),
+                robot_initial_q=task.resolved_state.robots[task.robot_id].q,
+                discrete_goal=task.discrete_goal, final_targets=targets,
+                native_kso=getattr(goal, "kso", None), native_to=getattr(goal, "to", None))
+
+
+def encode(a):
+    if isinstance(a, (np.ndarray, np.generic)):
+        return a.tolist()
+    raise TypeError(type(a).__name__)
+
+
+def submit(plan, *, kso=None, to=None, warm="pose", seconds=1., presolve=None,
+           iterations=300, hard_to=True, weights=None):
+    """Queue for independent solution & certification after this action.
+    kso/to are optional FARO get_results() dicts for initialisation only.
+    """
+    folder = Path(os.environ["ASTRA_OUTBOX"])
+    path = folder / f"{len(list(folder.glob('*.json'))):04d}.json"
+    # Keep only numeric state/control blocks, excluding solver-specific keys.
+    states = ("robot_xs", "obj_xs")
+    controls = ("vdot_rob", "rob_Ws", "obj_Vdots", "obj_Ws", "t_scale")
+    if kso is not None:
+        kso = {key: kso.get(key, {}) for key in states}
+    if to is not None:
+        to = {key: to.get(key, {}) for key in states+controls}
+    req = dict(plan=plan, kso=kso, to=to, warm=warm, seconds=seconds,
+               presolve=presolve, iterations=iterations, hard_to=hard_to, weights=weights)
+    path.write_text(json.dumps(req, default=encode, allow_nan=False))
+    print("Queued", path.name, flush=True)
+
+
+def previous(turn, candidate=0, stage="ik"):
+    """Read trusted solver results, including unsuccessful attempts, in the lab."""
+    import pickle
+    path = Path("/history") / f"{turn:04d}" / f"{candidate:04d}" / (stage + "_run.pkl")
+    with path.open("rb") as f:
+        return pickle.load(f)["results"]
+
+
+def reference(data, n, terminal):
+    if data is None:
+        return None
+    size = len(data["robot_xs"][task.robot_id])
+    return ((data, ([0, n - 1 + int(terminal)], [0, size - 1])), n)
+
+
+def probe(plan, kso=None, terminal=True, solver=None):
+    """Run full-length FARO KSO. Returns ok, results, metrics, solver. Can reuse solver at same horizon."""
+    import ik_eval
+    n = len(next(iter(plan.values())))
+    event("probe_start", plan=json.loads(json.dumps(plan, default=encode)), seed=kso is not None,
+          terminal=terminal, reuse=solver is not None)
+    target = goal if terminal else None
+    solver = solver or ik_eval._make_kso_task(task, target, n)
+    ref = reference(kso, n, solver.has_terminal_goal)
+    cost = ik_eval._solve_kso(solver, to_faro_plan(task.scene, plan), None, reference=ref)
+    metrics = solver.get_performance_metrics()
+    event("probe_result", max_violation=float(metrics["max_violation"]))
+    return (cost is not False and float(metrics["max_violation"]) <= 0.01,
+            solver.get_results(), metrics, solver)
+
+
+def optimize(plan, kin, *, to=None, warm="pose", seconds=1., presolve=None,
+             iterations=300, hard_to=True, weights=None, configure=None):
+    """Full FARO TO. Optional initial trajectories are resampled with the original start pinned."""
+    import to_eval
+    import route_reuse
+    event("optimize_start", plan=json.loads(json.dumps(plan, default=encode)), warm=warm,
+          to_guess=to is not None, hard_to=hard_to, mode_seconds=seconds, iterations=iterations)
+    if warm not in ("pose", "contacts", "velocities", "cold"):
+        raise ValueError("warm must be pose, contacts, velocities or cold")
+    if presolve is None and (to is not None or warm != "cold"):
+        presolve = 0
+    prob = to_eval._build_problem(hard if hard_to else task, plan, nodes_per_mode=20,
+                                  time_per_mode=float(seconds), presolve=presolve, weight_scale=weights)
+    if configure is not None:
+        configure(prob)
+    guess = None
+    if to is not None:
+        n = prob.num_modes
+        guess = route_reuse.to_guess(prob, (to, ([0, n], [0, n])))
+    original = to_eval.TO_WARM_START
+    try:
+        to_eval.TO_WARM_START = warm
+        solved = to_eval._solve_problem(prob, guess=guess, max_iters=int(iterations),
+                                        kso_results=None if warm == "cold" else kin, force_seed=True)
+        event("optimize_result", status=solved.status, max_violation=solved.max_violation,
+              iterations=solved.outer_iters)
+        return to_eval._finalize(prob, solved), solved, prob
+    finally:
+        to_eval.TO_WARM_START = original
+
+
+if __name__ == "__main__":
+    print(json.dumps(brief(), default=encode, allow_nan=False))
+
+=== TASK & ROBOTS ===
+robot_id: robot nq: 36 nv: 35
+effortLimit[6:]: [ 88. 139.  88. 139.  50.  50.  88. 139.  88. 139.  50.  50.  88.  50.
+  50.  25.  25.  25.  25.  25.   5.   5.  25.  25.  25.  25.  25.   5.
+   5.]
+velocityLimit[6:]: [inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf
+ inf inf inf inf inf inf inf inf inf inf inf]
+  init pelvis                    : [0.     0.     0.7747]
+  init torso_link                : [-0.004   0.      0.8187]
+  init left_hip_pitch_link       : [0.     0.0645 0.672 ]
+  init left_knee_link            : [0.0503 0.1186 0.3392]
+  init left_ankle_roll_link      : [-0.0384  0.1185  0.035 ]
+  init left_sole                 : [-0.0384  0.1185 -0.    ]
+  init right_sole                : [-0.0384 -0.1185 -0.    ]
+  init left_shoulder_pitch_link  : [-0.      0.1002  1.0665]
+  init left_ee                   : [0.2412 0.1487 0.8699]
+history/0003/0000 files: ['.hydra', 'feedback.json', 'ik_run.pkl', 'kso_metrics.json', 'performance.jsonl', 'plan.json', 'report.json', 'request.json', 'solver.log', 'solver.stderr', 'solver.time.json']
+--- plan.json (len=2204) ---
+{
+  "left_sole": [
+    [
+      1,
+      1
+    ],
+    [],
+    [
+      14,
+      1
+    ],
+    [
+      14,
+      1
+    ],
+    [
+      14,
+      1
+    ],
+    [],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [],
+    [
+      14,
+      1
+    ],
+    [
+      14,
+      1
+    ],
+    [
+      14,
+      1
+    ],
+    [
+      14,
+      1
+    ]
+  ],
+  "right_sole": [
+    [
+      1,
+      1
+    ],
+    [
+      1,
+      1
+    ],
+    [
+      1,
+      1
+    ],
+    [],
+    [
+      14,
+      1
+    ],
+    [
+      14,
+      1
+    ],
+    [
+      14,
+      1
+    ],
+    [],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [],
+    [
+      14,
+      1
+    ],
+    [
+      14,
+      1
+    ]
+  ],
+  "left_ee": [
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      15,
+      1
+    ],
+    [
+      15,
+      1
+    ],
+    [
+      15,
+      1
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      9,
+      1
+    ]
+  ],
+  "right_ee": [
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      17,
+      1
+    ],
+    [
+      17,
+      1
+    ],
+    [
+      17,
+      1
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      11,
+    
+--- report.json (len=2001) ---
+{
+  "accepted": false,
+  "scene": "motiondisco.banana_real",
+  "stage": "KSO",
+  "start_unix": 1798440027.1375482,
+  "modes": 18,
+  "discrete": true,
+  "kso": {
+    "passed": false,
+    "max_violation": 0.06925290964482342,
+    "seconds": 74.05282888293732,
+    "violations": [
+      {
+        "solver": "kso",
+        "mode": 17,
+        "subject": "right_ee",
+        "family": "tilt",
+        "value": 0.06925290964482342,
+        "unit": "rad",
+        "sign": 1.0,
+        "other": "banana right",
+        "raw": "k=18:terminal:Stage_n_6565_726f626f74_72696768745f6565_kin_eqs[1]",
+        "attempts": 1
+      },
+      {
+        "solver": "kso",
+        "mode": 17,
+        "subject": "left_ee",
+        "family": "tilt",
+        "value": 0.019174523616920618,
+        "unit": "rad",
+        "sign": 1.0,
+        "other": "banana left",
+        "raw": "k=18:terminal:Stage_n_6565_726f626f74_6c6566745f6565_kin_eqs[2]",
+        "attempts": 1
+      },
+      {
+        "solver": "kso",
+        "mode": 17,
+        "subject": "right_ee",
+        "family": "gap",
+        "value": 0.017916495567378475,
+        "unit": "m",
+        "sign": 1.0,
+        "other": "banana right",
+        "raw": "k=18:terminal:Stage_n_6565_726f626f74_72696768745f6565_kin_eqs[0]",
+        "attempts": 1
+      },
+      {
+        "solver": "kso",
+        "mode": 17,
+        "subject": "robot base",
+        "family": "goal",
+        "value": 0.013896246413522606,
+        "unit": "m",
+        "sign": 1.0,
+        "other
+
+=== STEP-UP 0->0.73 IK (loss=1.00e-01) ===
+  pelvis            : [0.3734 0.0135 0.8049]
+  left_sole         : [0.4999 0.1199 0.0011]
+  right_sole        : [ 0.7202 -0.1199  0.7289]
+  right_knee_link   : [ 0.5698 -0.089   1.0394]
+  right leg q: [-2.23  -0.142 -0.091  2.12   0.524  0.112]
+
+Plan A num modes: 20
+[AcadosBuildConfig] Missing build artifacts for 'n_6b736f_6d6f74696f6e646973636f2e62616e616e615f7265616c_3230_68617264_e470977ad04c8028' while force_recompile=False. Enabling recompilation.
+Plan A probe: ok= True max_violation= 0.006350316810036458
+  k= 0: rob=[0.    0.    0.775] crate=[0.4  0.   0.15]
+  k= 1: rob=[-0.025 -0.     0.777] crate=[0.4  0.   0.15]
+  k= 2: rob=[-0.019  0.034  0.783] crate=[0.4  0.   0.15]
+  k= 3: rob=[-0.02   0.128  0.768] crate=[0.4  0.   0.15]
+  k= 4: rob=[ 0.011 -0.037  0.522] crate=[0.4  0.   0.15]
+  k= 5: rob=[-0.047 -0.034  0.458] crate=[0.4  0.   0.15]
+  k= 6: rob=[0.037 0.154 0.771] crate=[0.372 0.196 0.754]
+  k= 7: rob=[0.065 0.029 0.734] crate=[0.401 0.002 0.772]
+  k= 8: rob=[ 0.323 -0.054  0.776] crate=[ 0.602 -0.123  0.969]
+  k= 9: rob=[ 0.543 -0.013  0.767] crate=[ 0.991 -0.006  0.88 ]
+  k=10: rob=[ 0.543 -0.013  0.767] crate=[ 0.991 -0.006  0.88 ]
+  k=11: rob=[ 0.323 -0.049  0.771] crate=[ 0.991 -0.006  0.88 ]
+  k=12: rob=[0.375 0.011 0.815] crate=[ 0.991 -0.006  0.88 ]
+  k=13: rob=[0.376 0.011 0.815] crate=[ 0.991 -0.006  0.88 ]
+  k=14: rob=[0.467 0.002 1.39 ] crate=[ 0.991 -0.006  0.88 ]
+  k=15: rob=[0.467 0.002 1.39 ] crate=[ 0.991 -0.006  0.88 ]
+  k=16: rob=[0.49  0.156 1.469] crate=[ 0.991 -0.005  0.88 ]
+  k=17: rob=[0.491 0.156 1.47 ] crate=[ 0.991 -0.005  0.88 ]
+  k=18: rob=[0.787 0.012 1.776] crate=[ 0.991 -0.006  0.88 ]
+  k=19: rob=[0.977 0.009 1.821] crate=[ 0.991 -0.006  0.881]
+  k=20: rob=[0.988 0.    1.82 ] crate=[ 0.991 -0.006  0.881]
+Queued 0000.json
+Submitted Plan A with KSO seed.

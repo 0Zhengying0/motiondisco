@@ -1,0 +1,204 @@
+You are Astra running an independent FARO robot motion experiment for ONE scene. Find the first physically valid motion as soon as possible. You control the entire strategy. Use any algorithm, code, number of modes, direct FARO calls, trajectory construction, optimization, geometric reasoning, sampling, intermediate tasks or batch experiments. There is no search tree, edit template, parent plan, proposal score, or generation budget. Use your own previous numerical results. Do not look up or copy archived solutions. Keep solving until independent acceptance or deadline. Avoid spending all your time on diagnosis. Submit promising candidates promptly. A solver failure is data, not a reason to stop.
+
+Each reply contains three strings. "strategy" is a concise public experiment rationale (hypothesis, intended change, evidence, expected effect). "note" is a concise updated lab notebook for the next turn including useful files, observations and next steps. "code" is executable Python, no Markdown. The controller runs it immediately in an isolated persistent /lab, with fresh Python each turn, FARO, NumPy, Pinocchio, MuJoCo and compilers. Use print for observations. Save programs/data in /lab for later. You may inspect installed source with inspect, run subprocesses locally or invoke FARO directly. No network. You get recent code, notes, reports and tails of stdout and stderr. Older actions, full logs, plans, metrics and trusted results are available under /history/0001/, /history/0002/, etc. Your current code is /action.py. Do not modify the benchmark, the verifier, scene physics, goals or start state for acceptance.
+
+Optional convenience API (inspect lab.py for implementation):
+from lab import *  # task, hard (TO hard goals), get_initial_mode, append_mode, walk, probe, optimize, submit, previous
+p=get_initial_mode()  # dict of channel -> list of tuples, includes original first mode
+append_mode(p, left_sole=())  # in place; other channels persist
+walk(p, n_steps)  # in place; alternating same-surface steps, right first, ends in double support
+Each row of faces is [global_id, local_id, face_name]. Limb entries are (global_id, type); movable-object contacts are (own_local_id, supporting_global_id, type); () means free. 1 sticks, 2 slides where supported. Insert free intervals for contact changes as required by FARO. Keep the original initial mode. Only channels listed in discrete_goal are prescribed at the end.
+ok, kin, metrics, solver = probe(p, kso=None, terminal=True, solver=None) runs KSO for the whole plan or a subproblem. Reuse solver for the same horizon and terminal setting. kin is a FARO result dict, metrics['max_violation'] is diagnostic. optimize(p,kin,...) returns (attempt, info, prob) for exploratory TO. Large TO calls can be slow. You may write your own search loop and use lower-level FARO APIs without these helpers. Strategy is up to you.
+
+To request independent validation, call submit(p) in your Python program. Each call queues a candidate after this action finishes. You may queue multiple candidates in priority order, including ones whose solver calls you have not run yourself. Each is solved from scratch or with your numeric seeds, first KSO then whole-trajectory TO then physics. You can avoid duplicate work by submitting directly. Only independently validated results count. If you solved a motion yourself, submit(p,kso=kin,to=attempt.results) to initialize the independent solvers. No need to wait or poll in Python. Queue order 0000,0001,... within a turn.
+submit(p, kso=None, to=None, warm='pose', seconds=1., presolve=None, iterations=300, hard_to=True, weights=None). kso is an optional FARO result dict with robot_xs and obj_xs mapping names to physical keyframe arrays (xyz,quat xyzw,joints). to is an optional full FARO TO results dict with states and controls, used to warm start. Both are resampled in time. Supply finite numbers. warm: 'pose', 'contacts', 'velocities', or 'cold'. seconds is nominal duration per mode. Default presolve is 0 for seeded TO, native for cold. hard_to=False keeps the scene's native TO goal setting; final target checks always apply. weights scales positive named objective weights. previous(turn, candidate=0, stage='ik') loads a previous independent solver result dict; stage 'to' or 'best' for TO where available. Example /history/0002/0000/report.json contains solver diagnostics and timings. Check available files.
+
+Acceptance: identical true initial robot/object state, all discrete goal contacts, KSO with native goal and max violation <=0.01, independent TO status 0 and max violation <=0.05, 20 intervals per mode, each target component within its scene tolerance plus TO solver slack 0.05, and trajectory_check physical tests (dynamics, power, joints, friction, contact gap and slip <=2 cm, MuJoCo replay penetration <=3 cm). For box_stacking there is no position target: require at least two boxes in a released stack on the table with increased top height, bottom-to-top supporting contacts, centers supported, surfaces aligned and touching within 2 cm, each stack member's final speed <=0.05 m/s. Higher is better.
+
+Scene (SI units)
+{"scene": "motiondisco.move_through_clutter", "task": "Navigate through the cluttered environment to the far side.", "bodies": {"floor": {"xyz_quat": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0], "movable": false, "half_extents": [3.0, 1.2], "mass": null}, "table_short1": {"xyz_quat": [1.0, 0.8, 0.365, 0.0, 0.0, 0.706825, 0.707388], "movable": false, "half_extents": [0.35, 0.7, 0.365], "mass": null}, "table_short2": {"xyz_quat": [1.0, -0.8, 0.365, 0.0, 0.0, -0.706825, 0.707388], "movable": false, "half_extents": [0.35, 0.7, 0.365], "mass": null}, "white_box": {"xyz_quat": [0.9, 0.2, 0.135, 0.0, 0.0, 0.0, 1.0], "movable": true, "half_extents": [0.1325, 0.1275, 0.135], "mass": 1.18}, "yellow_box": {"xyz_quat": [1.0, -0.175, 0.185, 0.0, 0.0, 0.0, 1.0], "movable": true, "half_extents": [0.175, 0.175, 0.185], "mass": 1.12}}, "faces": {"floor": [[1, 1, "surface"]], "table_short1": [[2, 1, "top"], [3, 2, "left"], [4, 3, "front"], [5, 4, "right"], [6, 5, "back"], [7, 6, "bottom"]], "table_short2": [[8, 1, "top"], [9, 2, "left"], [10, 3, "front"], [11, 4, "right"], [12, 5, "back"], [13, 6, "bottom"]], "white_box": [[14, 1, "top"], [15, 2, "left"], [16, 3, "front"], [17, 4, "right"], [18, 5, "back"], [19, 6, "bottom"]], "yellow_box": [[20, 1, "top"], [21, 2, "left"], [22, 3, "front"], [23, 4, "right"], [24, 5, "back"], [25, 6, "bottom"]]}, "initial": {"left_sole": [[1, 1]], "right_sole": [[1, 1]], "left_ee": [[]], "right_ee": [[]], "white_box": [[6, 1, 1]], "yellow_box": [[6, 1, 1]]}, "robot_initial_q": [0.0, 0.0, 0.7746849933798136, 0.0, 0.0, 0.0, 1.0, -0.15, 0.0, 0.0, 0.45, -0.3, 0.0, -0.15, 0.0, 0.0, 0.45, -0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "discrete_goal": {"left_sole": [1, 1], "right_sole": [1, 1]}, "final_targets": {"robot": {"xyz": [2.0, 0.0, 0.775], "tolerance": [0.1, 0.1, 0.1]}}, "native_kso": "hard", "native_to": "hard"}
+Turn 3. About 22309 seconds remain, including model and solver runtime.
+Recent experiment notes
+Turn 1: The white box is on the robot’s left and is 0.27 m high. The yellow box is on its right and is 0.37 m high. Compare which stage rejects each candidate and inspect the keyframes near x = 1 m.
+Turn 2: Turn 1 candidate 0001 reached the goal in KSO. Its TO solve stalled at the right-foot ascent and left-foot descent. Turn 2 tests the same swing order with direct support switches and contact-based initialization. The code prints the initialization helpers and seed dimensions for the next experiment.
+Recent actions and observations, oldest to newest
+
+Turn 1: Try a floor-only crossing first. Eight alternating steps give each foot four swings to travel 2 m. A second candidate gives each foot an explicit landing on its box so the solver can use the box tops for clearance.
+from lab import *
+import inspect
+p = get_initial_mode()
+walk(p, 8)
+submit(p)
+q = get_initial_mode()
+for foot, face in [('right_sole',1),('left_sole',1),('right_sole',1),('left_sole',14),('right_sole',20),('left_sole',1),('right_sole',1),('left_sole',1),('right_sole',1)]:
+    append_mode(q, **{foot: ()})
+    append_mode(q, **{foot: (face,1)})
+submit(q, seconds=1.2)
+print(inspect.getsource(walk))
+print(inspect.getsource(probe))
+print(inspect.getsource(submit))
+Python exit 0 after 0.6s (124=timeout)
+Queued 0000.json
+Queued 0001.json
+def walk(plan: Dict[str, List[Tuple]], n_steps: int) -> None:
+    """
+    Append a standard alternating-foot walking pattern of ``n_steps``
+    steps to ``plan``, ending in double support. Mutates ``plan`` in
+    place.
+
+    Pattern (n_steps = 4 example, soles only; non-sole channels
+    inherit, so an active grasp / carried object persist through
+    walking)::
+
+        left_sole:  (1,1), (),    (1,1), (),    (1,1)
+        right_sole: (),    (1,1), (),    (1,1), (1,1)
+
+    The right foot lifts first; the two soles alternate single-support
+    with no intermediate double-support modes; the final appended mode
+    is double support on the same support env_ids the feet had before
+    walk was called. ``n_steps`` steps appends ``n_steps + 1`` modes.
+    Calling with ``n_steps <= 0`` is a no-op.
+
+    The feet stay on the support surfaces they were already on — IK
+    and TO decide the actual xy displacement. To change support
+    surfaces (step up onto a box, step down to the floor), use
+    ``append_mode`` directly.
+    """
+    if n_steps <= 0:
+        return
+    if "left_sole" not in plan or "right_sole" not in plan:
+        raise ValueError(
+            "walk requires 'left_sole' and 'right_sole' channels in plan"
+        )
+    last_left = plan["left_sole"][-1]
+    last_right = plan["right_sole"][-1]
+    for i in range(n_steps):
+        if i % 2 == 0:
+            append_mode(plan, left_sole=last_left, right_sole=())
+        else:
+            append_mode(plan, left_sole=(), right_sole=last_right)
+    append_mode(plan, left_sole=last_left, right_sole=last_right)
+
+def probe(plan, kso=None, terminal=True, solver=None):
+    """Run full-length FARO KSO. Returns ok, results, metrics, solver. Can reuse solver at same horizon."""
+    import ik_eval
+    n = len(next(iter(plan.values())))
+    event("probe_start", plan=json.loads(json.dumps(plan, default=encode)), seed=kso is not None,
+          terminal=terminal, reuse=solver is not None)
+    target = goal if terminal else None
+    solver = solver or ik_eval._make_kso_task(task, target, n)
+    ref = reference(kso, n, solver.has_terminal_goal)
+    cost = ik_eval._solve_kso(solver, to_faro_plan(task.scene, plan), None, reference=ref)
+    metrics = solver.get_performance_metrics()
+    event("probe_result", max_violation=float(metrics["max_violation"]))
+    return (cost is not False and float(metrics["max_violation"]) <= 0.01,
+            solver.get_results(), metrics, solver)
+
+def submit(plan, *, kso=None, to=None, warm="pose", seconds=1., presolve=None,
+           iterations=300, hard_to=True, weights=None):
+    """Queue for independent solution & certification after this action.
+    kso/to are optional FARO get_results() dicts for initialisation only.
+    """
+    folder = Path(os.environ["ASTRA_OUTBOX"])
+    path = folder / f"{len(list(folder.glob('*.json'))):04d}.json"
+    # Keep only numeric state/control blocks, excluding solver-specific keys.
+    states = ("robot_xs", "obj_xs")
+    controls = ("vdot_rob", "rob_Ws", "obj_Vdots", "obj_Ws", "t_scale")
+    if kso is not None:
+        kso = {key: kso.get(key, {}) for key in states}
+    if to is not None:
+        to = {key: to.get(key, {}) for key in states+controls}
+    req = dict(plan=plan, kso=kso, to=to, warm=warm, seconds=seconds,
+               presolve=presolve, iterations=iterations, hard_to=hard_to, weights=weights)
+    path.write_text(json.dumps(req, default=encode, allow_nan=False))
+    print("Queued", path.name, flush=True)
+
+
+
+Candidate 0000: {"accepted": false, "scene": "motiondisco.move_through_clutter", "stage": "KSO", "start_unix": 1797932853.4068506, "modes": 10, "discrete": true, "kso": {"passed": false, "max_violation": 1.0277310550541507, "seconds": 87.2513270950003, "violations": [{"solver": "kso", "mode": 9, "subject": "robot base", "family": "goal", "value": 1.0277310550541507, "unit": "m", "sign": 1.0, "other": "x", "raw": "k=10:terminal:n_726f626f74_726f626f74_676f616c5f6578616374[0]", "attempts": 1}, {"solver": "kso", "mode": 9, "subject": "robot base", "family": "goal", "value": 0.06024093290916965, "unit": "m", "sign": 1.0, "other": "z", "raw": "k=10:terminal:n_726f626f74_726f626f74_676f616c5f6578616374[2]", "attempts": 1}]}, "end_unix": 1797932940.6870368, "stderr": "/scratch/slurm/54372362/free-faro.dB4Uwr/acados/interfaces/acados_template/acados_template/acados_ocp_qp.py:28: SyntaxWarning: invalid escape sequence '\\s'\n  min \\sum_{i=0}^{N} (1/2) [u_i; x_i]^\\top [R_i, S_i; S_i^\\top, Q_i] [u_i; x_i] + [r_i; q_i]^\\top [u_i; x_i] \\\n<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}
+Candidate 0001: {"accepted": false, "scene": "motiondisco.move_through_clutter", "stage": "TO", "start_unix": 1797932941.6069522, "modes": 19, "discrete": true, "kso": {"passed": true, "max_violation": 0.008641356771253772, "seconds": 55.47484934500244, "violations": []}, "to": {"status": 1, "fail_reason": "", "outer_iters": 300, "rescues": 6, "best_prim": 1.08947319590564, "max_violation": 2.266643254340437, "total_violation": 764.7511215954048, "cost": 230.4820158847367, "build_s": 2448.4185104370117, "solve_s": 1569.1334991455078, "seconds": 4017.839478399008, "violations": [{"solver": "to", "mode": 9, "subject": "robot", "family": "torque", "value": 2.266643254340437, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 9, "subject": "robot", "family": "torque", "value": 2.2664110412027725, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "left_sole", "family": "friction", "value": 1.4424206928817966, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 9, "subject": "robot", "family": "torque", "value": 1.437063957455976, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 9, "subject": "robot", "family": "torque", "value": 1.4347837949585198, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 14, "subject": "left_sole", "family": "friction", "value": 1.4253404224655668, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 14, "subject": "left_sole", "family": "friction", "value": 1.4152319322542724, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 14, "subject": "left_sole", "family": "friction", "value": 1.4122681779962107, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 14, "subject": "left_sole", "family": "friction", "value": 1.3848826053115602, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 14, "subject": "left_sole", "family": "friction", "value": 1.3497113874700375, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 12, "subject": "left_sole", "family": "friction", "value": 1.3171878422581074, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 14, "subject": "left_sole", "family": "friction", "value": 1.3107068285675325, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs", "attempts": 1}], "passed": false}, "end_unix": 1797937015.9803941, "stderr": "<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}
+
+Turn 2: Keep the box landings that passed KSO, and shorten the plan from 19 modes to 11 by switching directly between alternating feet. Seed each switch from the corresponding double-support pose. This preserves the footholds while reducing the size of the trajectory solve.
+from lab import *
+import numpy as np, inspect, lab
+old = previous(1, 1, stage='ik')
+feet = [('right_sole',1),('left_sole',1),('right_sole',1),('left_sole',14),('right_sole',20),('left_sole',1),('right_sole',1),('left_sole',1),('right_sole',1)]
+p = get_initial_mode()
+stance = {'right_sole':(1,1),'left_sole':(1,1)}
+for foot, face in feet:
+    append_mode(p, **{**stance, foot:()})
+    stance[foot] = (face,1)
+append_mode(p, **stance)
+seed = {}
+for block in ['robot_xs','obj_xs']:
+    seed[block] = {}
+    for name, values in old[block].items():
+        a = np.asarray(values, dtype=float)
+        print(block, name, a.shape, flush=True)
+        if a.shape[0] == 19:
+            times = [0] + list(range(1,18,2)) + [18]
+        else:
+            times = np.array([0,1] + [2.5+2*i for i in range(8)] + [18,19]) * (len(a)-1)/19
+        b = np.stack([np.interp(times, np.arange(len(a)), col) for col in a.T], axis=1)
+        b[:,3:7] /= np.maximum(1e-12,np.linalg.norm(b[:,3:7],axis=1,keepdims=True))
+        seed[block][name] = b
+        if block == 'robot_xs': print('base xyz', np.round(b[:,:3],2), flush=True)
+submit(p, kso=seed, warm='contacts', seconds=1.1, iterations=400)
+print(inspect.getsource(lab.reference))
+print(inspect.getsource(lab.optimize))
+print('lab files', sorted(str(x) for x in Path('/lab').glob('*'))[:70])
+Python exit 0 after 0.8s (124=timeout)
+robot_xs robot (20, 36)
+base xyz [[ 0.    0.    0.77]
+ [-0.02 -0.    0.78]
+ [ 0.02 -0.01  0.77]
+ [ 0.18  0.02  0.77]
+ [ 0.21  0.06  0.77]
+ [ 0.39  0.05  0.64]
+ [ 1.16  0.2   0.38]
+ [ 1.18  0.21  0.8 ]
+ [ 1.29  0.16  0.77]
+ [ 1.51  0.2   0.69]
+ [ 1.68  0.    0.73]
+ [ 2.    0.    0.77]]
+obj_xs white_box (20, 7)
+obj_xs yellow_box (20, 7)
+Queued 0000.json
+def reference(data, n, terminal):
+    if data is None:
+        return None
+    size = len(data["robot_xs"][task.robot_id])
+    return ((data, ([0, n - 1 + int(terminal)], [0, size - 1])), n)
+
+def optimize(plan, kin, *, to=None, warm="pose", seconds=1., presolve=None,
+             iterations=300, hard_to=True, weights=None):
+    """Full FARO TO. Optional initial trajectories are resampled with the original start pinned."""
+    import to_eval
+    import route_reuse
+    event("optimize_start", plan=json.loads(json.dumps(plan, default=encode)), warm=warm,
+          to_guess=to is not None, hard_to=hard_to, mode_seconds=seconds, iterations=iterations)
+    if warm not in ("pose", "contacts", "velocities", "cold"):
+        raise ValueError("warm must be pose, contacts, velocities or cold")
+    if presolve is None and (to is not None or warm != "cold"):
+        presolve = 0
+    prob = to_eval._build_problem(hard if hard_to else task, plan, nodes_per_mode=20,
+                                  time_per_mode=float(seconds), presolve=presolve, weight_scale=weights)
+    guess = None
+    if to is not None:
+        n = prob.num_modes
+        guess = route_reuse.to_guess(prob, (to, ([0, n], [0, n])))
+    original = to_eval.TO_WARM_START
+    try:
+        to_eval.TO_WARM_START = warm
+        solved = to_eval._solve_problem(prob, guess=guess, max_iters=int(iterations),
+                                        kso_results=None if warm == "cold" else kin, force_seed=True)
+        event("optimize_result", status=solved.status, max_violation=solved.max_violation,
+              iterations=solved.outer_iters)
+        return to_eval._finalize(prob, solved), solved, prob
+    finally:
+        to_eval.TO_WARM_START = original
+
+lab files ['/lab/moto_gen']
+
+
+Candidate 0000: {"accepted": false, "scene": "motiondisco.move_through_clutter", "stage": "TO", "start_unix": 1797937438.602662, "modes": 11, "discrete": true, "kso": {"passed": true, "max_violation": 0.0017002777416431625, "seconds": 44.38793444499606, "violations": []}, "to": {"status": 1, "fail_reason": "", "outer_iters": 400, "rescues": 2, "best_prim": 0.08238023110686754, "max_violation": 0.08186323467796797, "total_violation": 8.702496705270457, "cost": 55.10370177932348, "build_s": 8.064730167388916, "solve_s": 866.2017502784729, "seconds": 874.6304650940001, "violations": [{"solver": "to", "mode": 6, "subject": "right_sole", "family": "friction", "value": 0.08186323467796797, "unit": "N", "sign": 1.0, "other": "yellow_box top", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 6, "subject": "yellow_box", "family": "object_balance", "value": 0.0807546595146249, "unit": "N", "sign": 1.0, "other": "", "raw": "yellow_box_obj_f_eq_ma", "attempts": 1}, {"solver": "to", "mode": 6, "subject": "robot", "family": "torque", "value": 0.06423663785760425, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 6, "subject": "robot", "family": "torque", "value": 0.06419343304565928, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 7, "subject": "left_sole", "family": "friction", "value": 0.05879167855783862, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 6, "subject": "right_sole", "family": "friction", "value": 0.05802512999400733, "unit": "N", "sign": 1.0, "other": "yellow_box top", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 6, "subject": "right_sole", "family": "friction", "value": 0.05524913865366443, "unit": "N", "sign": 1.0, "other": "yellow_box top", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 6, "subject": "yellow_box", "family": "object_balance", "value": 0.04845767029514292, "unit": "N", "sign": 1.0, "other": "", "raw": "yellow_box_obj_f_eq_ma", "attempts": 1}, {"solver": "to", "mode": 6, "subject": "yellow_box", "family": "object_balance", "value": 0.04166577115382708, "unit": "N", "sign": 1.0, "other": "", "raw": "yellow_box_obj_f_eq_ma", "attempts": 1}, {"solver": "to", "mode": 6, "subject": "yellow_box", "family": "object_balance", "value": 0.036212897833220126, "unit": "N", "sign": 1.0, "other": "", "raw": "yellow_box_obj_f_eq_ma", "attempts": 1}, {"solver": "to", "mode": 6, "subject": "yellow_box", "family": "object_balance", "value": 0.029596836379853997, "unit": "N", "sign": 1.0, "other": "", "raw": "yellow_box_obj_f_eq_ma", "attempts": 1}, {"solver": "to", "mode": 5, "subject": "white_box", "family": "object_balance", "value": 0.025491011215088122, "unit": "N", "sign": 1.0, "other": "", "raw": "white_box_obj_f_eq_ma", "attempts": 1}], "passed": false}, "end_unix": 1797938358.0542912, "stderr": "<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}

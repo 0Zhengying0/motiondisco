@@ -1,0 +1,5 @@
+{
+  "strategy": "Try a floor-only crossing first. Eight alternating steps give each foot four swings to travel 2 m. A second candidate gives each foot an explicit landing on its box so the solver can use the box tops for clearance.",
+  "note": "The white box is on the robot’s left and is 0.27 m high. The yellow box is on its right and is 0.37 m high. Compare which stage rejects each candidate and inspect the keyframes near x = 1 m.",
+  "code": "from lab import *\nimport inspect\np = get_initial_mode()\nwalk(p, 8)\nsubmit(p)\nq = get_initial_mode()\nfor foot, face in [('right_sole',1),('left_sole',1),('right_sole',1),('left_sole',14),('right_sole',20),('left_sole',1),('right_sole',1),('left_sole',1),('right_sole',1)]:\n    append_mode(q, **{foot: ()})\n    append_mode(q, **{foot: (face,1)})\nsubmit(q, seconds=1.2)\nprint(inspect.getsource(walk))\nprint(inspect.getsource(probe))\nprint(inspect.getsource(submit))"
+}

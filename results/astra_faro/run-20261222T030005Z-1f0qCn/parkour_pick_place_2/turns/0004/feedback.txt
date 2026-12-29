@@ -1,0 +1,166 @@
+Python exit 0 after 0.7s (124=timeout)
+base [0.016 0.208 1.488] box [0.248 0.071 1.584] relative [ 0.232 -0.137  0.095] box quaternion [-0.08 -0.62 -0.29  0.72]
+node 344 base [0.04  0.206 1.487] box [0.266 0.043 1.6  ] relative [ 0.225 -0.164  0.113] box quaternion [-0.07 -0.64 -0.36  0.68]
+node 346 base [0.062 0.208 1.476] box [0.273 0.016 1.623] relative [ 0.211 -0.192  0.147] box quaternion [-0.07 -0.66 -0.44  0.61]
+node 348 base [0.083 0.21  1.446] box [ 0.264 -0.01   1.644] relative [ 0.18  -0.22   0.197] box quaternion [-0.06 -0.68 -0.5   0.53]
+node 350 base [0.088 0.165 1.419] box [0.029 0.04  1.836] relative [-0.059 -0.125  0.417] box quaternion [-0.11 -0.81 -0.56  0.16]
+node 352 base [0.101 0.034 1.462] box [0.103 0.284 1.68 ] relative [0.002 0.25  0.218] box quaternion [-0.23 -0.78 -0.5  -0.31]
+node 354 base [0.112 0.036 1.493] box [0.182 0.324 1.605] relative [0.07  0.289 0.112] box quaternion [-0.21 -0.68 -0.41 -0.57]
+node 356 base [0.113 0.042 1.502] box [0.255 0.306 1.539] relative [0.142 0.264 0.037] box quaternion [-0.15 -0.61 -0.34 -0.7 ]
+node 358 base [0.113 0.052 1.503] box [0.324 0.254 1.471] relative [ 0.212  0.203 -0.032] box quaternion [-0.06 -0.56 -0.27 -0.78]
+node 360 base [0.11  0.063 1.491] box [0.376 0.184 1.402] relative [ 0.266  0.12  -0.089] box quaternion [ 0.03 -0.54 -0.19 -0.82]
+node 362 base [0.112 0.076 1.488] box [0.402 0.07  1.366] relative [ 0.29  -0.006 -0.123] box quaternion [ 0.14 -0.56 -0.12 -0.81]
+node 364 base [0.121 0.082 1.487] box [ 0.382 -0.032  1.372] relative [ 0.261 -0.114 -0.114] box quaternion [ 0.24 -0.61 -0.06 -0.75]
+node 366 base [0.14  0.075 1.481] box [ 0.313 -0.103  1.412] relative [ 0.173 -0.178 -0.069] box quaternion [ 0.33 -0.72 -0.01 -0.62]
+node 368 base [0.192 0.112 1.467] box [ 0.151 -0.138  1.589] relative [-0.04  -0.251  0.122] box quaternion [ 0.37 -0.89  0.02 -0.27]
+node 370 base [0.163 0.151 1.463] box [ 0.163 -0.08   1.719] relative [ 0.    -0.231  0.256] box quaternion [ 0.31 -0.94  0.04  0.16]
+node 372 base [0.241 0.163 1.476] box [0.427 0.033 1.717] relative [ 0.186 -0.13   0.24 ] box quaternion [ 0.22 -0.73  0.06  0.65]
+node 374 base [0.22  0.158 1.49 ] box [0.524 0.047 1.603] relative [ 0.304 -0.11   0.112] box quaternion [ 0.14 -0.56  0.04  0.82]
+node 376 base [0.221 0.156 1.498] box [0.586 0.043 1.473] relative [ 0.365 -0.114 -0.025] box quaternion [ 0.07 -0.37  0.02  0.93]
+node 378 base [0.235 0.151 1.498] box [0.637 0.022 1.369] relative [ 0.402 -0.129 -0.129] box quaternion [ 0.02 -0.19 -0.01  0.98]
+node 380 base [0.263 0.137 1.49 ] box [6.880e-01 1.000e-03 1.289e+00] relative [ 0.424 -0.136 -0.201] box quaternion [-0.   -0.05 -0.02  1.  ]
+node 382 base [0.268 0.117 1.489] box [0.7   0.    1.265] relative [ 0.432 -0.117 -0.224] box quaternion [ 0.    0.   -0.02  1.  ]
+node 384 base [0.261 0.102 1.49 ] box [0.7   0.    1.265] relative [ 0.439 -0.102 -0.225] box quaternion [ 0.    0.   -0.02  1.  ]
+node 386 base [0.252 0.087 1.491] box [0.7   0.    1.265] relative [ 0.448 -0.087 -0.226] box quaternion [ 0.    0.   -0.02  1.  ]
+node 388 base [0.241 0.071 1.49 ] box [0.7   0.    1.265] relative [ 0.459 -0.071 -0.225] box quaternion [-0.    0.   -0.02  1.  ]
+node 390 base [0.218 0.116 1.49 ] box [0.7   0.    1.265] relative [ 0.482 -0.116 -0.225] box quaternion [-0.    0.   -0.02  1.  ]
+@timed("to_build")
+def _build_problem(task: TaskContext, plan: Dict[str, List[Tuple]], *, nodes_per_mode: int,
+                   time_per_mode: float, weight_scale: Optional[Mapping[str, float]] = None,
+                   name_suffix: str = "", presolve: Optional[int] = None,
+                   weight_fn: Optional[Callable[[Dict[str, Any]], Any]] = None) -> _Problem:
+    import time
+
+    prepare_linear_solver()
+    from faro.cost.state_ctrl_cost import make_ocp_weights
+    from faro.search.evaluation import num_modes_cms
+    from faro.solvers.moto import MotoBuildConfig
+    from faro.tasks.to_task import ToTask
+
+    t0 = time.time()
+    faro_plan = to_faro_plan(task.scene, plan)
+    num_modes = num_modes_cms(faro_plan)
+    num_nodes = num_modes * nodes_per_mode
+    if presolve is None and TO_PRESOLVE:
+        presolve = int(TO_PRESOLVE)
+
+    # One codegen folder per scene and TO goal mode under moto_gen/. The
+    # generated code does not depend on the horizon (node count and contact
+    # schedule are runtime parameters: the 800- and 820-node truck folders
+    # held identical code for all 348 functions), and moto reuses a compiled
+    # function when its code hash matches, recompiling only what changed.
+    base, rest = codegen_name(task, name_suffix)
+    _seed_codegen(base, rest)
+    name = base + rest
+    to_task = ToTask(
+        scene=task.scene,
+        resolved_state=task.resolved_state,
+        terminal_goal=task.terminal_goal,
+    )
+    configure_geometry(to_task)
+    to_task.build_solver(
+        cfg=MotoBuildConfig(
+            name=name,
+            num_modes=num_modes,
+            nodes_per_mode=nodes_per_mode,
+            time_per_mode=time_per_mode,
+            tol=1e-2,
+            feasibility_tol=TO_FEASIBILITY_TOL,
+            n_job=TO_N_JOB,
+            **({"presolve_max_iters": int(presolve)} if presolve is not None else {}),
+        ),
+    )
+    to_task.initialize_solver(faro_plan)
+    to_task.update_mode_oh_via_tup(faro_plan)
+    weights = make_ocp_weights(task.scene.robots)
+    if weight_scale:
+        scale_weights(weights, weight_scale)
+    if weight_fn is not None:   # in-place edits beyond whole-entry scales (to_static.rest_weights)
+        weight_fn(weights)
+    to_task.set_fixed_params(n_nodes=num_nodes, weights=weights)
+    return _Problem(to_task, task, plan, faro_plan, num_modes, num_nodes, nodes_per_mode,
+                    time_per_mode, build_time_s=time.time() - t0)
+
+@timed("to_solve")
+def _solve_problem(prob: _Problem, *, kso_results: Optional[Mapping[str, Any]] = None,
+                   start: Any = None, guess: Optional[Tuple[Dict[str, Any], Dict[str, Any]]] = None,
+                   max_iters: Optional[int] = None, force_seed: bool = False) -> _Solved:
+    """Warm start (an explicit guess, the KSO seed, or faro's own guess
+    with node 0 set to ``start``), solve, pick the trajectory and read the
+    violations while the ToTask is alive."""
+    import time
+
+    import to_solve
+
+    to_task = prob.to_task
+    seed = kso_results is not None and (force_seed or TO_WARM_START not in ("0", "false", "no", "off"))
+    if guess is not None:
+        _set_warm_start(prob, *guess)
+    elif seed:
+        import to_warm_start
+
+        x0, u0 = to_warm_start.build_guess(to_task, kso_results, prob.plan, prob.num_modes,
+                                           prob.nodes_per_mode, with_velocities=TO_WARM_START not in ("pose", "contacts"))
+        if TO_WARM_START == "contacts":
+            import to_contact_projection
+            to_contact_projection.project(prob.task, prob.plan, (x0, u0), prob.nodes_per_mode, to_task.dt_traj)
+        if start is not None:
+            import to_segments
+
+            to_segments.inject_start(x0, start, prob.task.robot_id)
+        _set_warm_start(prob, x0, u0)
+    elif start is not None:
+        import to_segments
+
+        resolved = to_task.resolved
+        robots = prob.task.scene.robots
+        x0, u0 = to_segments.tiled_guess(
+            start, {rid: st.x for rid, st in resolved.robots.items()},
+            {name: st.x for name, st in resolved.env_objects.items()}, prob.num_nodes,
+            {rid: cfg.nv for rid, cfg in robots.items()},
+            {rid: list(cfg.patch_ees) for rid, cfg in robots.items()}, prob.task.robot_id)
+        _set_warm_start(prob, x0, u0)
+
+    t0 = time.time()
+    with linear_solves("to"):
+        info = to_solve.solve(to_task, TO_MAX_NLP_ITERS if max_iters is None else int(max_iters),
+                              TO_RESCUE_ITERS, TO_MAX_RESCUES,
+                              log=lambda msg: print(msg, flush=True), reset_after_rescue=TO_RESET_AFTER_RESCUE,
+                              stall_iters=TO_STALL_ITERS)
+    status, fail_reason, rescues = info.status, info.fail_reason, info.rescues
+    results = to_task.get_results(include_torque=True, coll=True)
+    results["step_ts"] = to_task.get_step_ts(results)
+    best = None
+    if status != 0 and info.best_results is not None:
+        # Cost and violations describe the final iterate; the best one is
+        # kept for replay / tracking (max violation = its primal residual).
+        best = _with_torques(to_task, info.best_results)
+        best["step_ts"] = to_task.get_step_ts(best)
+        results["best_iterate"] = {
+            "robot_xs": best["robot_xs"], "obj_xs": best["obj_xs"],
+            "step_ts": best["step_ts"], "max_violation": info.best_prim, "outer_iter": info.best_iter,
+        }
+    physical, iterate = None, "final"
+    if TO_PHYSICAL_CHECK and status != 0:
+        physical, chosen, iterate = _physical_choice(prob.task, prob.plan, results, best, prob.nodes_per_mode,
+                                                     status=int(status))
+        if iterate == "best":
+            # The trajectory everything downstream uses (replay, dataset,
+            # task quality) becomes the physically valid best iterate.
+            final = results
+            results = dict(chosen)
+            results["final_iterate"] = {k: final[k] for k in ("robot_xs", "obj_xs", "step_ts")}
+    return _Solved(
+        status=int(status), fail_reason=fail_reason, rescues=int(rescues),
+        outer_iters=int(getattr(info, "outer_iters", 0)), best_prim=float(getattr(info, "best_prim", float("inf"))),
+        results=results, physical=physical, iterate=iterate,
+        constraint_violation=float(to_task.sum_constraint_violations()),
+        max_violation=float(to_task.max_constraint_violation()),
+        rows=_violation_rows(to_task), solve_time_s=time.time() - t0, best=best,
+        stalled=bool(getattr(info, "stalled", False)),
+    )
+
+solver progress KSO {'passed': True, 'max_violation': 0.008230584940716372, 'seconds': 2.3918537450081203, 'violations': []}
+
+
+Candidate 0000: {"accepted": false, "scene": "motiondisco.parkour_pick_place_2", "stage": "TO", "start_unix": 1797949818.3928611, "modes": 21, "discrete": true, "kso": {"passed": true, "max_violation": 0.008230584940716535, "seconds": 2.326605827009189, "violations": []}, "to": {"status": 1, "fail_reason": "", "outer_iters": 500, "rescues": 0, "best_prim": 0.2681555657782049, "max_violation": 0.28627478959114416, "total_violation": 36.16303192534955, "cost": 104.60958490969573, "build_s": 6.229019641876221, "solve_s": 1911.6245567798615, "seconds": 1917.9242232810066, "violations": [{"solver": "to", "mode": 18, "subject": "robot", "family": "torque", "value": 0.28627478959114416, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 18, "subject": "robot", "family": "torque", "value": 0.28627474080207066, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 18, "subject": "white_box", "family": "object_balance", "value": 0.27867111423615576, "unit": "N·m", "sign": 1.0, "other": "", "raw": "white_box_obj_f_eq_ma", "attempts": 1}, {"solver": "to", "mode": 11, "subject": "right_sole", "family": "friction", "value": 0.23478477102887962, "unit": "N", "sign": 1.0, "other": "table_short top", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 18, "subject": "white_box", "family": "object_balance", "value": 0.2035635925151198, "unit": "N·m", "sign": 1.0, "other": "", "raw": "white_box_obj_f_eq_ma", "attempts": 1}, {"solver": "to", "mode": 18, "subject": "left_ee", "family": "friction", "value": 0.174643784991936, "unit": "N", "sign": 1.0, "other": "white_box left", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 18, "subject": "right_ee", "family": "friction", "value": 0.15885887153917855, "unit": "N", "sign": 1.0, "other": "white_box right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 11, "subject": "left_ee", "family": "friction", "value": 0.13730043377408663, "unit": "N", "sign": 1.0, "other": "table_short top", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 18, "subject": "left_ee", "family": "friction", "value": 0.12579555577396917, "unit": "N", "sign": 1.0, "other": "white_box left", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 18, "subject": "torso", "family": "collision", "value": 0.11608490629654311, "unit": "m", "sign": 1.0, "other": "white_box", "raw": "n_6cf0ae5a8bcdf6b6b8f557a986ba24453fcbe668fb6d4b25f7c369b1974c3673_distance", "attempts": 1}, {"solver": "to", "mode": 11, "subject": "right_ee", "family": "friction", "value": 0.11357575546449539, "unit": "N", "sign": 1.0, "other": "table_short top", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 11, "subject": "robot", "family": "torque", "value": 0.10753957280600446, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}], "passed": false}, "end_unix": 1797951738.9676523, "stderr": "<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}

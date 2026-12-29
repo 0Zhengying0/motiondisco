@@ -1,0 +1,2108 @@
+=== to_eval.py (1260 lines) ===
+  1: """
+  2: Single TO (trajectory optimization) solve for a loco_manipulation plan.
+  3: 
+  4: Shared by ``evaluate.py``, ``run_to_all.py`` and ``recompute_to_costs.py``
+  5: so the three agree on solver settings and the cost formula:
+  6: 
+  7:     to_cost = 1e2 * sum_constraint_violations / num_nodes
+  8:             + 1e-2 * finite_diff_jerk_cost / num_modes
+  9: 
+ 10: This mirrors ``faro.evaluators.to.create_to_func`` except for
+ 11: ``nodes_per_mode`` (20 here, 10 there) and the zero-cost fallback,
+ 12: which ``evaluate.py`` handles itself (``to_cost == 0`` scores 0).
+ 13: 
+ 14: The terminal goal's own ``to=`` mode ("soft" / "hard" / "off") decides
+ 15: how ToTask treats its targets.
+ 16: 
+ 17: ``solve_to`` takes optional overrides (timing, cost-weight scaling) used
+ 18: by the level-2 variant sweep (``sweep_to_variants.py``); the defaults
+ 19: reproduce the evaluator's solve exactly. Start-state and terminal-goal
+ 20: variants are passed in through ``task`` (a ``TaskContext`` copy with a
+ 21: different ``resolved_state`` / ``terminal_goal``).
+ 22: 
+ 23: Callers redirect solver output themselves; nothing here touches stdout
+ 24: beyond what faro / moto print.
+ 25: """
+ 26: 
+ 27: from __future__ import annotations
+ 28: 
+ 29: import os
+ 30: import sys
+ 31: from dataclasses import dataclass, field
+ 32: from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+ 33: 
+ 34: import numpy as np
+ 35: 
+ 36: from shinka.performance import event, timed
+ 37: 
+ 38: _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
+ 39: if _THIS_DIR not in sys.path:
+ 40:     sys.path.insert(0, _THIS_DIR)
+ 41: 
+ 42: import segment_cache  # noqa: E402
+ 43: from solver_device import configure_geometry, linear_solves, prepare_linear_solver, solver_device, uses_cuda  # noqa: E402
+ 44: from _task_loader import TaskContext, to_faro_plan  # noqa: E402
+ 45: 
+ 46: NODES_PER_MODE = 20
+ 47: TIME_PER_MODE = 1.0
+ 48: # One Moto worker per candidate when several candidates share a GPU.
+ 49: TO_N_JOB = int(os.environ.get("SHINKA_TO_N_JOB", "1"))
+ 50: # Seed TO from the KSO solution when one is passed to solve_to
+ 51: # (to_warm_start.py): "1" poses, velocities and contact forces, "pose"
+ 52: # poses and contact forces with zero velocities; "0" keeps faro's guess
+ 53: # (initial pose everywhere).
+ 54: # Off by default: on truck_unload_stack both variants made TO worse than
+ 55: # faro's own guess (max violation 20-23 vs 1.1 after 100 iterations).
+ 56: TO_WARM_START = os.environ.get("SHINKA_TO_WARM_START", "0").strip().lower()
+ 57: # Collision-free presolve iterations (faro default 50). With a KSO seed the
+ 58: # presolve may drag the motion through obstacles before collisions apply.
+ 59: TO_PRESOLVE = os.environ.get("SHINKA_TO_PRESOLVE")
+ 60: # Outer TO iterations. 100 stopped the best truck_unload_stack plan at
+ 61: # max violation 1.09; it converged after 188 (16.5 min, one thread).
+ 62: TO_MAX_NLP_ITERS = int(os.environ.get("SHINKA_TO_MAX_ITERS", "300"))
+ 63: # Primal residual below which a TO solve (or segment) counts as converged;
+ 64: # faro's default is 0.05.
+ 65: TO_FEASIBILITY_TOL = float(os.environ.get("SHINKA_TO_FEASIBILITY_TOL", "0.05"))
+ 66: # Iterations given to moto's restoration phase when an update had no budget
+ 67: # left for it (to_solve.py); faro's own loop aborts there with status 2.
+ 68: # 0 aborts at that point like faro's ToTask.solve (to_solve still records
+ 69: # the failure reason and the best iterate). SHINKA_TO_MAX_RESCUES caps how
+ 70: # often per solve.
+ 71: TO_RESCUE_ITERS = int(os.environ.get("SHINKA_TO_RESCUE", "10"))
+ 72: TO_MAX_RESCUES = int(os.environ.get("SHINKA_TO_MAX_RESCUES", "20"))
+ 73: # Cold-start the interior point after a rescue (barrier back to mu0, slacks
+ 74: # and multipliers re-initialised) instead of continuing from restoration's
+ 75: # exit state, which drifted (banana_real gen_31: best residual 2.76 with
+ 76: # faro's loop, 11-14 after a warm rescue, 0.69 with the reset).
+ 77: # Judge non-converged trajectories physically (trajectory_check.py):
+ 78: # "0" disables; then only TO convergence counts.
+ 79: TO_PHYSICAL_CHECK = os.environ.get("SHINKA_TO_PHYSICAL_CHECK", "1").strip().lower() not in ("0", "false", "no", "off")
+ 80: TO_RESET_AFTER_RESCUE = os.environ.get("SHINKA_TO_RESET_AFTER_RESCUE", "1").strip().lower() in ("1", "true", "yes", "on")
+ 81: # Segmented TO (to_segments.py): plans longer than SHINKA_TO_SEGMENT_MODES
+ 82: # modes are solved as consecutive segments of at most that many modes, each
+ 83: # starting from the previous segment's final state, and stitched. 0 = off.
+ 84: TO_SEGMENT_MODES = int(os.environ.get("SHINKA_TO_SEGMENT_MODES", "0"))
+ 85: TO_SEGMENT_MIN_MODES = int(os.environ.get("SHINKA_TO_SEGMENT_MIN_MODES", "4"))
+ 86: # Lookahead: an intermediate segment is solved this many modes past its cut
+ 87: # and only the part up to the cut is kept, so its end state is planned for
+ 88: # what follows instead of being left free (to_segments.windows). 0 = none.
+ 89: TO_SEGMENT_LOOKAHEAD = int(os.environ.get("SHINKA_TO_SEGMENT_LOOKAHEAD", "0"))
+ 90: # Where to cut: "balanced" (fewest, most even segments) or "manip" (at the
+ 91: # last step landing before each grasp / release / placement, so a segment
+ 92: # starts with the robot at the object; to_segments.manipulation_cuts).
+ 93: TO_SEGMENT_CUTS = os.environ.get("SHINKA_TO_SEGMENT_CUTS", "balanced").strip().lower()
+ 94: # "kso": intermediate segments end on hard base / object position targets
+ 95: # taken from the KSO solution at the cut (tolerance SHINKA_TO_SEGMENT_GOAL_TOL
+ 96: # metres), against greedy drift between segments; "off": no target.
+ 97: TO_SEGMENT_GOAL = os.environ.get("SHINKA_TO_SEGMENT_GOAL", "off").strip().lower()
+ 98: TO_SEGMENT_GOAL_TOL = float(os.environ.get("SHINKA_TO_SEGMENT_GOAL_TOL", "0.1"))
+ 99: # State-cost reference of later segments: "segment" (faro's semantics: the
+100: # segment's own start pose at rest) or "initial" (the task's start state, as
+101: # in the full problem).
+102: TO_SEGMENT_REF = os.environ.get("SHINKA_TO_SEGMENT_REF", "segment").strip().lower()
+103: # Polish: one full-horizon solve warm-started from the stitched trajectory
+104: # (kept when it converges, or is physically valid with a lower violation).
+105: TO_SEGMENT_POLISH = os.environ.get("SHINKA_TO_SEGMENT_POLISH", "0").strip().lower() in ("1", "true", "yes", "on")
+106: TO_SEGMENT_POLISH_ITERS = int(os.environ.get("SHINKA_TO_SEGMENT_POLISH_ITERS", "50"))
+107: # The collision-free presolve would pull a good seed through obstacles.
+108: TO_SEGMENT_POLISH_PRESOLVE = int(os.environ.get("SHINKA_TO_SEGMENT_POLISH_PRESOLVE", "0"))
+109: # Junctions between segments: "chain" (each segment starts where the
+110: # previous one ended), "static" (to_static.py: statically stable poses at
+111: # the cuts, segments independent from rest to rest and solved in parallel by
+112: # SHINKA_TO_SEGMENT_WORKERS forked processes; the polish then always runs
+113: # when SHINKA_TO_SEGMENT_POLISH is on) or "parallel" (to_static.solve_parallel:
+114: # the chained windows solved in parallel from the static poses, then only
+115: # the windows whose start no longer matches the previous end re-solved,
+116: # round by round, until the junctions match).
+117: TO_SEGMENT_JUNCTION = os.environ.get("SHINKA_TO_SEGMENT_JUNCTION", "chain").strip().lower()
+118: TO_SEGMENT_WORKERS = int(os.environ.get("SHINKA_TO_SEGMENT_WORKERS", "1"))
+119: # Stop a chained segmented solve at the first segment that neither converges
+120: # nor passes the physical check; the rest of the plan is held in place
+121: # (to_segments.pad_hold). Every later segment would start from a bad state
+122: # and burn its iteration budget (layered_pallet gen_1: 26 min on five such
+123: # segments after segment 2 failed). "0" solves them all as before.
+124: TO_SEGMENT_FAIL_FAST = os.environ.get("SHINKA_TO_SEGMENT_FAIL_FAST", "1").strip().lower() in ("1", "true", "yes", "on")
+125: # Walking-step repair of a failing segment (_step_repair): when TO's own
+126: # solution of the window has a foot travelling more than
+127: # step_feedback.LONG_STEP at a landing, the steps step_feedback asks for are
+128: # inserted into the plan (plan_checks.insert_walk) and the segment is
+129: # re-solved from the same start; the repaired plan is the one the result
+130: # describes (ToSolve.plan / repairs). Caps per segment and per plan.
+131: TO_REPAIR = os.environ.get("SHINKA_TO_REPAIR", "1").strip().lower() in ("1", "true", "yes", "on")
+132: TO_REPAIR_MAX = int(os.environ.get("SHINKA_TO_REPAIR_MAX", "2"))
+133: # Steps per repair: step_feedback asks for one per long step, but a badly
+134: # non-converged iterate (layered_pallet gen_6: residual 8.4, "8 long steps")
+135: # is no measure of the distance; a few steps, then re-solve and look again.
+136: TO_REPAIR_STEPS = int(os.environ.get("SHINKA_TO_REPAIR_STEPS", "3"))
+137: # Per plan: layered_pallet gen_1 needed 6 repairs over 4 segments and still
+138: # failed the last one after 2.2 h; a plan that short of steps everywhere is
+139: # better handed back to the LLM with the first repairs as feedback.
+140: TO_REPAIR_TOTAL = int(os.environ.get("SHINKA_TO_REPAIR_TOTAL", "4"))
+141: # Stop a TO solve whose best primal residual improved by less than 10% over
+142: # this many outer iterations (to_solve.solve stall_iters); 0 = off.
+143: TO_STALL_ITERS = int(os.environ.get("SHINKA_TO_STALL_ITERS", "0"))
+144: # Incremental evaluation of plans longer than SHINKA_TO_SEGMENT_MODES: the
+145: # windows are cut left to right (to_segments.greedy_cuts, so plans sharing
+146: # a prefix share its windows), each window is KSO-checked and TO-solved
+147: # from the previous window's end state (no full-plan KSO; evaluate.py skips
+148: # it), every window that converged or was physically valid is stored in the
+149: # run's cache (segment_cache.py, keyed by the plan prefix, the start state
+150: # and the solver settings) and reused by later plans that keep the prefix,
+151: # and the first failing window stops the evaluation. One code path for any
+152: # plan length: a plan within the segment length is a single window. On by
+153: # default ("0" restores the full-plan KSO and the global cut placement); on
+154: # three_shelf gen_25 (73 modes) the first pass converged all 8 windows (same
+155: # TO cost as the whole chained solve, 39.1), the second pass of the same plan
+156: # took 7 windows from the cache and solved one in 4 min.
+157: TO_INCREMENTAL = os.environ.get("SHINKA_TO_INCREMENTAL", "1").strip().lower() in ("1", "true", "yes", "on")
+158: # KSO attempts per window (KSO is noisy near its tolerance).
+159: TO_WINDOW_KSO_ATTEMPTS = int(os.environ.get("SHINKA_TO_WINDOW_KSO_ATTEMPTS", "2"))
+160: # Route seeding: a window that neither converged nor passed the physical
+161: # check is re-solved once from a KSO solution of that window, solved from
+162: # the window's own start state (kso_warm_start's level-change seed
+163: # included), as TO's initial guess (to_warm_start). TO's cold guess holds
+164: # the start pose and lets the solver find the motion; when the motion must
+165: # pass a fixed box (walk around a table, step onto or off it) the iterate
+166: # goes through the box and the collision constraint, linearised there,
+167: # cannot push it back out ("table penetrates torso by 40 cm"). KSO is only
+168: # a seed here, never a verdict: from a TO end state it has called windows
+169: # infeasible that TO then solved (three_shelf gen_25).
+170: TO_ROUTE_SEED = os.environ.get("SHINKA_TO_ROUTE_SEED", "1").strip().lower() not in ("0", "false", "no", "off")
+171: 
+172: 
+173: def incremental_plan(num_modes: int) -> bool:
+174:     """Whether a plan of ``num_modes`` is evaluated incrementally (window
+175:     by window, without a full-plan KSO)."""
+176:     return TO_INCREMENTAL and TO_SEGMENT_MODES > 0 and num_modes > TO_SEGMENT_MODES
+177: 
+178: 
+179: @dataclass
+180: class ToSolve:
+181:     status: int
+182:     converged: bool
+183:     cost: float
+184:     results: Dict[str, Any]
+185:     num_modes: int
+186:     num_nodes: int
+187:     # Raw cost components: summed / max constraint violation and the
+188:     # finite-difference jerk cost, before the per-node / per-mode
+189:     # normalization folded into ``cost``.
+190:     constraint_violation: float = 0.0
+191:     max_constraint_violation: float = 0.0
+192:     jerk_cost: float = 0.0
+193:     # Violations above violation_feedback.REPORT_TOL, translated to plan
+194:     # vocabulary (Violation.to_dict() records, worst first).
+195:     violations: List[Dict[str, Any]] = field(default_factory=list)
+196:     # "<phase>: <moto result>" when status is 2 (to_solve.SolveInfo), and
+197:     # how often restoration was given a budget during the solve.
+198:     fail_reason: str = ""
+199:     rescues: int = 0
+200:     # trajectory_check report of the trajectory in ``results`` (None when
+201:     # the check is off or failed to run), and which iterate that is.
+202:     physical: Optional[Dict[str, Any]] = None
+203:     iterate: str = "final"
+204:     # Final state of ``results`` against the terminal goal's TO targets
+205:     # (goal_check; None when there is no goal or the check could not run).
+206:     goal: Optional[Dict[str, Any]] = None
+207:     # Segmented solves: one record per segment (to_segments.SegmentOutcome
+208:     # dicts) and the optional full-horizon polish; None for a single solve.
+209:     segments: Optional[List[Dict[str, Any]]] = None
+210:     polish: Optional[Dict[str, Any]] = None
+211:     # Segmented solves: modes solved before the first segment that neither
+212:     # converged nor passed the physical check (num_modes when none did), for
+213:     # the partial-credit score; None for a single solve.
+214:     solved_modes: Optional[int] = None
+215:     # Walking-step repairs applied during the solve (_step_repair records)
+216:     # and the plan they produced, which is the plan this result describes;
+217:     # ``plan`` is None when nothing was changed.
+218:     repairs: List[Dict[str, Any]] = field(default_factory=list)
+219:     plan: Optional[Dict[str, List[Tuple]]] = None
+220:     # Incremental evaluation: whether the first window had a kinematic
+221:     # solution (None when KSO ran on the whole plan instead), and how many
+222:     # leading modes were reused from the run's window cache.
+223:     kso_feasible: Optional[bool] = None
+224:     cached_modes: int = 0
+225: 
+226:     @property
+227:     def physically_valid(self) -> bool:
+228:         return bool(self.physical and self.physical.get("pass"))
+229: 
+230:     @property
+231:     def goal_met(self) -> bool:
+232:         """The terminal goal's hard TO targets reached within the solve's
+233:         feasibility slack (True when the TO goal is soft / off or unchecked)."""
+234:         return not (self.goal and self.goal.get("mode") == "hard" and not self.goal.get("met"))
+235: 
+236:     @property
+237:     def valid(self) -> bool:
+238:         """A usable trajectory: converged, or physically valid without
+239:         converging (trajectory_check), and either way at the hard TO goal
+240:         (the physical check knows nothing about the task goal)."""
+241:         return (self.converged or self.physically_valid) and self.goal_met
+242: 
+243:     @property
+244:     def effective_max_violation(self) -> float:
+245:         """Violation used for scoring: the solver's for a converged solve;
+246:         for a physically valid one, the physical check's worst metric
+247:         relative to its threshold, scaled to the feasibility tolerance
+248:         (TO_FEASIBILITY_TOL, so it never exceeds a converged solve's);
+249:         otherwise the solver's."""
+250:         if self.converged or not self.physically_valid:
+251:             return self.max_constraint_violation
+252:         import trajectory_check
+253: 
+254:         return TO_FEASIBILITY_TOL * trajectory_check.normalized(self.physical["worst"])
+255: 
+256: 
+257: def to_mode(task: TaskContext) -> str:
+258:     """The TO treatment of the task's terminal goal: soft / hard / off."""
+259:     return task.terminal_goal.to if task.terminal_goal is not None else "off"
+260: 
+261: 
+262: def goal_check(task: Any, results: Mapping[str, Any], slack: Optional[float] = None,
+263:                error_fn: Optional[Callable[[Any, np.ndarray], np.ndarray]] = None) -> Optional[Dict[str, Any]]:
+264:     """The trajectory's final state against every target of the task's
+265:     terminal goal, with the solver's own residual (faro's target error:
+266:     position, rotation log in the target frame, joints) and the targets'
+267:     componentwise TO tolerances. ``met`` allows ``slack`` (default
+268:     TO_FEASIBILITY_TOL, the primal residual at which a solve counts as
+269:     converged) beyond the tolerance, so a trajectory that did not converge
+270:     is held to the same standard as one that did. None when the task has
+271:     no terminal goal or no target could be checked; never raises."""
+272:     goal = getattr(task, "terminal_goal", None)
+273:     if goal is None:
+274:         return None
+275:     if error_fn is None:
+276:         try:
+277:             from faro.search.goal import _target_error as error_fn
+278:         except Exception as e:  # noqa: BLE001
+279:             print(f"[to_eval] goal check unavailable: {type(e).__name__}: {e}", flush=True)
+280:             return None
+281:     slack = TO_FEASIBILITY_TOL if slack is None else float(slack)
+282:     targets: Dict[str, Dict[str, Any]] = {}
+283:     for key, group in (("obj_xs", getattr(goal, "objects", None) or {}),
+284:                        ("robot_xs", getattr(goal, "robots", None) or {})):
+285:         states = results.get(key) or {}
+286:         for name, target in group.items():
+287:             try:
+288:                 state = np.asarray(states[name], dtype=float)[-1]
+289:                 err = np.abs(np.asarray(error_fn(target, state), dtype=float).reshape(-1))
+290:                 tol = np.asarray(target.tolerance("to"), dtype=float).reshape(-1)
+291:                 excess = np.maximum(err - tol, 0.0)
+292:             except Exception as e:  # noqa: BLE001 - diagnostics only
+293:                 print(f"[to_eval] goal check of {name} failed: {type(e).__name__}: {e}", flush=True)
+294:                 continue
+295:             rec: Dict[str, Any] = {"excess": round(float(excess.max(initial=0.0)), 4),
+296:                                    "position_error": round(float(np.linalg.norm(err[:3])), 4),
+297:                                    "position_tolerance": round(float(tol[:3].max(initial=0.0)), 4)}
+298:             if err.size >= 6:
+299:                 rec["rotation_error"] = round(float(np.linalg.norm(err[3:6])), 4)
+300:                 rec["rotation_tolerance"] = round(float(tol[3:6].max(initial=0.0)), 4)
+301:             if err.size > 6:
+302:                 rec["joint_error"] = round(float(err[6:].max()), 4)
+303:             targets[name] = rec
+304:     if not targets:
+305:         return None
+306:     worst = max(t["excess"] for t in targets.values())
+307:     return {"mode": getattr(goal, "to", "off"), "met": bool(worst <= slack), "slack": slack,
+308:             "excess": worst, "targets": targets}
+309: 
+310: 
+311: def scale_weights(weights: Dict[str, Any], scale: Mapping[str, float]) -> Dict[str, Any]:
+312:     """Multiply named cost-weight entries in place and return *weights*.
+313: 
+314:     A key may name a shared top-level entry (object / time weights) or a
+315:     per-robot entry under ``weights["robots"][robot_id]`` (e.g.
+316:     ``state_cost_W``); per-robot keys are scaled for every robot.
+317:     Unknown keys raise ``KeyError`` rather than silently doing nothing.
+318:     """
+319:     for key, factor in scale.items():
+320:         hit = False
+321:         if key in weights and key != "robots":
+322:             weights[key] = weights[key] * factor
+323:             hit = True
+324:         for robot_weights in weights.get("robots", {}).values():
+325:             if key in robot_weights:
+326:                 robot_weights[key] = robot_weights[key] * factor
+327:                 hit = True
+328:         if not hit:
+329:             raise KeyError(f"unknown TO cost weight {key!r}")
+330:     return weights
+331: 
+332: 
+333: def _goal_suffix(task: TaskContext) -> str:
+334:     """'' when TO has no terminal goal (the original cache names), else
+335:     '_to<mode>'."""
+336:     mode = getattr(task.terminal_goal, "to", "off") if task.terminal_goal is not None else "off"
+337:     return "" if mode == "off" else f"_to{mode}"
+338: 
+339: 
+340: MOTO_GEN = "moto_gen"   # faro's MotoBuildConfig.code_gen_path (relative to the cwd)
+341: 
+342: 
+343: def codegen_name(task: TaskContext, name_suffix: str = "") -> Tuple[str, str]:
+344:     """(scene part, suffix) of a TO problem's moto codegen folder
+345:     ``<scene><goal suffix><suffix>``."""
+346:     return task.scene.name.replace(".", "_"), _goal_suffix(task) + name_suffix
+347: 
+348: 
+349: def _seed_codegen(base: str, rest: str, root: str = MOTO_GEN) -> Optional[str]:
+350:     """Create ``root/<base><rest>`` from the newest per-horizon folder of
+351:     the same problem (``<base>_<nodes><rest>``, the layout before per-scene
+352:     folders) so already compiled functions are not rebuilt; moto's hash check
+353:     recompiles only functions whose code changed. Returns the source folder."""
+354:     import re
+355:     import shutil
+356: 
+357:     dst = os.path.join(root, base + rest)
+358:     if os.path.isdir(dst) or not os.path.isdir(root):
+359:         return None
+360:     pat = re.compile(rf"^{re.escape(base)}_\d+{re.escape(rest)}$")
+361:     cands = [os.path.join(root, d) for d in os.listdir(root) if pat.match(d)
+362:              and os.path.isdir(os.path.join(root, d, ".moto_artifacts"))]
+363:     if not cands:
+364:         return None
+365:     src = max(cands, key=os.path.getmtime)
+366:     try:
+367:         shutil.copytree(src, dst, ignore=shutil.ignore_patterns("*.lock"))
+368:         print(f"[to_eval] codegen cache {dst} seeded from {src}", flush=True)
+369:         return src
+370:     except OSError as e:
+371:         print(f"[to_eval] codegen seed from {src} failed: {e}", flush=True)
+372:         shutil.rmtree(dst, ignore_errors=True)
+373:         return None
+374: 
+375: 
+376: @timed("to")
+377: def solve_to(
+378:     task: TaskContext,
+379:     plan: Dict[str, List[Tuple]],
+380:     *,
+381:     nodes_per_mode: int = NODES_PER_MODE,
+382:     time_per_mode: float = TIME_PER_MODE,
+383:     weight_scale: Optional[Mapping[str, float]] = None,
+384:     kso_results: Optional[Mapping[str, Any]] = None,
+385:     segment_modes: Optional[int] = None,
+386: ) -> ToSolve:
+387:     """Build, solve and score the TO problem for a flat-channel *plan*.
+388: 
+389:     ``results`` additionally carries ``step_ts`` (per-node durations
+390:     ``dt_traj[i] * t_scale[i]``) so replays reproduce the optimizer's
+391:     timing. Plans longer than ``segment_modes`` (default
+392:     ``SHINKA_TO_SEGMENT_MODES``; 0 = off) are solved segment by segment
+393:     (``to_segments``). Exceptions propagate.
+394:     """
+395:     prepare_linear_solver()
+396:     import plan_checks
+397: 
+398:     seg = TO_SEGMENT_MODES if segment_modes is None else int(segment_modes)
+399:     event("to_config", nodes_per_mode=nodes_per_mode, time_per_mode=time_per_mode,
+400:           n_job=TO_N_JOB, max_nlp_iters=TO_MAX_NLP_ITERS, feasibility_tolerance=TO_FEASIBILITY_TOL,
+401:           warm_start=TO_WARM_START, presolve=TO_PRESOLVE, rescue_iters=TO_RESCUE_ITERS,
+402:           max_rescues=TO_MAX_RESCUES, stall_iters=TO_STALL_ITERS, physical_check=TO_PHYSICAL_CHECK,
+403:           segment_modes=seg, segment_min_modes=TO_SEGMENT_MIN_MODES, segment_cuts=TO_SEGMENT_CUTS,
+404:           segment_lookahead=TO_SEGMENT_LOOKAHEAD, segment_workers=TO_SEGMENT_WORKERS,
+405:           segment_junction=TO_SEGMENT_JUNCTION, incremental=TO_INCREMENTAL,
+406:           window_kso_attempts=TO_WINDOW_KSO_ATTEMPTS, route_seed=TO_ROUTE_SEED,
+407:           polish=TO_SEGMENT_POLISH, polish_iters=TO_SEGMENT_POLISH_ITERS,
+408:           polish_presolve=TO_SEGMENT_POLISH_PRESOLVE)
+409:     n = plan_checks.n_modes(plan)
+410:     if seg > 0 and n > seg:
+411:         import to_segments
+412: 
+413:         if TO_INCREMENTAL:
+414:             sides = {"balanced": "before", "manip": "before", "approach": "after", "first": "first"}
+415:             bounds = to_segments.greedy_cuts(plan, seg, TO_SEGMENT_MIN_MODES, where=sides.get(TO_SEGMENT_CUTS, "before"))
+416:         else:
+417:             bounds = to_segments.split_points(plan, seg, TO_SEGMENT_MIN_MODES, prefer=TO_SEGMENT_CUTS)
+418:         if len(bounds) > 2:
+419:             if TO_SEGMENT_JUNCTION in ("static", "parallel"):
+420:                 import to_static
+421: 
+422:                 if TO_SEGMENT_JUNCTION == "static":
+423:                     out = to_static.solve(task, plan, bounds, nodes_per_mode=nodes_per_mode,
+424:                                           time_per_mode=time_per_mode, weight_scale=weight_scale,
+425:                                           kso_results=kso_results, workers=TO_SEGMENT_WORKERS,
+426:                                           polish=TO_SEGMENT_POLISH)
+427:                 else:
+428:                     out = to_static.solve_parallel(task, plan, bounds, nodes_per_mode=nodes_per_mode,
+429:                                                    time_per_mode=time_per_mode, weight_scale=weight_scale,
+430:                                                    kso_results=kso_results, workers=TO_SEGMENT_WORKERS,
+431:                                                    polish=TO_SEGMENT_POLISH, lookahead=TO_SEGMENT_LOOKAHEAD)
+432:                 if out is not None:
+433:                     return out
+434:             return _solve_segmented(task, plan, bounds, nodes_per_mode=nodes_per_mode,
+435:                                     time_per_mode=time_per_mode, weight_scale=weight_scale,
+436:                                     kso_results=kso_results)
+437:         print(f"[to_eval] {n}-mode plan has no eligible cut for {seg}-mode segments; solving it whole",
+438:               flush=True)
+439:     if os.environ.get("MOTIONDISCO_ROUTE_REFERENCE") or os.environ.get("MOTIONDISCO_COMPLETED_ROUTES"):
+440:         import route_reuse
+441:         reference = route_reuse.reference(plan, "to")
+442:         if reference is not None:
+443:             prob = _build_problem(task, plan, nodes_per_mode=nodes_per_mode, time_per_mode=time_per_mode,
+444:                                   weight_scale=weight_scale, presolve=0)
+445:             print("[to_eval] using aligned archived trajectory", flush=True)
+446:             solved = _solve_problem(prob, guess=route_reuse.to_guess(prob, reference))
+447:             return _finalize(prob, solved)
+448:     prob = _build_problem(task, plan, nodes_per_mode=nodes_per_mode, time_per_mode=time_per_mode,
+449:                           weight_scale=weight_scale)
+450:     return _finalize(prob, _solve_problem(prob, kso_results=kso_results))
+451: 
+452: 
+453: @dataclass
+454: class _Problem:
+455:     """One built TO problem (owns its ToTask)."""
+456:     to_task: Any
+457:     task: TaskContext
+458:     plan: Dict[str, List[Tuple]]
+459:     faro_plan: Any
+460:     num_modes: int
+461:     num_nodes: int
+462:     nodes_per_mode: int
+463:     time_per_mode: float
+464:     build_time_s: float = 0.0
+465: 
+466: 
+467: @dataclass
+468: class _Solved:
+469:     status: int
+470:     fail_reason: str
+471:     rescues: int
+472:     outer_iters: int
+473:     best_prim: float
+474:     results: Dict[str, Any]
+475:     physical: Optional[Dict[str, Any]]
+476:     iterate: str
+477:     constraint_violation: float
+478:     max_violation: float
+479:     rows: List[Dict[str, Any]]
+480:     solve_time_s: float
+481:     # Full best (lowest-residual) iterate with torques and step_ts, when the
+482:     # solve did not converge; segmented solves chain from it.
+483:     best: Optional[Dict[str, Any]] = None
+484:     # Stopped early because the residual stopped improving (TO_STALL_ITERS).
+485:     stalled: bool = False
+486: 
+487: 
+488: @timed("to_build")
+489: def _build_problem(task: TaskContext, plan: Dict[str, List[Tuple]], *, nodes_per_mode: int,
+490:                    time_per_mode: float, weight_scale: Optional[Mapping[str, float]] = None,
+491:                    name_suffix: str = "", presolve: Optional[int] = None,
+492:                    weight_fn: Optional[Callable[[Dict[str, Any]], Any]] = None) -> _Problem:
+493:     import time
+494: 
+495:     prepare_linear_solver()
+496:     from faro.cost.state_ctrl_cost import make_ocp_weights
+497:     from faro.search.evaluation import num_modes_cms
+498:     from faro.solvers.moto import MotoBuildConfig
+499:     from faro.tasks.to_task import ToTask
+500: 
+501:     t0 = time.time()
+502:     faro_plan = to_faro_plan(task.scene, plan)
+503:     num_modes = num_modes_cms(faro_plan)
+504:     num_nodes = num_modes * nodes_per_mode
+505:     if presolve is None and TO_PRESOLVE:
+506:         presolve = int(TO_PRESOLVE)
+507: 
+508:     # One codegen folder per scene and TO goal mode under moto_gen/. The
+509:     # generated code does not depend on the horizon (node count and contact
+510:     # schedule are runtime parameters: the 800- and 820-node truck folders
+511:     # held identical code for all 348 functions), and moto reuses a compiled
+512:     # function when its code hash matches, recompiling only what changed.
+513:     base, rest = codegen_name(task, name_suffix)
+514:     _seed_codegen(base, rest)
+515:     name = base + rest
+516:     to_task = ToTask(
+517:         scene=task.scene,
+518:         resolved_state=task.resolved_state,
+519:         terminal_goal=task.terminal_goal,
+520:     )
+521:     configure_geometry(to_task)
+522:     to_task.build_solver(
+523:         cfg=MotoBuildConfig(
+524:             name=name,
+525:             num_modes=num_modes,
+526:             nodes_per_mode=nodes_per_mode,
+527:             time_per_mode=time_per_mode,
+528:             tol=1e-2,
+529:             feasibility_tol=TO_FEASIBILITY_TOL,
+530:             n_job=TO_N_JOB,
+531:             **({"presolve_max_iters": int(presolve)} if presolve is not None else {}),
+532:         ),
+533:     )
+534:     to_task.initialize_solver(faro_plan)
+535:     to_task.update_mode_oh_via_tup(faro_plan)
+536:     weights = make_ocp_weights(task.scene.robots)
+537:     if weight_scale:
+538:         scale_weights(weights, weight_scale)
+539:     if weight_fn is not None:   # in-place edits beyond whole-entry scales (to_static.rest_weights)
+540:         weight_fn(weights)
+541:     to_task.set_fixed_params(n_nodes=num_nodes, weights=weights)
+542:     return _Problem(to_task, task, plan, faro_plan, num_modes, num_nodes, nodes_per_mode,
+543:                     time_per_mode, build_time_s=time.time() - t0)
+544: 
+545: 
+546: def _set_warm_start(prob: _Problem, x0: Dict[str, Any], u0: Dict[str, Any]) -> None:
+547:     """Install a guess on both SQPs (the presolve one only exists when
+548:     presolve iterations > 0); node 0 becomes the fixed initial state."""
+549:     to_task = prob.to_task
+550:     if to_task.sqp is not None:
+551:         to_task.moto_wrap.set_warm_start(to_task.sqp, x0, u0)
+552:     to_task.moto_wrap.set_warm_start(to_task.sqp_coll, x0, u0)
+553: 
+554: 
+555: @timed("to_solve")
+556: def _solve_problem(prob: _Problem, *, kso_results: Optional[Mapping[str, Any]] = None,
+557:                    start: Any = None, guess: Optional[Tuple[Dict[str, Any], Dict[str, Any]]] = None,
+558:                    max_iters: Optional[int] = None, force_seed: bool = False) -> _Solved:
+559:     """Warm start (an explicit guess, the KSO seed, or faro's own guess
+560:     with node 0 set to ``start``), solve, pick the trajectory and read the
+561:     violations while the ToTask is alive."""
+562:     import time
+563: 
+564:     import to_solve
+565: 
+566:     to_task = prob.to_task
+567:     seed = kso_results is not None and (force_seed or TO_WARM_START not in ("0", "false", "no", "off"))
+568:     if guess is not None:
+569:         _set_warm_start(prob, *guess)
+570:     elif seed:
+571:         import to_warm_start
+572: 
+573:         x0, u0 = to_warm_start.build_guess(to_task, kso_results, prob.plan, prob.num_modes,
+574:                                            prob.nodes_per_mode, with_velocities=TO_WARM_START not in ("pose", "contacts"))
+575:         if TO_WARM_START == "contacts":
+576:             import to_contact_projection
+577:             to_contact_projection.project(prob.task, prob.plan, (x0, u0), prob.nodes_per_mode, to_task.dt_traj)
+578:         if start is not None:
+579:             import to_segments
+580: 
+581:             to_segments.inject_start(x0, start, prob.task.robot_id)
+582:         _set_warm_start(prob, x0, u0)
+583:     elif start is not None:
+584:         import to_segments
+585: 
+586:         resolved = to_task.resolved
+587:         robots = prob.task.scene.robots
+588:         x0, u0 = to_segments.tiled_guess(
+589:             start, {rid: st.x for rid, st in resolved.robots.items()},
+590:             {name: st.x for name, st in resolved.env_objects.items()}, prob.num_nodes,
+591:             {rid: cfg.nv for rid, cfg in robots.items()},
+592:             {rid: list(cfg.patch_ees) for rid, cfg in robots.items()}, prob.task.robot_id)
+593:         _set_warm_start(prob, x0, u0)
+594: 
+595:     t0 = time.time()
+596:     with linear_solves("to"):
+597:         info = to_solve.solve(to_task, TO_MAX_NLP_ITERS if max_iters is None else int(max_iters),
+598:                               TO_RESCUE_ITERS, TO_MAX_RESCUES,
+599:                               log=lambda msg: print(msg, flush=True), reset_after_rescue=TO_RESET_AFTER_RESCUE,
+600:                               stall_iters=TO_STALL_ITERS)
+601:     status, fail_reason, rescues = info.status, info.fail_reason, info.rescues
+602:     results = to_task.get_results(include_torque=True, coll=True)
+603:     results["step_ts"] = to_task.get_step_ts(results)
+604:     best = None
+605:     if status != 0 and info.best_results is not None:
+606:         # Cost and violations describe the final iterate; the best one is
+607:         # kept for replay / tracking (max violation = its primal residual).
+608:         best = _with_torques(to_task, info.best_results)
+609:         best["step_ts"] = to_task.get_step_ts(best)
+610:         results["best_iterate"] = {
+611:             "robot_xs": best["robot_xs"], "obj_xs": best["obj_xs"],
+612:             "step_ts": best["step_ts"], "max_violation": info.best_prim, "outer_iter": info.best_iter,
+613:         }
+614:     physical, iterate = None, "final"
+615:     if TO_PHYSICAL_CHECK and status != 0:
+616:         physical, chosen, iterate = _physical_choice(prob.task, prob.plan, results, best, prob.nodes_per_mode,
+617:                                                      status=int(status))
+618:         if iterate == "best":
+619:             # The trajectory everything downstream uses (replay, dataset,
+620:             # task quality) becomes the physically valid best iterate.
+621:             final = results
+622:             results = dict(chosen)
+623:             results["final_iterate"] = {k: final[k] for k in ("robot_xs", "obj_xs", "step_ts")}
+624:     return _Solved(
+625:         status=int(status), fail_reason=fail_reason, rescues=int(rescues),
+626:         outer_iters=int(getattr(info, "outer_iters", 0)), best_prim=float(getattr(info, "best_prim", float("inf"))),
+627:         results=results, physical=physical, iterate=iterate,
+628:         constraint_violation=float(to_task.sum_constraint_violations()),
+629:         max_violation=float(to_task.max_constraint_violation()),
+630:         rows=_violation_rows(to_task), solve_time_s=time.time() - t0, best=best,
+631:         stalled=bool(getattr(info, "stalled", False)),
+632:     )
+633: 
+634: 
+635: def _finalize(prob: _Problem, solved: _Solved) -> ToSolve:
+636:     ctrl_margin = prob.to_task.get_finite_diff_jerk_cost(solved.results["vdot_rob"])
+637:     cost = 1e2 * solved.constraint_violation / prob.num_nodes + 1e-2 * ctrl_margin / prob.num_modes
+638:     return ToSolve(
+639:         violations=_translate_rows(solved.rows, prob.task, prob.plan, prob.nodes_per_mode,
+640:                                    getattr(prob.to_task, "collision_index", None)),
+641:         status=solved.status,
+642:         converged=(solved.status == 0),
+643:         cost=float(cost),
+644:         results=solved.results,
+645:         num_modes=prob.num_modes,
+646:         num_nodes=prob.num_nodes,
+647:         constraint_violation=solved.constraint_violation,
+648:         max_constraint_violation=solved.max_violation,
+649:         jerk_cost=float(ctrl_margin),
+650:         fail_reason=solved.fail_reason,
+651:         rescues=solved.rescues,
+652:         physical=solved.physical,
+653:         iterate=solved.iterate,
+654:         goal=goal_check(prob.task, solved.results),
+655:     )
+656: 
+657: 
+658: def _segment_task(task: TaskContext, start: Any, goal: Any) -> TaskContext:
+659:     """Copy of *task* with *goal* as terminal goal and, given a start, a
+660:     resolved state at the start pose (velocities zero there: the state-cost
+661:     reference is the segment's start at rest; the true velocity enters only
+662:     through node 0 of the warm start)."""
+663:     import copy
+664: 
+665:     seg = copy.copy(task)
+666:     seg.terminal_goal = goal
+667:     if start is None:
+668:         return seg
+669:     from faro.configs.scene import Pose, RobotConfiguration, StateSpec
+670: 
+671:     scene, rs = task.scene, task.resolved_state
+672:     nq = scene.robots[task.robot_id].nq
+673:     objects = {}
+674:     for name in scene.objects:
+675:         if name in scene.env_objects:
+676:             objects[name] = Pose(q=tuple(float(v) for v in start.obj_x[name][:7]))
+677:         else:
+678:             objects[name] = Pose(q=tuple(float(v) for v in rs.fixed_env_objects[name].q))
+679:     robot = RobotConfiguration(q=tuple(float(v) for v in start.robot_x[:nq]))
+680:     seg.resolved_state = scene.resolve(StateSpec(robots={task.robot_id: robot}, objects=objects))
+681:     return seg
+682: 
+683: 
+684: def _segment_goal(task: TaskContext, kso_results: Optional[Mapping[str, Any]], cut: int) -> Tuple[Any, str]:
+685:     """(goal, kind) for an intermediate segment ending at mode ``cut``:
+686:     hard base and object position targets from KSO state ``cut`` (the
+687:     transition into that mode) with SHINKA_TO_SEGMENT_GOAL=kso, else none."""
+688:     if TO_SEGMENT_GOAL != "kso" or not kso_results:
+689:         return None, "none"
+690:     try:
+691:         from faro.search.goal import GoalTolerances, PositionTarget, TerminalGoal
+692: 
+693:         robot_keys = kso_results["robot_xs"]
+694:         robot_keys = robot_keys[task.robot_id] if isinstance(robot_keys, Mapping) else robot_keys
+695:         if len(robot_keys) <= cut:
+696:             return None, "none"
+697:         tol = GoalTolerances(position=TO_SEGMENT_GOAL_TOL)
+698:         objects = {name: PositionTarget(xyz=np.asarray(kso_results["obj_xs"][name][cut][:3], float), to_tolerance=tol)
+699:                    for name in task.scene.env_objects if name in (kso_results.get("obj_xs") or {})}
+700:         goal = TerminalGoal(kso="off", to="hard", objects=objects, robots={
+701:             task.robot_id: PositionTarget(xyz=np.asarray(robot_keys[cut][:3], float), to_tolerance=tol)})
+702:         return goal, "kso"
+703:     except Exception as e:  # noqa: BLE001 - fall back to an open segment end
+704:         print(f"[to_eval] KSO segment goal unavailable: {type(e).__name__}: {e}", flush=True)
+705:         return None, "none"
+706: 
+707: 
+708: def _slice_kso(kso_results: Optional[Mapping[str, Any]], a: int, b: int) -> Optional[Dict[str, Any]]:
+709:     """KSO keyframes for modes [a, b): states a .. b (b = the transition
+710:     into the next segment)."""
+711:     if not kso_results:
+712:         return None
+713:     out = dict(kso_results)
+714:     for key in ("robot_xs", "obj_xs"):
+715:         if key in kso_results and isinstance(kso_results[key], Mapping):
+716:             out[key] = {o: np.asarray(x)[a:b + 1] for o, x in kso_results[key].items()}
+717:     return out
+718: 
+719: 
+720: def _set_reference(prob: _Problem, resolved: Any) -> None:
+721:     """Point the running / terminal state cost at *resolved* (the task's
+722:     start state) instead of the segment's start (SHINKA_TO_SEGMENT_REF=initial)."""
+723:     from faro.configs.identifiers import robot_name
+724: 
+725:     params = {robot_name(rid, "x0"): st.x for rid, st in resolved.robots.items()}
+726:     params.update({f"{name}_x0": st.x for name, st in resolved.env_objects.items()})
+727:     to_task = prob.to_task
+728:     for sqp in (to_task.sqp, to_task.sqp_coll):
+729:         if sqp is not None:
+730:             to_task.moto_wrap.update_params_const(sqp, params)
+731: 
+732: 
+733: def _step_repair(task: TaskContext, plan: Dict[str, List[Tuple]], a: int, e: int,
+734:                  results: Mapping[str, Any], nodes_per_mode: int) -> Optional[Tuple[int, int, str, float]]:
+735:     """Walking-step repair for a failing window [a, e): the stretch of the
+736:     window with the longest foot travel at a landing (step_feedback) whose
+737:     end is a manipulation inside the window -> ``(before_mode, steps,
+738:     reason, longest stride in m)`` in the plan's numbering. None when every
+739:     step is normal or the long stretch runs to the window's end (the
+740:     lookahead's end is not an event)."""
+741:     import step_feedback
+742:     import to_segments as ts
+743: 
+744:     try:
+745:         model = task.scene.robots[task.robot_id].pin_model
+746:         qs = results["robot_xs"][task.robot_id]
+747:     except Exception:  # noqa: BLE001 - no robot model / trajectory to read
+748:         return None
+749:     window = ts.slice_plan(plan, a, e)
+750:     try:
+751:         stretches = step_feedback.long_step_stretches(
+752:             window, step_feedback.landings(window, qs, model, nodes_per_mode))
+753:     except Exception as ex:  # noqa: BLE001 - the repair is advisory
+754:         print(f"[to_eval] step analysis of modes [{a},{e}) failed: {type(ex).__name__}: {ex}", flush=True)
+755:         return None
+756:     for s in stretches:
+757:         if s["before"] is None:
+758:             continue
+759:         before = a + int(s["before"])
+760:         if before <= a:
+761:             continue
+762:         mode, sole, length = s["longest"]
+763:         steps = max(1, min(int(s["extra"]), TO_REPAIR_STEPS))
+764:         return before, steps, f"{sole} travels {length:.2f} m landing at mode {a + int(mode)}", float(length)
+765:     return None
+766: 
+767: 
+768: def _shift_report(report: Optional[Mapping[str, Any]], a: int, nodes_per_mode: int) -> Optional[Dict[str, Any]]:
+769:     """A window's trajectory_check report with its node / mode / interval
+770:     locations moved to the full plan (window start ``a``)."""
+771:     if not report:
+772:         return None
+773:     out = dict(report)
+774:     where: Dict[str, List[Any]] = {}
+775:     for key, w in (report.get("where") or {}).items():
+776:         w = list(w)
+777:         if len(w) >= 2 and w[0] == "node":
+778:             w[1] = int(w[1]) + a * nodes_per_mode
+779:         elif len(w) >= 2 and w[0] == "mode":
+780:             w[1] = int(w[1]) + a
+781:             if len(w) >= 4 and w[2] == "interval":
+782:                 w[3] = int(w[3]) + a * nodes_per_mode
+783:         where[key] = w
+784:     out["where"] = where
+785:     out["window_start_mode"] = a
+786:     return out
+787: 
+788: 
+789: def _resplit(bounds: List[int], a: int, before: int, added: int, plan: Dict[str, List[Tuple]]) -> List[int]:
+790:     """Segment bounds after ``added`` modes were inserted at ``before``
+791:     (inside the segment starting at ``a``): with TO_SEGMENT_MODES set the
+792:     plan from ``a`` on is cut afresh (to_segments.split_points), so the
+793:     repaired segment and its window stay within the segment length
+794:     instead of growing with every repair (gen_1's grew to 18 modes, 17 min
+795:     a solve); without it the later cuts just shift."""
+796:     if TO_SEGMENT_MODES > 0:
+797:         import to_segments as ts
+798: 
+799:         fresh = ts.split_points(plan, TO_SEGMENT_MODES, TO_SEGMENT_MIN_MODES, prefer=TO_SEGMENT_CUTS)
+800:         return [x for x in bounds if x <= a] + [c for c in fresh if c > a]
+801:     return [x if x < before else x + added for x in bounds]
+802: 
+803: 
+804: def _cache_settings(task: TaskContext, nodes_per_mode: int, time_per_mode: float,
+805:                     weight_scale: Optional[Mapping[str, float]]) -> Dict[str, Any]:
+806:     """Everything besides the plan prefix and the start state that a
+807:     window's solution depends on (segment_cache key)."""
+808:     return {"scene": getattr(task, "scene_name", None), "ic": getattr(task, "ic_name", None),
+809:             "goal_to": to_mode(task), "npm": int(nodes_per_mode), "tpm": float(time_per_mode),
+810:             "weights": dict(weight_scale or {}), "lookahead": TO_SEGMENT_LOOKAHEAD, "max_iters": TO_MAX_NLP_ITERS,
+811:             "tol": TO_FEASIBILITY_TOL, "rescue": [TO_RESCUE_ITERS, TO_MAX_RESCUES, TO_RESET_AFTER_RESCUE],
+812:             "presolve": TO_PRESOLVE, "stall": TO_STALL_ITERS, "ref": TO_SEGMENT_REF, "goal": TO_SEGMENT_GOAL,
+813:             "physical": TO_PHYSICAL_CHECK, "warm": TO_WARM_START, "n_job": TO_N_JOB,
+814:             "kso_attempts": TO_WINDOW_KSO_ATTEMPTS, "margin": _task_loader_margin(),
+815:             "goal_override": _task_loader_goal(),
+816:             **({"linear_solver": solver_device() + "-geometry-v2"} if uses_cuda() else {})}
+817: 
+818: 
+819: def _task_loader_goal() -> Any:
+820:     import _task_loader
+821: 
+822:     return [_task_loader.TO_GOAL, _task_loader.TO_GOAL_TOL]
+823: 
+824: 
+825: def _task_loader_margin() -> Any:
+826:     import _task_loader
+827: 
+828:     return [float(getattr(_task_loader, "COLLISION_MARGIN", 0.0)),
+829:             list(getattr(_task_loader, "COLLISION_MARGIN_CAPSULES", ()))]
+830: 
+831: 
+832: def _window_kso(seg_task: TaskContext, window: Dict[str, List[Tuple]], attempts: int
+833:                 ) -> Tuple[bool, Optional[str], Optional[Dict[str, Any]]]:
+834:     """KSO on one window from its start state (``ik_eval.check_plan``):
+835:     ``(feasible, error, violations of the last failed solve)``."""
+836:     ok, err, snapshot, _results = _window_kso_results(seg_task, window, attempts)
+837:     return ok, err, snapshot
+838: 
+839: 
+840: def _window_kso_results(seg_task: TaskContext, window: Dict[str, List[Tuple]], attempts: int
+841:                         ) -> Tuple[bool, Optional[str], Optional[Dict[str, Any]], Optional[Dict[str, Any]]]:
+842:     """``_window_kso`` plus the KSO results of a feasible solve (None otherwise)."""
+843:     import ik_eval
+844: 
+845:     cost, results, err, snapshot = ik_eval.check_plan_violations(seg_task, window, attempts)
+846:     return cost is not False, err, snapshot, (results if cost is not False else None)
+847: 
+848: 
+849: def _route_seeded(seg_task: TaskContext, window: Dict[str, List[Tuple]], start: Any, *, nodes_per_mode: int,
+850:                   time_per_mode: float, weight_scale: Optional[Mapping[str, float]], name_suffix: str,
+851:                   ) -> Tuple[Optional[_Problem], Optional[_Solved], str]:
+852:     """One re-solve of a failed window seeded from KSO on that window (see
+853:     TO_ROUTE_SEED): ``(problem, solved, note)``, or ``(None, None, why not)``
+854:     when KSO finds no solution or the build fails. Never raises."""
+855:     try:
+856:         ok, err, snap, kso = _window_kso_results(seg_task, window, TO_WINDOW_KSO_ATTEMPTS)
+857:         if not ok or not kso:
+858:             worst = sorted(((snap or {}).get("violations") or []), key=lambda v: -float(getattr(v, "value", 0) or 0))[:3]
+859:             if worst:
+860:                 print("[to_eval] route seed KSO violations: " + "; ".join(
+861:                     f"mode {getattr(v, 'mode', None)} {getattr(v, 'subject', '')} {getattr(v, 'family', '')} "
+862:                     f"{getattr(v, 'other', '')} {float(getattr(v, 'value', 0) or 0):.3g}" for v in worst), flush=True)
+863:             return None, None, "KSO found no solution" + (f" ({err})" if err else "")
+864:         prob = _build_problem(seg_task, window, nodes_per_mode=nodes_per_mode, time_per_mode=time_per_mode,
+865:                               weight_scale=weight_scale, name_suffix=name_suffix)
+866:         return prob, _solve_problem(prob, kso_results=kso, start=start, force_seed=True), "seeded from window KSO"
+867:     except Exception as e:  # noqa: BLE001 - the retry is best effort
+868:         print(f"[to_eval] route seed failed: {type(e).__name__}: {e}", flush=True)
+869:         return None, None, f"error: {type(e).__name__}"
+870: 
+871: 
+872: def _origin_of(origin: Sequence[Optional[int]], mode: int) -> Optional[int]:
+873:     """Original-plan index of repaired-plan ``mode`` (the next original
+874:     mode when ``mode`` lies inside an inserted walk)."""
+875:     for m in range(mode, len(origin)):
+876:         if origin[m] is not None:
+877:             return origin[m]
+878:     return None
+879: 
+880: 
+881: @timed("to_segmented")
+882: def _solve_segmented(task: TaskContext, plan: Dict[str, List[Tuple]], bounds: List[int], *,
+883:                      nodes_per_mode: int, time_per_mode: float,
+884:                      weight_scale: Optional[Mapping[str, float]],
+885:                      kso_results: Optional[Mapping[str, Any]]) -> ToSolve:
+886:     """Solve plan segments [bounds[i], bounds[i+1]) in order, each from the
+887:     previous segment's final state, and stitch them (to_segments). With
+888:     SHINKA_TO_SEGMENT_LOOKAHEAD each intermediate segment is solved past its
+889:     cut (to_segments.windows) and cut back before stitching. A segment that
+890:     neither converges nor passes the physical check is first repaired
+891:     (TO_REPAIR: the walking steps step_feedback asks for are inserted where
+892:     TO's own solution strides too far, _step_repair; the plan grows and the
+893:     later cuts shift) and re-solved from the same start; when it still
+894:     fails, TO_SEGMENT_FAIL_FAST stops there and the rest of the plan is held
+895:     in place (to_segments.pad_hold). The result describes the repaired plan
+896:     (``ToSolve.plan`` / ``repairs``)."""
+897:     import gc
+898: 
+899:     import plan_checks
+900:     import to_segments as ts
+901: 
+902:     plan = {ch: list(seq) for ch, seq in plan.items()}
+903:     bounds = [int(x) for x in bounds]
+904:     origin: List[Optional[int]] = list(range(plan_checks.n_modes(plan)))   # repaired mode -> original
+905:     npm = nodes_per_mode
+906:     rid = task.robot_id
+907:     cfg = task.scene.robots[rid]
+908: 
+909:     def outcome(w: Tuple[int, int, int]) -> ts.SegmentOutcome:
+910:         a, b, e = w
+911:         return ts.SegmentOutcome(modes=(a, b), extra={"window": [a, e]} if e != b else {})
+912: 
+913:     wins = ts.windows(bounds, TO_SEGMENT_LOOKAHEAD)
+914:     outcomes = [outcome(w) for w in wins]
+915:     parts: List[Dict[str, Any]] = []
+916:     rows: List[Dict[str, Any]] = []
+917:     repairs: List[Dict[str, Any]] = []
+918:     repaired_here = 0          # repairs of the segment being solved
+919:     route_seeded_here = False  # the segment being solved was re-solved from a KSO seed
+920:     route_note: Optional[Dict[str, Any]] = None
+921:     last_stride: Dict[Optional[int], float] = {}   # longest stride seen per repaired (original) mode
+922:     stop_report: Optional[Dict[str, Any]] = None
+923:     stopped = False
+924:     start, collision_index = None, None
+925:     cache = segment_cache.open_cache() if TO_INCREMENTAL else None
+926:     settings = _cache_settings(task, npm, time_per_mode, weight_scale) if cache is not None else {}
+927:     kso_feasible: Optional[bool] = None
+928:     cached_modes, prefix_cached = 0, True
+929:     print(f"[to_eval] segmented TO: {plan_checks.n_modes(plan)} modes as {len(wins)} segments "
+930:           f"{[(a, b) for a, b, _ in wins]}, solved over {[(a, e) for a, _, e in wins]}"
+931:           + (f"; incremental, cache {cache.dir} ({len(cache)} windows)" if cache is not None else ""), flush=True)
+932:     i = 0
+933:     while i < len(wins):
+934:         a, b, e = wins[i]
+935:         n = plan_checks.n_modes(plan)
+936:         last = e == n
+937:         goal, kind = (task.terminal_goal, "task") if last else _segment_goal(task, kso_results, e)
+938:         win_start = start
+939:         if cache is not None:
+940:             cache_key = segment_cache.key(plan, e, win_start, settings)
+941:             rec = cache.get(cache_key)
+942:             if rec is not None:
+943:                 o = rec["outcome"]
+944:                 o.extra = dict(o.extra, cached=True)
+945:                 outcomes[i] = o
+946:                 rows += ts.shift_rows(rec["rows"], a * npm)
+947:                 parts.append(rec["part"])
+948:                 start = rec["end"]
+949:                 if prefix_cached:
+950:                     cached_modes = b
+951:                 if kso_feasible is None:
+952:                     kso_feasible = True
+953:                 print(f"[to_eval] segment {i} modes [{a},{b}) reused from the cache (status {o.status})", flush=True)
+954:                 repaired_here = 0
+955:                 i += 1
+956:                 continue
+957:         prefix_cached = False
+958:         seg_task = _segment_task(task, start, goal)
+959:         if TO_INCREMENTAL and a == 0:
+960:             # KSO gates only the first window, from the task's own initial
+961:             # state, where its verdict is the full-plan KSO's for a short plan.
+962:             # From a TO end state it is not reliable: on three_shelf gen_25 it
+963:             # found no solution for windows TO then converged on, so later
+964:             # windows go straight to TO (its violations and the physical
+965:             # check explain a failure).
+966:             ok, err, snap = _window_kso(seg_task, ts.slice_plan(plan, a, e), TO_WINDOW_KSO_ATTEMPTS)
+967:             kso_feasible = ok
+968:             if not ok:
+969:                 from dataclasses import replace as _replace
+970: 
+971:                 shifted = [_replace(v, mode=None if v.mode is None else int(v.mode) + a)
+972:                            for v in (snap or {}).get("violations", [])]
+973:                 o = outcomes[i]
+974:                 o.status, o.goal = 2, kind
+975:                 o.fail_reason = f"kso: no kinematic solution for modes [{a},{e})" + (f" ({err})" if err else "")
+976:                 o.extra["kso"] = {"max_violation": None if not snap else snap.get("max_violation"),
+977:                                   "violations": [v.to_dict() for v in shifted], "error": err}
+978:                 print(f"[to_eval] segment {i} modes [{a},{e}): KSO found no kinematic solution"
+979:                       + (f" ({err})" if err else ""), flush=True)
+980:                 stopped = True
+981:                 break
+982:         prob = _build_problem(seg_task, ts.slice_plan(plan, a, e), nodes_per_mode=npm,
+983:                               time_per_mode=time_per_mode, weight_scale=weight_scale,
+984:                               name_suffix="_segkso" if kind == "kso" else "")
+985:         if TO_SEGMENT_REF == "initial" and start is not None:
+986:             _set_reference(prob, task.resolved_state)
+987:         solved = _solve_problem(prob, kso_results=_slice_kso(kso_results, a, e), start=start)
+988:         if collision_index is None:
+989:             collision_index = getattr(prob.to_task, "collision_index", None)
+990:         # A numerical failure is never a solved window, whatever the physical
+991:         # check says of its iterate (see _physical_choice).
+992:         bad = solved.status == 2 or (solved.status != 0 and not (solved.physical and solved.physical.get("pass")))
+993:         if bad and TO_ROUTE_SEED and not route_seeded_here:
+994:             route_seeded_here = True
+995:             print(f"[to_eval] segment {i} modes [{a},{e}) failed cold; re-solving seeded from window KSO", flush=True)
+996:             del prob
+997:             gc.collect()
+998:             prob2, solved2, note = _route_seeded(seg_task, ts.slice_plan(plan, a, e), start, nodes_per_mode=npm,
+999:                                                  time_per_mode=time_per_mode, weight_scale=weight_scale,
+1000:                                                  name_suffix="_segkso" if kind == "kso" else "")
+1001:             ok2 = solved2 is not None and not (solved2.status == 2 or (
+1002:                 solved2.status != 0 and not (solved2.physical and solved2.physical.get("pass"))))
+1003:             print(f"[to_eval] segment {i} route seed: {note}" + ("" if solved2 is None else
+1004:                   f", status {solved2.status}, max violation {solved2.max_violation:.3g}, valid {ok2}"), flush=True)
+1005:             route_note = {"note": note, "valid": bool(ok2),
+1006:                           "status": None if solved2 is None else int(solved2.status)}
+1007:             if ok2:
+1008:                 prob, solved, bad = prob2, solved2, False
+1009:             else:
+1010:                 # Keep the cold solve (its rows and report describe the failure
+1011:                 # the step repair reads); rebuild so the repair path below and
+1012:                 # the bookkeeping see a live problem.
+1013:                 del prob2
+1014:                 gc.collect()
+1015:                 prob = _build_problem(seg_task, ts.slice_plan(plan, a, e), nodes_per_mode=npm,
+1016:                                       time_per_mode=time_per_mode, weight_scale=weight_scale,
+1017:                                       name_suffix="_segkso" if kind == "kso" else "")
+1018:         if bad and TO_REPAIR and repaired_here < TO_REPAIR_MAX and len(repairs) < TO_REPAIR_TOTAL:
+1019:             fix = _step_repair(task, plan, a, e, solved.results, npm)
+1020:             if fix is not None:
+1021:                 before, steps, reason, *rest = fix
+1022:                 stride = float(rest[0]) if rest else None
+1023:                 orig = _origin_of(origin, before)
+1024:                 prev = last_stride.get(orig)
+1025:                 if stride is not None and prev is not None and stride >= 0.8 * prev:
+1026:                     # The steps added before this mode did not shorten the stride
+1027:                     # (layered_pallet gen_9: 1.49 -> 2.08 -> 1.85 -> 1.93 m over four
+1028:                     # repairs): the window fails for another reason, stop repairing.
+1029:                     print(f"[to_eval] repair before mode {orig} did not shorten the stride ({prev:.2f} -> "
+1030:                           f"{stride:.2f} m); no further repair", flush=True)
+1031:                     fix = None
+1032:                 elif stride is not None:
+1033:                     last_stride[orig] = stride
+1034:             new_plan = None if fix is None else plan_checks.insert_walk(plan, fix[0], fix[1])
+1035:             if fix is not None and new_plan is not None:
+1036:                 before, steps, reason = fix[0], fix[1], fix[2]
+1037:                 added = plan_checks.walk_mode_count(steps)
+1038:                 repairs.append({"segment": i, "before_mode": before, "before_mode_original": _origin_of(origin, before),
+1039:                                 "steps": steps, "modes_added": added, "reason": reason})
+1040:                 print(f"[to_eval] repair: walk(plan, {steps}) inserted before mode {before} ({reason}); "
+1041:                       f"re-solving segment {i}", flush=True)
+1042:                 plan = new_plan
+1043:                 origin = origin[:before] + [None] * added + origin[before:]
+1044:                 bounds = _resplit(bounds, a, before, added, plan)
+1045:                 wins = ts.windows(bounds, TO_SEGMENT_LOOKAHEAD)
+1046:                 outcomes = outcomes[:i] + [outcome(w) for w in wins[i:]]
+1047:                 kso_results = None       # its keyframes no longer line up with the plan
+1048:                 repaired_here += 1
+1049:                 del prob
+1050:                 gc.collect()
+1051:                 continue
+1052:         chosen, iterate = solved.results, solved.iterate
+1053:         if bad and solved.best is not None and iterate != "best":
+1054:             # Neither iterate is valid: continue from the lowest-residual one,
+1055:             # not from wherever the solve stopped.
+1056:             chosen, iterate = solved.best, "best"
+1057:         keep = (b - a) * npm
+1058:         if e != b:
+1059:             chosen = ts.truncate_results(chosen, keep)
+1060:             solved.rows = [r for r in solved.rows if int(r["node"]) < keep]
+1061:         o = outcomes[i]
+1062:         o.status, o.fail_reason, o.outer_iters = solved.status, solved.fail_reason, solved.outer_iters
+1063:         o.best_prim, o.rescues, o.iterate = solved.best_prim, solved.rescues, iterate
+1064:         o.constraint_violation, o.max_violation = solved.constraint_violation, solved.max_violation
+1065:         o.physical_pass = None if solved.physical is None else bool(solved.physical.get("pass"))
+1066:         o.goal, o.build_time_s, o.solve_time_s = kind, prob.build_time_s, solved.solve_time_s
+1067:         o.joint_excess = 0.0 if start is None else start.joint_excess
+1068:         if repaired_here:
+1069:             o.extra["repairs"] = repaired_here
+1070:         if route_note is not None:
+1071:             o.extra["route_seed"] = route_note
+1072:         if solved.stalled:
+1073:             o.extra["stalled"] = True
+1074:         rows += ts.shift_rows(solved.rows, a * npm)
+1075:         parts.append(chosen)
+1076:         print(f"[to_eval] segment {i} modes [{a},{b}) solved over [{a},{e}): status {o.status}, max violation "
+1077:               f"{o.max_violation:.3g}, best {o.best_prim:.3g}, physical {o.physical_pass}, "
+1078:               f"build {o.build_time_s:.0f}s solve {o.solve_time_s:.0f}s", flush=True)
+1079:         del prob
+1080:         gc.collect()
+1081:         if solved.status == 2:
+1082:             break
+1083:         if bad and TO_SEGMENT_FAIL_FAST:
+1084:             stopped, stop_report = True, _shift_report(solved.physical, a, npm)
+1085:             print(f"[to_eval] stopping at segment {i}: not converged and not physically valid", flush=True)
+1086:             break
+1087:         nxt = ts.start_from_results(chosen, rid, cfg.nq, cfg.q_min, cfg.q_max)
+1088:         # A non-converged end can sit past a joint limit; the next segment
+1089:         # starts clipped, so end this one there too.
+1090:         parts[-1] = ts.with_end_state(chosen, nxt, rid)
+1091:         if cache is not None and solved.status == 0:
+1092:             # Converged windows only: a physically valid but non-converged
+1093:             # window still counts for this plan, but its end state is not a
+1094:             # start to build on (layered_pallet gen_32 reused such a window
+1095:             # and the next one's presolve was infeasible at once).
+1096:             try:
+1097:                 cache.put(segment_cache.key(plan, e, win_start, settings),
+1098:                           {"outcome": o, "part": parts[-1], "rows": list(solved.rows), "end": nxt,
+1099:                            "window": ts.slice_plan(plan, a, e)})
+1100:             except Exception as ex:  # noqa: BLE001 - the cache is an optimisation
+1101:                 print(f"[to_eval] cache write failed: {type(ex).__name__}: {ex}", flush=True)
+1102:         start = nxt
+1103:         repaired_here = 0
+1104:         route_seeded_here, route_note = False, None
+1105:         i += 1
+1106: 
+1107:     n = plan_checks.n_modes(plan)
+1108:     agg = ts.aggregate(outcomes)
+1109:     failed = any(o.status == 2 for o in outcomes)
+1110:     if parts:
+1111:         stitched = ts.stitch_results(parts)
+1112:         if failed or stopped:
+1113:             stitched = ts.pad_hold(stitched, n * npm, time_per_mode / npm)
+1114:     else:
+1115:         # Stopped before the first window was solved: hold the initial state.
+1116:         rs = task.resolved_state
+1117:         stitched = ts.hold_results(rs.robots[rid].x, {o: st.x for o, st in rs.env_objects.items()},
+1118:                                    list(cfg.patch_ees), cfg.nv, n * npm, time_per_mode / npm, rid)
+1119:     physical = stop_report
+1120:     if TO_PHYSICAL_CHECK and agg["status"] != 0 and not failed and not stopped:
+1121:         try:
+1122:             import trajectory_check
+1123: 
+1124:             physical = trajectory_check.check(task, plan, stitched, npm)
+1125:         except Exception as e:  # noqa: BLE001 - the check is advisory
+1126:             print(f"[to_eval] physical check of the stitched trajectory failed: {type(e).__name__}: {e}", flush=True)
+1127:     # Modes solved: up to the first window that failed, or that was never
+1128:     # solved (status None after a stop) — a stop after a "physically valid"
+1129:     # numerical failure used to report the whole plan as solved.
+1130:     first_bad = next((o.modes[0] for o in outcomes
+1131:                       if o.status is None or o.status == 2 or (o.status != 0 and not o.physical_pass)), None)
+1132:     jerk = ts.jerk_cost(stitched["vdot_rob"], time_per_mode / npm)
+1133:     out = ToSolve(
+1134:         status=agg["status"], converged=agg["converged"],
+1135:         cost=ts.to_cost(agg["constraint_violation"], jerk, n * npm, n),
+1136:         results=stitched, num_modes=n, num_nodes=n * npm,
+1137:         constraint_violation=agg["constraint_violation"],
+1138:         max_constraint_violation=agg["max_constraint_violation"], jerk_cost=jerk,
+1139:         violations=_translate_rows(rows, task, plan, npm, collision_index),
+1140:         fail_reason=agg["fail_reason"], rescues=agg["rescues"], physical=physical,
+1141:         iterate=agg["iterate"], goal=goal_check(task, stitched), segments=[o.to_dict() for o in outcomes],
+1142:         solved_modes=n if first_bad is None else first_bad,
+1143:         repairs=repairs, plan=plan if repairs else None,
+1144:         kso_feasible=kso_feasible, cached_modes=cached_modes,
+1145:     )
+1146:     if TO_SEGMENT_POLISH and not failed and not stopped and not out.converged:
+1147:         out = _polish(task, plan, out, nodes_per_mode=npm, time_per_mode=time_per_mode,
+1148:                       weight_scale=weight_scale)
+1149:     return out
+1150: 
+1151: 
+1152: @timed("to_polish")
+1153: def _polish(task: TaskContext, plan: Dict[str, List[Tuple]], stitched: ToSolve, *, nodes_per_mode: int,
+1154:             time_per_mode: float, weight_scale: Optional[Mapping[str, float]]) -> ToSolve:
+1155:     """Full-horizon solve warm-started from the stitched trajectory; kept
+1156:     when it converges, or is physically valid with a lower max violation."""
+1157:     import time
+1158: 
+1159:     import to_segments as ts
+1160: 
+1161:     t0 = time.time()
+1162:     try:
+1163:         prob = _build_problem(task, plan, nodes_per_mode=nodes_per_mode, time_per_mode=time_per_mode,
+1164:                               weight_scale=weight_scale, presolve=TO_SEGMENT_POLISH_PRESOLVE)
+1165:         x0, u0 = ts.warm_start_dicts(stitched.results)
+1166:         u0["t_scale"] = ts.polish_t_scale(stitched.results["step_ts"], prob.to_task.dt_traj)
+1167:         polished = _finalize(prob, _solve_problem(prob, guess=(x0, u0), max_iters=TO_SEGMENT_POLISH_ITERS))
+1168:         del prob
+1169:     except Exception as e:  # noqa: BLE001 - keep the stitched result
+1170:         print(f"[to_eval] polish failed: {type(e).__name__}: {e}", flush=True)
+1171:         stitched.polish = {"error": f"{type(e).__name__}: {e}", "kept": False, "time_s": time.time() - t0}
+1172:         return stitched
+1173:     keep = polished.converged or (polished.valid and polished.max_constraint_violation
+1174:                                   < stitched.max_constraint_violation)
+1175:     record = {"status": polished.status, "max_violation": polished.max_constraint_violation,
+1176:               "valid": polished.valid, "kept": bool(keep), "time_s": time.time() - t0}
+1177:     print(f"[to_eval] polish: status {polished.status}, max violation "
+1178:           f"{polished.max_constraint_violation:.3g}, valid {polished.valid}, kept {keep}", flush=True)
+1179:     chosen = polished if keep else stitched
+1180:     chosen.segments, chosen.polish = stitched.segments, record
+1181:     chosen.solved_modes, chosen.repairs, chosen.plan = stitched.solved_modes, stitched.repairs, stitched.plan
+1182:     chosen.kso_feasible, chosen.cached_modes = stitched.kso_feasible, stitched.cached_modes
+1183:     return chosen
+1184: 
+1185: 
+1186: def _with_torques(to_task: Any, results: Dict[str, Any]) -> Dict[str, Any]:
+1187:     """Copy of moto *results* with joint torques, computed exactly as faro's
+1188:     ``ToTask.get_results(include_torque=True)`` does for the final iterate."""
+1189:     import numpy as np
+1190:     from faro.ocp.contact_wrenches import robot_wrench_trajectory
+1191: 
+1192:     out = dict(results)
+1193:     total = robot_wrench_trajectory(to_task.scene, to_task.formulation.robots, out["robot_xs"], out["obj_xs"],
+1194:                                     out["rob_Ws"], out["obj_Ws"], to_task.interface_ohs)
+1195:     torques, limits = {}, {}
+1196:     for rid, robot in to_task.formulation.robots.items():
+1197:         xs = out["robot_xs"][rid]
+1198:         torques[rid] = np.zeros((to_task.N, robot.nv - 6))
+1199:         for k in range(to_task.N):
+1200:             torques[rid][k] = np.asarray(to_task.formulation.get_torques_funcs[rid](
+1201:                 xs[k + 1, :robot.nq], xs[k + 1, robot.nq:robot.nq + robot.nv], out["vdot_rob"][rid][k],
+1202:                 *(total[rid][patch][k] for patch in robot.cfg.patch_ees))[1]).reshape(-1)
+1203:         limits[rid] = robot.cfg.tau_max.copy()
+1204:     out["torques"], out["torque_limit"] = torques, limits
+1205:     return out
+1206: 
+1207: 
+1208: def _physical_choice(task: TaskContext, plan: Dict[str, List[Tuple]], final: Dict[str, Any],
+1209:                      best: Optional[Dict[str, Any]], nodes_per_mode: int, status: int = 1
+1210:                      ) -> Tuple[Optional[Dict[str, Any]], Dict[str, Any], str]:
+1211:     """(report, results, 'final'|'best'): the final iterate if it passes
+1212:     the physical check, else the best iterate if that passes, else the
+1213:     final one with its report. After a numerical failure (status 2) the
+1214:     final iterate is the solver's wreck — after a presolve failure the
+1215:     initial pose held still, which a walking window passes trivially
+1216:     (shelf_unstack gen_22: "physically valid", nothing moved) — so only
+1217:     the best iterate is a candidate then. Never raises."""
+1218:     try:
+1219:         import trajectory_check
+1220: 
+1221:         if status == 2:
+1222:             if best is None:
+1223:                 return None, final, "final"
+1224:             brep = trajectory_check.check(task, plan, best, nodes_per_mode)
+1225:             return (brep, best, "best") if brep["pass"] else (None, final, "final")
+1226:         rep = trajectory_check.check(task, plan, final, nodes_per_mode)
+1227:         if rep["pass"] or best is None:
+1228:             return rep, final, "final"
+1229:         brep = trajectory_check.check(task, plan, best, nodes_per_mode)
+1230:         if brep["pass"]:
+1231:             return brep, best, "best"
+1232:         return rep, final, "final"
+1233:     except Exception as e:  # noqa: BLE001 - the check is advisory
+1234:         print(f"[to_eval] physical check failed: {type(e).__name__}: {e}", flush=True)
+1235:         return None, final, "final"
+1236: 
+1237: 
+1238: def _violation_rows(to_task: Any) -> List[Dict[str, Any]]:
+1239:     """Raw constraint-violation rows of the collision SQP's current iterate
+1240:     (``node`` = interval index; diagnostics only: never raises)."""
+1241:     try:
+1242:         from violation_feedback import REPORT_TOL
+1243: 
+1244:         return list(to_task.moto_wrap.filtered_constraint_violations(to_task.sqp_coll, tol=REPORT_TOL))
+1245:     except Exception as e:  # noqa: BLE001
+1246:         print(f"[to_eval] violation rows failed: {type(e).__name__}: {e}")
+1247:         return []
+1248: 
+1249: 
+1250: def _translate_rows(rows: List[Dict[str, Any]], task: TaskContext, plan: Dict[str, List[Tuple]],
+1251:                     nodes_per_mode: int, collision_index: Any) -> List[Dict[str, Any]]:
+1252:     """Violation rows in plan vocabulary (diagnostics only: never raises)."""
+1253:     try:
+1254:         from violation_feedback import NameResolver, translate_to
+1255: 
+1256:         resolver = NameResolver(task.scene, plan, collision_index)
+1257:         return [v.to_dict() for v in translate_to(rows, resolver, nodes_per_mode)]
+1258:     except Exception as e:  # noqa: BLE001
+1259:         print(f"[to_eval] violation translation failed: {type(e).__name__}: {e}")
+1260:         return []
+=== route_reuse.py (155 lines) ===
+  1: """Transfer a solver initial guess across related contact schedules."""
+  2: from difflib import SequenceMatcher
+  3: from functools import lru_cache
+  4: import json
+  5: import os
+  6: from pathlib import Path
+  7: import pickle
+  8: 
+  9: import numpy as np
+ 10: 
+ 11: 
+ 12: def mode_alignment(source, target, min_ratio=0.55):
+ 13:     """Match the support and grasp faces, then interpolate between matched modes."""
+ 14:     if set(source) != set(target):
+ 15:         return None
+ 16:     keys = sorted(source)
+ 17:     def signatures(plan):
+ 18:         return [tuple(tuple(entry[:-1]) for entry in row)
+ 19:                 for row in zip(*(plan[k] for k in keys), strict=True)]
+ 20:     left, right = signatures(source), signatures(target)
+ 21:     if not left or not right:
+ 22:         return None
+ 23:     matcher = SequenceMatcher(None, left, right, autojunk=False)
+ 24:     if matcher.ratio() < min_ratio:
+ 25:         return None
+ 26:     src = [0.0]
+ 27:     dst = [0.0]
+ 28:     for a, b, count in matcher.get_matching_blocks():
+ 29:         src.extend(a + j + 0.5 for j in range(count))
+ 30:         dst.extend(b + j + 0.5 for j in range(count))
+ 31:     return np.array(dst + [len(right)]), np.array(src + [len(left)])
+ 32: 
+ 33: 
+ 34: @lru_cache(maxsize=2)
+ 35: def _load(path):
+ 36:     with open(path, "rb") as f:
+ 37:         return pickle.load(f)
+ 38: 
+ 39: 
+ 40: def reference(plan, stage):
+ 41:     root = os.environ.get("MOTIONDISCO_ROUTE_REFERENCE")
+ 42:     run = os.environ.get("MOTIONDISCO_COMPLETED_ROUTES")
+ 43:     filename = stage + "_run.pkl"
+ 44:     selected = None
+ 45:     score = (0., False, False, float("-inf"))
+ 46: 
+ 47:     def similarity(alignment):
+ 48:         destination, source = alignment
+ 49:         return 2 * (len(destination)-2) / (destination[-1]+source[-1])
+ 50: 
+ 51:     if root and (Path(root)/filename).is_file():
+ 52:         path = Path(root)/filename
+ 53:         alignment = mode_alignment(_load(path)["contact_mode_seq"], plan)
+ 54:         if alignment is not None:
+ 55:             selected = path, alignment
+ 56:             score = (similarity(alignment), False, False, float("-inf"))
+ 57:     if run:
+ 58:         # A concurrent evaluation publishes provisional metrics before the TO
+ 59:         # finishes. KSO poses must meet the hard target. For dynamics, a
+ 60:         # converged full trajectory is reusable even if its KSO used fallback.
+ 61:         for metrics_path in sorted(Path(run).glob("gen_*/results/metrics.json")):
+ 62:             folder = metrics_path.parent
+ 63:             try:
+ 64:                 metrics = json.loads(metrics_path.read_text())
+ 65:                 public = metrics["public"]
+ 66:                 if "execution_time_mean" not in metrics or public.get("ik_feasible") is not True:
+ 67:                     continue
+ 68:                 if stage == "ik" and public.get("kso_goal_mode") != "hard":
+ 69:                     continue
+ 70:                 if stage == "to" and public.get("to_converged") is not True:
+ 71:                     continue
+ 72:                 extra = json.loads((folder/"extra.json").read_text())
+ 73:                 alignment = mode_alignment(extra["contact_mode_seq"], plan)
+ 74:             except (OSError, KeyError, ValueError):
+ 75:                 continue
+ 76:             if alignment is None or not (folder/filename).is_file():
+ 77:                 continue
+ 78:             goal = extra.get("to_goal") or {}
+ 79:             error = max((item["position_error"] for item in (goal.get("targets") or {}).values()
+ 80:                          if isinstance(item.get("position_error"), (int, float))), default=float("inf"))
+ 81:             rank = (similarity(alignment), (extra.get("to_physical") or {}).get("pass") is True,
+ 82:                     public.get("to_converged") is True, -error)
+ 83:             if rank > score:
+ 84:                 selected, score = (folder/filename, alignment), rank
+ 85:     if selected is None:
+ 86:         return None
+ 87:     path, alignment = selected
+ 88:     print(f"[route_reuse] {stage} source {path}, matched contact modes {score[0]:.1%}", flush=True)
+ 89:     return _load(path)["results"], alignment
+ 90: 
+ 91: 
+ 92: def interp_states(states, times):
+ 93:     """Linearly interpolate positions and velocities and normalize base quaternions."""
+ 94:     values = np.asarray(states, dtype=float).copy()
+ 95:     for i in range(1, len(values)):
+ 96:         if values[i-1, 3:7] @ values[i, 3:7] < 0:
+ 97:             values[i, 3:7] *= -1
+ 98:     rows = np.column_stack([np.interp(times, np.arange(len(values)), col) for col in values.T])
+ 99:     rows[:, 3:7] /= np.linalg.norm(rows[:, 3:7], axis=1, keepdims=True)
+100:     return rows
+101: 
+102: 
+103: def install_kso(kso, reference_data, plan_length, pad_side):
+104:     """Resample physical keyframes, restore the pinned start, and update collision geometry."""
+105:     import pinocchio as pin
+106: 
+107:     data, (dst, src) = reference_data
+108:     keys = np.interp(np.arange(plan_length + int(kso.has_terminal_goal)), dst, src)
+109:     pad = kso.num_modes - plan_length
+110:     if pad_side == "start":
+111:         keys = np.r_[np.zeros(pad), keys]
+112:     elif pad_side == "end":
+113:         keys = np.r_[keys[:plan_length], np.repeat(keys[plan_length-1], pad), keys[plan_length:]]
+114:     if len(keys) != kso.num_states:
+115:         raise ValueError("Archived and current KSO state conventions disagree")
+116:     physical = {"robots": {}, "objects": {}}
+117:     seed = {"robots": {}, "objects": {}}
+118:     for group, old, initial in (("robots", data["robot_xs"], kso.resolved.robots),
+119:                                 ("objects", data["obj_xs"], kso.resolved.env_objects)):
+120:         for name, state in initial.items():
+121:             qs = interp_states(old[name][:, :len(state.q)], keys)
+122:             qs[0] = state.q
+123:             deltas = [pin.liegroups.SE3().difference(state.q[:7], q[:7]) for q in qs]
+124:             seed[group][name] = np.column_stack((deltas, qs[:, 7:]))
+125:             physical[group][name] = qs
+126:     u0 = {"robots": {name: {"next_configuration": xs[1:]} for name, xs in seed["robots"].items()},
+127:           "objects": {name: xs[1:] for name, xs in seed["objects"].items()}}
+128:     kso.solver.set_initial_guess(seed, u0)
+129:     kso.resolve_collisions(physical["robots"], physical["objects"])
+130:     kso.apply_params()
+131: 
+132: 
+133: def to_guess(prob, reference_data):
+134:     import to_segments
+135: 
+136:     data, (dst, src) = reference_data
+137:     old_x, old_u = to_segments.warm_start_dicts(data)
+138:     old_n = len(old_u["t_scale"])
+139:     old_grid = old_n / src[-1]
+140:     times = np.interp(np.arange(prob.num_nodes+1) / prob.nodes_per_mode, dst, src) * old_grid
+141:     controls_at = np.minimum(old_n-1, np.floor(times[:-1]).astype(int))
+142:     def controls(value):
+143:         if isinstance(value, dict):
+144:             return {k: controls(v) for k,v in value.items()}
+145:         return np.asarray(value)[controls_at].copy()
+146:     guessed = {}
+147:     for group, bodies in old_x.items():
+148:         initial = prob.task.resolved_state
+149:         owners = initial.robots if group == "robots" else initial.env_objects
+150:         guessed[group] = {}
+151:         for name, xs in bodies.items():
+152:             qs = interp_states(xs, times)
+153:             qs[0] = owners[name].x
+154:             guessed[group][name] = qs
+155:     return guessed, controls(old_u)
+
+=== ocp/moto_contact/force_constr_funcs.py (371 lines) ===
+  1: from functools import lru_cache
+  3: import casadi
+  4: import pinocchio.casadi as cpin
+  7: @lru_cache(maxsize=1)
+  8: def linearized_friction_cone():
+  9:     """Four-facet friction pyramid in contact axes; inequalities are >= 0.
+ 11:     The bounds are affine in force for fixed mu, including at zero force.
+ 12:     This square pyramid is an outer approximation of the circular cone.
+ 13:     """
+ 14:     force = casadi.SX.sym("force", 3)
+ 15:     mu = casadi.SX.sym("mu")
+ 16:     fx, fy, fz = force[0], force[1], force[2]
+ 17:     ineqs = casadi.vertcat(
+ 18:         mu * fz - fx,  # +x facet: fx <= mu * fz.
+ 19:         mu * fz + fx,  # -x facet: fx >= -mu * fz.
+ 20:         mu * fz - fy,  # +y facet: fy <= mu * fz.
+ 21:         mu * fz + fy,  # -y facet: fy >= -mu * fz.
+ 22:         fz,           # Unilateral contact: normal force >= 0.
+ 23:     )
+ 24:     return casadi.Function("linearized_friction_cone", [force, mu], [ineqs],
+ 25:                            ["force", "mu"], ["ineqs"])
+ 28: @lru_cache(maxsize=1)
+ 29: def sliding_patch_friction():
+ 30:     """Saturated Coulomb friction paired with the shared linear friction cone.
+ 32:     Both velocities are WORLD spatial twists (linear part at the world origin).
+ 33:     Shift their difference to the source patch before rotating into the target.
+ 35:     Tangential force saturates the circular Coulomb cone in target axes.
+ 36:     The shared wrench cone supplies normal-force, CoP and torsional bounds.
+ 37:     Direction constraints are bilinear and saturation is quadratic.
+ 38:     Inequalities use >= 0. The squared-speed row is redundant but explicitly
+ 39:     permits zero speed and every tangential direction, without a speed norm.
+ 40:     """
+ 41:     p = casadi.SX.sym("p", 3)
+ 42:     R_env = casadi.SX.sym("R_env", 9)
+ 43:     V = casadi.SX.sym("V", 6)
+ 44:     V_env = casadi.SX.sym("V_env", 6)
+ 45:     force = casadi.SX.sym("force", 3)
+ 46:     mu = casadi.SX.sym("mu")
+ 47:     R = casadi.reshape(R_env, 3, 3)  # Target axes in WORLD.
+ 48:     relative = V - V_env  # Relative WORLD spatial twist.
+ 49:     velocity = R.T @ (relative[:3] + casadi.cross(relative[3:], p))  # Point slip in target axes.
+ 50:     v_t = velocity[:2]  # Tangential slip: exclude the normal component.
+ 51:     f = R.T @ force
+ 52:     f_t, f_n = f[:2], f[2]  # Tangential and normal force in target axes.
+ 54:     eqs = casadi.vertcat(
+ 55:         v_t[0] * f_t[1] - v_t[1] * f_t[0],  # Collinearity: force is parallel to slip.
+ 56:         casadi.dot(f_t, f_t) - (mu * f_n) ** 2,  # Saturation: the force lies on the friction cone.
+ 57:     )
+ 59:     ineqs = casadi.vertcat(
+ 60:         -casadi.dot(f_t, v_t),  # Opposition: friction does no positive work.
+ 61:         casadi.dot(v_t, v_t),  # Nonnegative squared speed: allows rest and any slip direction.
+ 62:     )
+ 63:     return casadi.Function("sliding_patch_friction",
+ 64:         [p, R_env, V, V_env, force, mu], [eqs, ineqs],
+ 65:         ["p", "R_env", "V", "V_env", "force", "mu"],
+ 66:         ["eqs", "ineqs"])
+ 69: @lru_cache(maxsize=1)
+ 70: def zero_wrench_int_switch() -> casadi.Function:
+ 71:     wrench = casadi.SX.sym("f_contact", 6)
+ 72:     is_int_switch = casadi.SX.sym("is_int_switch", 1)
+ 74:     return casadi.Function(
+ 75:         "ee_free",
+ 76:         [wrench, is_int_switch], [is_int_switch * wrench],
+ 77:         ["wrench", "is_int_switch"], ["zero_wrench_int_switch"],
+ 78:     )
+ 80: @lru_cache(maxsize=1)
+ 81: def zero_wrench_impact() -> casadi.Function:
+ 82:     wrench = casadi.SX.sym("f_contact", 6)
+ 83:     active = casadi.SX.sym("active", 1)
+ 84:     impact = casadi.SX.sym("impact", 1)
+ 86:     return casadi.Function(
+ 87:         "ee_free",
+ 88:         [wrench, active, impact], [(1 - impact) * (1 - active) * wrench],
+ 89:         ["wrench", "active", "impact"], ["zero_wrench"],
+ 90:     )
+ 92: @lru_cache(maxsize=1)
+ 93: def ee_patch_env_force_constr():
+ 94:     # Set to False to use the eight rectangular yaw inequalities.
+ 95:     use_simple_torsion = True
+ 97:     p_patch = casadi.SX.sym("p", 3)
+ 98:     R_patch_ = casadi.SX.sym("R", 9)
+ 99:     R_patch = casadi.reshape(R_patch_, 3, 3)
+100:     patch_bnds = casadi.SX.sym("p_bounds", 4)  # (posx, posy, negx, negy)
+102:     fp_p = casadi.SX.sym("fp_p", 3)
+103:     fp_R_ = casadi.SX.sym("fp_R", 9)
+104:     fp_R = casadi.reshape(fp_R_, 3, 3)
+105:     fp_bnds = casadi.SX.sym("fp_bnds", 4)      # (posx, posy, negx, negy)
+107:     W_ee_ = casadi.SX.sym("object_body_wrench", 6)
+109:     mu = casadi.SX.sym("mu", 1)
+110:     active = casadi.SX.sym("active", 1)
+112:     # pin.Force() convention is [f, m]
+113:     W_ee = cpin.Force(linear=W_ee_[:3], angular=W_ee_[3:])
+115:     R_flip = casadi.SX.zeros(3, 3)
+116:     R_flip[0,0] = 1; R_flip[1,1] = -1; R_flip[2,2] = -1
+118:     # Patch contact frame: origin at 0, orientation R_patch @ R_flip
+119:     patch_SE3 = cpin.SE3(R_patch @ R_flip, casadi.SX.zeros(3))
+121:     # Target frame relative to the EE origin, with world rotation fp_R
+122:     patch_fp_SE3 = cpin.SE3(fp_R, fp_p - p_patch)
+124:     # Wrench in patch frame
+125:     W_patch = patch_SE3.inverse() * W_ee
+126:     fx_patch = W_patch.linear[0]
+127:     fy_patch = W_patch.linear[1]
+128:     fz_patch = W_patch.linear[2]
+129:     mx_patch = W_patch.angular[0]
+130:     my_patch = W_patch.angular[1]
+131:     mz_patch = W_patch.angular[2]
+133:     # Wrench in fp frame
+134:     W_fp = patch_fp_SE3.inverse() * W_ee
+135:     fx_fp = W_fp.linear[0]
+136:     fy_fp = W_fp.linear[1]
+137:     fz_fp = W_fp.linear[2]
+138:     mx_fp = W_fp.angular[0]
+139:     my_fp = W_fp.angular[1]
+140:     mz_fp = W_fp.angular[2]
+142:     # Decide which box/frame is active based on sum of extents
+143:     sum_patch = casadi.sum1(patch_bnds)
+144:     sum_fp    = casadi.sum1(fp_bnds)
+145:     fp_is_smaller = sum_fp <= sum_patch
+147:     # Select wrench components in the corresponding frame
+148:     fx = casadi.if_else(fp_is_smaller, fx_fp, fx_patch)
+149:     fy = casadi.if_else(fp_is_smaller, fy_fp, fy_patch)
+150:     fz = casadi.if_else(fp_is_smaller, fz_fp, fz_patch)
+151:     mx = casadi.if_else(fp_is_smaller, mx_fp, mx_patch)
+152:     my = casadi.if_else(fp_is_smaller, my_fp, my_patch)
+153:     mz = casadi.if_else(fp_is_smaller, mz_fp, mz_patch)
+155:     # Select bounds corresponding to chosen frame
+156:     # Flipping the source y/z axes swaps its positive/negative y bounds.
+157:     eff_bnds = casadi.if_else(fp_is_smaller, fp_bnds, patch_bnds[[0, 3, 2, 1]])
+158:     bx_pos = eff_bnds[0]
+159:     by_pos = eff_bnds[1]
+160:     bx_neg = eff_bnds[2]
+161:     by_neg = eff_bnds[3]
+163:     # Sticking and sliding contacts share the friction and CoP bounds.
+164:     friction = active * linearized_friction_cone()(casadi.vertcat(fx, fy, fz), mu)
+166:     if use_simple_torsion:
+167:         # Simplified yaw bounds in the selected contact frame.
+168:         torsion = casadi.vertcat(
+169:             active * (mu * fz - mz),
+170:             active * (mu * fz + mz),
+171:         )
+172:     else:
+173:         # Center and half-extents of the selected, possibly asymmetric rectangle.
+174:         cx = 0.5 * (bx_pos - bx_neg)
+175:         cy = 0.5 * (by_pos - by_neg)
+176:         X = 0.5 * (bx_pos + bx_neg)
+177:         Y = 0.5 * (by_pos + by_neg)
+179:         # Shift moments to the rectangle center: m_center = m_origin - c x f.
+180:         mx_c = mx - cy * fz
+181:         my_c = my + cx * fz
+182:         mz_c = mz - cx * fy + cy * fx
+184:         # Expand the full rectangular yaw bounds into eight affine inequalities.
+185:         yaw_ineqs = []
+186:         for sx in (-1.0, 1.0):
+187:             for sy in (-1.0, 1.0):
+188:                 yaw_ineqs.append(
+189:                     active * (
+190:                         mu * (X + Y) * fz
+191:                         - mz_c
+192:                         - sx * (Y * fx + mu * mx_c)
+193:                         - sy * (X * fy + mu * my_c)
+194:                     )
+195:                 )
+196:                 yaw_ineqs.append(
+197:                     active * (
+198:                         mu * (X + Y) * fz
+199:                         + mz_c
+200:                         - sx * (Y * fx - mu * mx_c)
+201:                         - sy * (X * fy - mu * my_c)
+202:                     )
+203:                 )
+204:         torsion = casadi.vertcat(*yaw_ineqs)
+206:     ineqs = casadi.vertcat(
+207:         friction[:4],
+208:         torsion,
+210:         active * (my + fz * bx_pos),       # my ≥ -fz*bx_pos
+211:         active * (fz * bx_neg - my),       # my ≤  fz*bx_neg
+212:         active * (mx + fz * by_neg),       # mx ≥ -fz*by_neg
+213:         active * (fz * by_pos - mx),       # mx ≤  fz*by_pos
+215:         friction[4],                     # fz ≥ 0
+216:     )
+218:     return casadi.Function(
+219:         "ee_patch_env_force_constr",
+220:         [p_patch, R_patch_, patch_bnds,
+221:          fp_p, fp_R_, fp_bnds,
+222:          W_ee_, mu, active],
+223:         [ineqs],
+224:         ["p_patch", "R_patch_", "patch_bnds",
+225:          "fp_p", "fp_R_", "fp_bnds",
+226:          "W_ee_", "mu", "active"],
+227:         ["ineqs"],
+228:     )
+230: @lru_cache(maxsize=1)
+231: def obj_patch_env_force_constr():
+232:     # Set to False to use the eight rectangular yaw inequalities.
+233:     use_simple_torsion = True
+235:     q_obj = casadi.SX.sym("q_obj", 7)
+237:     p_patch = casadi.SX.sym("p", 3)
+238:     R_patch_ = casadi.SX.sym("R", 9)
+239:     R_patch = casadi.reshape(R_patch_, 3, 3)
+240:     patch_bnds = casadi.SX.sym("p_bounds", 4)  # (posx, posy, negx, negy)
+242:     # fixed plane pose + bounds
+243:     fp_p = casadi.SX.sym("fp_p", 3)
+244:     fp_R_ = casadi.SX.sym("fp_R", 9)
+245:     fp_R = casadi.reshape(fp_R_, 3, 3)
+246:     fp_bnds = casadi.SX.sym("fp_bnds", 4)      # (posx, posy, negx, negy)
+248:     # Body wrench in dynamics convention [body moment, body force]
+249:     Wb_obj = casadi.SX.sym("object_body_wrench", 6)
+
+=== ocp/formulation/to.py (658 lines) ===
+  1: """Coupled manifold trajectory optimization for an ordered scene of robots."""
+  2: from dataclasses import replace
+  3: from functools import cached_property
+  5: import casadi
+  6: import numpy as np
+  7: import moto
+  9: from faro.configs.scene import Scene
+ 10: from faro.configs.identifiers import robot_name, interface_name, capsule_name, solver_name
+ 11: from faro.ocp.robot_blocks import setup_robot_blocks, BlockLayout
+ 12: from faro.ocp.moto_states import StateLayout, configuration_states, difference
+ 13: from faro.ocp.utils import pose_error
+ 14: from faro.search.goal import PositionTarget, ConfigurationTarget
+ 15: from faro.ocp.collision import collision_distances, object_poses, contact_collision_multiplier
+ 16: from faro.ocp.object_features import ObjectFeatures
+ 17: from faro.ocp.contact_wrenches import robot_contact_wrenches, robot_ee_poses
+ 18: from faro.ocp.kinematics import rob_com
+ 19: from faro.utils.contact_type import NUM_CONTACT_TYPES
+ 20: from faro.ocp.dynamics import (
+ 21:     kinematic_centroidal_momentum, centroidal_dynamics, get_joint_torques,
+ 22:     ext_Wobj_body, single_rigid_body_dynamics,
+ 23: )
+ 24: from faro.ocp.moto_contact.rob_constr_factory import (
+ 25:     RobConstraintVars, EnvConstraintVars, RobotPatchEnvPatchConstraint,
+ 26: )
+ 27: from faro.ocp.moto_contact.obj_constr_factory import (
+ 28:     ObjConstraintVars, ObjectPatchEnvPatchConstraint,
+ 29: )
+ 32: class ToFormulation:
+ 33:     def __init__(self, scene: Scene, collision_index, robot_collision_models=None,
+ 34:                  verbose=False, terminal_goal=None):
+ 35:         self.scene = scene
+ 36:         self.verbose = verbose
+ 37:         self.terminal_goal = terminal_goal
+ 38:         if terminal_goal is not None:
+ 39:             terminal_goal.validate(scene)
+ 40:         self.robots = setup_robot_blocks(scene, robot_collision_models)
+ 41:         self.robot_layouts = {
+ 42:             rid: StateLayout(robot.nq, robot.nv, centroidal=True)
+ 43:             for rid, robot in self.robots.items()
+ 44:         }
+ 45:         self.ee_constr_models = {
+ 46:             key: RobotPatchEnvPatchConstraint() for key in scene.robot_interfaces
+ 47:         }
+ 48:         self.fixed_env_objects = scene.fixed_env_objects
+ 49:         self.env_objects = scene.env_objects
+ 50:         self.total_env_features = scene.total_env_features
+ 51:         self.object_features = ObjectFeatures(scene)
+ 52:         self.coll_pair_names = list(collision_index.pair_names)
+ 53:         self.collision_idx = collision_index
+ 54:         self.obj_constr_models = {
+ 55:             name: ObjectPatchEnvPatchConstraint() for name in self.env_objects
+ 56:         }
+ 57:         self.obj_n_q, self.obj_n_v = 7, 6
+ 58:         self.object_layout = StateLayout(7, 6)
+ 59:         self.obj_n_x = self.object_layout.dim
+ 60:         self.obj_n_dx = self.object_layout.tdim
+ 61:         self.obj_n_u = 12
+ 62:         self.parameters = {}
+ 63:         self.contact_type_constraints = {}
+ 64:         self.use_gauss_newton_costs = True
+ 65:         self.rigid_body_dynamics = single_rigid_body_dynamics()
+ 66:         self.momentum_funcs = {
+ 67:             rid: kinematic_centroidal_momentum(robot.cmodel, robot.cdata)
+ 68:             for rid, robot in self.robots.items()
+ 69:         }
+ 70:         self.centroidal_funcs = {
+ 71:             rid: centroidal_dynamics(robot.cmodel, robot.cdata, list(robot.cfg.patch_ees))
+ 72:             for rid, robot in self.robots.items()
+ 73:         }
+ 74:         self.get_torques_funcs = {
+ 75:             rid: get_joint_torques(robot.cmodel, robot.cdata, list(robot.cfg.patch_ees))
+ 76:             for rid, robot in self.robots.items()
+ 77:         }
+ 78:         self.rob_com_funcs = {
+ 79:             rid: rob_com(robot.cmodel, robot.cdata)
+ 80:             for rid, robot in self.robots.items()
+ 81:         }
+ 82:         self._setup_param_symbols()
+ 83:         self._build_stage_symbols()
+ 85:     def _sumsqr_cost(self, name, residual, weight, *, nonlinear=False):
+ 86:         """Build a weighted sum-of-squares with configurable curvature.
+ 88:         Moto uses a one-half objective convention. Scaling the residual by
+ 89:         sqrt(2) gives the objective r.T W r. Gauss-Newton is the default;
+ 90:         for an affine residual it is already the exact Hessian. In
+ 91:         exact mode, nonlinear vector residuals are decomposed into scalar
+ 92:         costs because Moto's public vector factory is Gauss-Newton-only.
+ 93:         """
+ 94:         scaled_residual = np.sqrt(2.0) * residual
+ 95:         if (
+ 96:             self.use_gauss_newton_costs
+ 97:             or not nonlinear
+ 98:             or residual.numel() == 1
+ 99:         ):
+100:             if residual.numel() == 1:
+101:                 term = moto.cost.from_scalar(
+102:                     name, scaled_residual, weight=weight
+103:                 )
+104:             else:
+105:                 term = moto.cost.from_vector(
+106:                     name, scaled_residual, weight=weight
+107:                 )
+108:             return {name: term}
+110:         return {
+111:             f"{name}_{idx}": self._exact_scalar_sumsqr_cost(
+112:                 f"{name}_{idx}", residual[idx], weight[idx]
+113:             )
+114:             for idx in range(residual.numel())
+115:         }
+117:     @staticmethod
+118:     def _exact_scalar_sumsqr_cost(name, residual, weight):
+119:         """Build one nonlinear squared residual with exact second derivatives."""
+120:         return moto.cost.from_scalar(
+121:             name, casadi.sqrt(2.0 * weight) * residual
+122:         )
+124:     def _setup_param_symbols(self):
+125:         params = {}
+126:         def add(name, size):
+127:             params[name] = moto.sym.params(name, size)
+129:         for rid, robot in self.robots.items():
+130:             layout = self.robot_layouts[rid]
+131:             for field, size in (("x0", layout.dim), ("mass", 1),
+132:                                 ("state_cost_W", layout.tdim),
+133:                                 ("state_cost_We", layout.tdim),
+134:                                 ("acc_cost_W", robot.nv), ("wrench", 6)):
+135:                 add(robot_name(rid, field), size)
+136:         for name, size in (("total_time", 1), ("n_nodes", 1),
+137:                            ("is_mode_switch", 1),
+138:                            ("time_scale_cost_W", 1), ("object_state_cost_W", 12),
+139:                            ("object_state_cost_We", 12), ("object_ctrl_cost_W", 12)):
+140:             add(name, size)
+141:         for key in self.ee_constr_models:
+142:             name = interface_name(key)
+143:             add(name + "_env_feat_oh", self.total_env_features)
+144:             add(name + "_type_oh", NUM_CONTACT_TYPES)
+145:             add(name + "_is_int_switch", 1)
+146:         for name, cfg in self.fixed_env_objects.items():
+147:             add(name + "_q0", 7)
+148:             add(name + "_size", len(cfg.half_extents))
+149:         for name, cfg in self.env_objects.items():
+150:             for suffix, size in (("x0", 13), ("mass", 1), ("inertia", 3),
+151:                                  ("size", 3),
+152:                                  ("self_feat_oh", cfg.num_features),
+153:                                  ("env_feat_oh", self.total_env_features),
+154:                                  ("type_oh", NUM_CONTACT_TYPES),
+155:                                  ("is_int_switch", 1)):
+156:                 add(name + "_" + suffix, size)
+157:         for pair_name in self.coll_pair_names:
+158:             add(pair_name, 9)
+159:         for kind, owner, target in self._goal_targets():
+160:             add(solver_name(kind, owner, "goal_reference"), target.value.size)
+161:             if self.terminal_goal.to == "soft":
+162:                 add(solver_name(kind, owner, "goal_weight"), target.residual_size)
+163:         self.params = params
+165:     def _goal_targets(self):
+166:         goal = self.terminal_goal
+167:         if goal is not None and goal.to != "off":
+168:             for rid, target in goal.robots.items():
+169:                 yield "robot", rid, target
+170:             for name, target in goal.objects.items():
+171:                 yield "object", name, target
+173:     def goal_residuals(self):
+174:         """Terminal errors in physical coordinates, independent of regularization."""
+175:         residuals = {}
+176:         for kind, owner, target in self._goal_targets():
+177:             q = (self.sym["q_rob"][owner] if kind == "robot"
+178:                  else self.sym["obj_qs"][owner]).sx
+179:             reference = self.params[solver_name(kind, owner, "goal_reference")]
+180:             if isinstance(target, PositionTarget):
+181:                 error = q[:3] - reference
+182:             else:
+183:                 error = pose_error(q[:7], reference[:7])
+184:                 if isinstance(target, ConfigurationTarget):
+185:                     error = casadi.vertcat(error, q[7:] - reference[7:])
+186:             residuals[solver_name(kind, owner, "goal")] = error
+187:         return residuals
+189:     def _build_stage_symbols(self):
+190:         sym = {key: {} for key in (
+191:             "q_rob", "qn_rob", "v_rob", "vn_rob", "r_rob", "rn_rob", "h_rob", "hn_rob",
+192:             "rob_x", "rob_xn", "vdot_rob", "rob_Ws",
+193:             "obj_qs", "obj_qns", "obj_Vs", "obj_Vns", "obj_xs", "obj_xns",
+194:             "obj_Vdots", "obj_Ws", "obj_us",
+195:         )}
+196:         self.x_args, self.y_args = [], []
+197:         for rid, robot in self.robots.items():
+198:             sym["q_rob"][rid], sym["qn_rob"][rid] = configuration_states(
+199:                 robot_name(rid, "q"), robot.model)
+200:             for key, next_key, size in (("v_rob", "vn_rob", robot.nv),
+
+=== tasks/_diagnostics.py (321 lines) ===
+  1: """Shared task diagnostics, independent of solver backends."""
+  3: import numpy as np
+  6: def _to_list(v):
+  7:     if v is None:
+  8:         return []
+  9:     if isinstance(v, str):
+ 10:         return [v]
+ 11:     try:
+ 12:         return list(v)
+ 13:     except Exception:
+ 14:         return [v]
+ 17: def merge_stats_into_full(full_stats_dict, stats_dict):
+ 18:     """
+ 19:     Merge per-solve stats_dict into full_stats_dict with consistent row alignment.
+ 21:     - Builds a GLOBAL iteration counter in full_stats_dict["#it"] (monotonic).
+ 22:     - Uses n_new = max length of list values in stats_dict (excluding '#it', but ok if included).
+ 23:     - For each key:
+ 24:         * if stats_dict has >= n_new values -> append first n_new
+ 25:         * if stats_dict has < n_new values -> append all, then hold last
+ 26:         * if missing -> extend by holding previous full value (or 0 if none)
+ 27:     - Special: "time_tot_ms_cpu" is accumulated across solves (added to previous total).
+ 28:     """
+ 30:     sd = {k: _to_list(v) for k, v in (stats_dict or {}).items()}
+ 32:     # determine how many new rows this solve adds
+ 33:     n_new = max((len(v) for k, v in sd.items() if k != "#it"), default=0)
+ 34:     if n_new == 0:
+ 35:         n_new = len(sd.get("#it", []))
+ 36:     if n_new == 0:
+ 37:         return
+ 39:     full_stats_dict.setdefault("#it", [])
+ 40:     start_it = len(full_stats_dict["#it"])
+ 41:     full_stats_dict["#it"].extend(range(start_it, start_it + n_new))
+ 43:     def extend_hold_last(dst, src):
+ 44:         """Extend dst by n_new values using src, holding last if src is short; hold dst last if src empty."""
+ 45:         if len(src) >= n_new:
+ 46:             dst.extend(src[:n_new])
+ 47:             return
+ 48:         if not src:
+ 49:             fill = dst[-1] if dst else 0
+ 50:             dst.extend([fill] * n_new)
+ 51:             return
+ 52:         dst.extend(src)
+ 53:         dst.extend([src[-1]] * (n_new - len(src)))
+ 55:     # ensure keys exist for incoming keys
+ 56:     for k in sd.keys():
+ 57:         full_stats_dict.setdefault(k, [])
+ 59:     # merge incoming keys (except '#it')
+ 60:     for k, v in sd.items():
+ 61:         if k == "#it":
+ 62:             continue
+ 64:         if k == "time_tot_ms_cpu":
+ 65:             # accumulate across solves:
+ 66:             # base = last full value (or 0) + per-solve series (held if needed)
+ 67:             dst = full_stats_dict.setdefault(k, [])
+ 68:             base = float(dst[-1]) if dst else 0.0
+ 70:             # build an aligned increment series (length n_new)
+ 71:             inc = v[:n_new] if len(v) >= n_new else (v + [v[-1]] * (n_new - len(v)) if v else [0.0] * n_new)
+ 73:             running = base
+ 74:             for x in inc:
+ 75:                 try:
+ 76:                     running += float(x)
+ 77:                 except Exception:
+ 78:                     # if non-numeric sneaks in, treat as 0 increment
+ 79:                     pass
+ 80:                 dst.append(running)
+ 81:         else:
+ 82:             extend_hold_last(full_stats_dict[k], v)
+ 84:     # align any keys already in full but missing from this stats_dict
+ 85:     for k, lst in full_stats_dict.items():
+ 86:         if k in ("#it",) or k in sd:
+ 87:             continue
+ 88:         fill = lst[-1] if lst else 0
+ 89:         lst.extend([fill] * n_new)
+ 92: def print_iterate_stats(stats_dict, rows_printed=0, first_iteration: bool = False, debug_qp: bool = False):
+ 93:     """
+ 94:     Prints accumulating iterate table.
+ 96:     Columns:
+ 97:     #it, time_tot_ms_cpu, res_stat, res_eq, res_ineq, res_comp,
+ 98:     qp1_stat, qp1_it, qp2_stat, qp2_it, qp3_stat, qp3_it,
+ 99:     alpha, ||pi||, ||lam||
+101:     Returns the updated printed-row cursor; the caller retains it between solves.
+102:     """
+104:     d = {k: _to_list(v) for k, v in (stats_dict or {}).items()}
+106:     it_list = d.get("#it", [])
+107:     if not it_list:
+108:         if first_iteration:
+109:             print("(stats_dict has no '#it' entries yet)")
+110:         return rows_printed
+112:     def pick_hold(vlist, i):
+113:         if not vlist:
+114:             return None
+115:         return vlist[i] if i < len(vlist) else vlist[-1]
+117:     def pick_blank(vlist, i):
+118:         return vlist[i] if i < len(vlist) else None
+120:     def fmt_float(x, width=10, sci=True):
+121:         if x is None:
+122:             return " " * width
+123:         try:
+124:             xf = float(x)
+125:             s = f"{xf:.2e}" if sci else f"{xf:.2f}"
+126:             return s.rjust(width)
+127:         except Exception:
+128:             return str(x)[:width].rjust(width)
+130:     def fmt_int(x, width=8):
+131:         if x is None:
+132:             return " " * width
+133:         try:
+134:             return f"{int(round(float(x))):d}".rjust(width)
+135:         except Exception:
+136:             return str(x)[:width].rjust(width)
+138:     w_it = 5
+139:     w_time = 10
+140:     w_res = 10
+141:     w_qpstat = 10
+142:     w_qpit = 8
+143:     w_alpha = 10
+144:     w_norm = 8
+146:     if first_iteration:
+147:         rows_printed = 0
+148:         print(
+149:             "  "
+150:             + "#it".rjust(w_it)
+151:             + " " + "time_ms".rjust(w_time)
+152:             + " " + "res_stat".rjust(w_res)
+153:             + " " + "res_eq".rjust(w_res)
+154:             + " " + "res_ineq".rjust(w_res)
+155:             + " " + "res_comp".rjust(w_res)
+156:             + " " + "qp1_stat".rjust(w_qpstat)
+157:             + " " + "qp1_it".rjust(w_qpit)
+158:             + " " + "qp2_stat".rjust(w_qpstat)
+159:             + " " + "qp2_it".rjust(w_qpit)
+160:             + " " + "qp3_stat".rjust(w_qpstat)
+161:             + " " + "qp3_it".rjust(w_qpit)
+162:             + " " + "alpha".rjust(w_alpha)
+163:             + " " + "||pi||".rjust(w_norm)
+164:             + " " + "||lam||".rjust(w_norm)
+165:         )
+167:         if debug_qp:
+168:             for k in ["qp1_it", "qp2_it", "qp3_it", "qp1_stat", "qp2_stat", "qp3_stat"]:
+169:                 arr = d.get(k, [])
+170:                 nz = []
+171:                 for idx, val in enumerate(arr):
+172:                     try:
+173:                         if int(round(float(val))) != 0:
+174:                             nz.append(idx)
+175:                     except Exception:
+176:                         pass
+177:                 print(f"[debug] {k}: len={len(arr)}, nonzero_indices={nz[:20]}{'...' if len(nz) > 20 else ''}")
+179:     start = rows_printed
+180:     n_it = len(it_list)
+
+=== tasks/to_task.py (537 lines) key lines ===
+ 12: from faro.search.goal import TerminalGoal
+ 25: class ToTask(TimedTask):
+ 26:     def __init__(self, scene: Scene, resolved_state: ResolvedSceneState,
+ 27:                  terminal_goal: TerminalGoal | None = None):
+ 30:         self.terminal_goal = terminal_goal
+ 36:             terminal_goal=terminal_goal,
+ 47:     def print_scene_info(self):
+ 51:     def build_solver(self, cfg):
+ 66:     def update_mode_oh_via_tup(self, tuple_dict:
+ 92:     def set_fixed_params(self, n_nodes=None, weights=None):
+ 93:         """Sets constant parameters (physics, weights, bounds)."""
+113:         const_params.update(_common.flatten_cost_weights(
+114:             self.scene, weights, self.formulation.params))
+116:         goal = self.terminal_goal
+117:         if goal is not None and goal.to != "off":
+118:             for kind, targets in (("robot", goal.robots), ("object", goal.objects)):
+120:                     const_params[solver_name(kind, owner, "goal_reference")] = target.value
+121:                     if goal.to == "soft":
+122:                         const_params[solver_name(kind, owner, "goal_weight")] = target.weights("to")
+128:     def _update_collision_params(self):
+137:     def resolve_collisions(self, robot_states, obj_states):
+150:     def set_initial_coll_params(self):
+165:     def reset_initial_state(self):
+179:             "t_scale": np.ones(self.N),
+183:             self.moto_wrap.set_warm_start(self.sqp, x0_dict, u0_dict)
+184:         self.moto_wrap.set_warm_start(self.sqp_coll, x0_dict, u0_dict)
+186:     def initialize_solver(self, interface_tups):
+189:             if self.moto_wrap.build_cfg.presolve_max_iters > 0 else None
+198:     def _has_nonfinite_result_component(self, value):
+214:     def _has_nonfinite_results(self, results):
+217:     def _sqp_update_failed(self, res):
+245:     def solve(self, max_nlp_iters = 50, verbose=False):
+250:         The collision-free presolve uses ``presolve_max_iters``; zero skips it
+252:         the primal residual is below ``feasibility_tol``, not full KKT convergence.
+266:         presolve_max_iters = self.moto_wrap.build_cfg.presolve_max_iters
+267:         if presolve_max_iters > 0:
+268:             res = self._moto_update(self._get_sqp(False), int(presolve_max_iters), verbose=verbose)
+276:             self.moto_wrap.set_warm_start(
+285:         # taking the first collision SQP step, including when presolve is skipped.
+307:                     moto.sqp.iter_result_exceed_max_iter,
+309:                 and res.inf_prim_res < self.moto_wrap.build_cfg.feasibility_tol
+322:             self.sqp_coll.settings.ipm.warm_start = True
+326:     def _get_sqp(self, coll):
+331:                 "The collision-free solver is disabled; set presolve_max_iters > 0 "
+336:     def get_results(self, include_torque=False, coll=None):
+337:         """Read the presolve result when available, otherwise the collision result.
+363:     def print_top_n_constr_vio(self, n=20):
+367:             tol=1e-8
+370:     def sum_constraint_violations(self):
+373:     def max_constraint_violation(self):
+376:     def get_param_traj(self, param_name):
+379:     def get_top_n_collisions(self, robot_states, obj_states, n=10, do_print=False):
+384:     def _validate_interface_containment(self, interface_one_hots):
+389:     def get_finite_diff_jerk_cost(self, rob_vds):
+393:     def visualize_trajectory(self, rob_xs, obj_xs, rob_Ws, obj_Ws,
+394:                              t_scale, transparent_robot = False,
+400:         step_ts = self.get_step_ts({"t_scale": t_scale})
+487:     def get_ts(self, results):
+491:     def get_step_ts(self, results):
+495:         matches t_scale, even when a legacy array includes a terminal entry.
+497:         t_scale = np.asarray(results["t_scale"], dtype=float).reshape(-1)
+500:         if dt_traj.size == t_scale.size + 1:
+502:         elif dt_traj.size != t_scale.size:
+504:                 "dt_traj must have either len(t_scale) or len(t_scale) + 1 entries."
+507:         return dt_traj * t_scale
+509:     def plot_joint_trajectories(self, rob_xs, rob_torques, t_scale=None):
+512:         Pass results["t_scale"] to include the optimized interval durations.
+515:         if t_scale is None:
+516:             t_scale = np.ones(self.N)
+517:         step_ts = self.get_step_ts({"t_scale": t_scale})
+526:     def plot_timescale_traj(self, t_scale):
+528:         step_ts = self.get_step_ts({"t_scale": t_scale})
+531:     def get_collision_metrics(self, rob_xs, obj_xs, penetration_threshold: float = 1e-3):
+
+=== solvers/moto.py (544 lines) key lines ===
+ 17: class MotoBuildConfig:
+ 24:     tol: float = 1e-4
+ 29:     presolve_max_iters: int = 10
+ 30:     feasibility_tol: float = 0.05
+ 35:     def __post_init__(self):
+ 51:             isinstance(self.presolve_max_iters, bool)
+ 52:             or not isinstance(self.presolve_max_iters, Integral)
+ 53:             or self.presolve_max_iters < 0
+ 55:             raise ValueError("presolve_max_iters must be a nonnegative integer")
+ 58: class Moto:
+ 59:     def __init__(self, formulation: ToFormulation, 
+ 73:     def _is_node_term(expr):
+ 89:     def _add_stage_term(cls, stage, expr):
+ 97:     def build_ocp(self):
+137:         self.terminal_exprs = list(self.form.get_cost_term().values())
+139:         eqs, ineqs = self.form.get_terminal_constraints()
+142:                 self.terminal_exprs.append(constraint)
+145:     def build_sqp(self, interface_tups, coll=False):
+159:         def create_phase_problem(mode_idx: int):
+180:         sqp.ed.add(self.terminal_exprs)
+195:         sqp.settings.prim_tol = self.build_cfg.tol
+196:         sqp.settings.dual_tol = 1e0
+197:         sqp.settings.comp_tol = self.build_cfg.tol
+198:         sqp.settings.rf.max_iters = 2
+204:         sqp.settings.restoration.max_iter = 100
+215:     def _validated_warm_start(self, x0_dict, u0_dict):
+229:             "t_scale": (self.N,),
+232:         def validate(values, shapes, label):
+259:     def _state_blocks(self, next_state=False):
+272:     def set_warm_start(self, sqp, x0_dict, u0_dict):
+274:         states, controls = self._validated_warm_start(x0_dict, u0_dict)
+282:             node.value[self.form.sym["t_scale"]] = controls["t_scale"][k]
+297:     def update_params_const(self, sqp, constant_params):
+298:         def set_all(data: moto.sqp.data_type):
+307:     def update_params_traj(self, sqp, trajectory_params):
+308:         def make_traj_param_cb(param, trajectory):
+310:             def callback(data):
+330:     def get_results(self, sqp) -> Dict[str, Any]:
+343:         t_scale = np.empty(self.N)
+353:             t_scale[k] = np.asarray(node.value[self.form.sym["t_scale"]]).item()
+370:             "t_scale": t_scale,
+377:             "t_scale": t_scale,
+380:     def get_param_traj(self, sqp, param_name: str):
+382:         def make_const_param_cb(param):
+383:             def callback(data: moto.sqp.data_type):
+394:     def _scalar_violation(kind: str, raw_scalar: float) -> float:
+402:     def collect_constraint_violations(self, sqp, early_stop=None):
+412:         def inspect(node: moto.sqp.data_type):
+447:     def filtered_constraint_violations(
+450:         tol=1e-8,
+467:         rows = [r for r in rows if r["violation"] > tol]
+470:     def sum_constraint_violations(
+473:         tol=1e-8,
+480:             tol=tol,
+488:     def max_constraint_violation(
+491:         tol=1e-8,
+498:             tol=tol,
+506:     def print_top_constraint_violations(
+510:         tol=1e-8,
+517:             tol=tol,
+
+=== SEED PKLS SUMMARY ===
+ik_run.pkl: rob_end=[0.9881, -0.0, 1.8197] crate_end=[0.9523, -0.0523, 0.8807]
+best_run.pkl: rob_end=[0.9931, 0.0026, 1.8377] crate_end=[0.981, -0.0815, 0.881]

@@ -1,0 +1,426 @@
+You are Gemini Hydrogen High running an independent FARO robot motion experiment for ONE scene. Find the first physically valid motion as soon as possible. You control the entire strategy. Use any algorithm, code, number of modes, direct FARO calls, trajectory construction, optimization, geometric reasoning, sampling, intermediate tasks or batch experiments. There is no search tree, edit template, parent plan, proposal score, or generation budget. Use your own previous numerical results. Do not look up or copy archived solutions. Keep solving until independent acceptance or deadline. Avoid spending all your time on diagnosis. Submit promising candidates promptly. A solver failure is data, not a reason to stop.
+
+Each reply contains three strings. "strategy" is a concise public experiment rationale (hypothesis, intended change, evidence, expected effect). "note" is a concise updated lab notebook for the next turn including useful files, observations and next steps. "code" is executable Python, no Markdown. The controller runs it immediately in an isolated persistent /lab, with fresh Python each turn, FARO, NumPy, Pinocchio, MuJoCo and compilers. Use print for observations. Save programs/data in /lab for later. You may inspect installed source with inspect, run subprocesses locally or invoke FARO directly. No network. You get recent code, notes, reports and tails of stdout and stderr. Older actions, full logs, plans, metrics and trusted results are available under /history/0001/, /history/0002/, etc. Your current code is /action.py. Do not modify the benchmark, the verifier, scene physics, goals or start state for acceptance.
+
+Optional convenience API (inspect lab.py for implementation):
+from lab import *  # task, hard (TO hard goals), get_initial_mode, append_mode, walk, probe, optimize, submit, previous
+p=get_initial_mode()  # dict of channel -> list of tuples, includes original first mode
+append_mode(p, left_sole=())  # in place; other channels persist
+walk(p, n_steps)  # in place; alternating same-surface steps, right first, ends in double support
+Each row of faces is [global_id, local_id, face_name]. Limb entries are (global_id, type); movable-object contacts are (own_local_id, supporting_global_id, type); () means free. 1 sticks, 2 slides where supported. Insert free intervals for contact changes as required by FARO. Keep the original initial mode. Only channels listed in discrete_goal are prescribed at the end.
+ok, kin, metrics, solver = probe(p, kso=None, terminal=True, solver=None) runs KSO for the whole plan or a subproblem. Reuse solver for the same horizon and terminal setting. kin is a FARO result dict, metrics['max_violation'] is diagnostic. optimize(p,kin,...) returns (attempt, info, prob) for exploratory TO. Large TO calls can be slow. You may write your own search loop and use lower-level FARO APIs without these helpers. Strategy is up to you.
+
+To request independent validation, call submit(p) in your Python program. Each call queues a candidate after this action finishes. You may queue multiple candidates in priority order, including ones whose solver calls you have not run yourself. Each is solved from scratch or with your numeric seeds, first KSO then whole-trajectory TO then physics. You can avoid duplicate work by submitting directly. Only independently validated results count. If you solved a motion yourself, submit(p,kso=kin,to=attempt.results) to initialize the independent solvers. No need to wait or poll in Python. Queue order 0000,0001,... within a turn.
+submit(p, kso=None, to=None, warm='pose', seconds=1., presolve=None, iterations=300, hard_to=True, weights=None). kso is an optional FARO result dict with robot_xs and obj_xs mapping names to physical keyframe arrays (xyz,quat xyzw,joints). to is an optional full FARO TO results dict with states and controls, used to warm start. Both are resampled in time. Supply finite numbers. warm: 'pose', 'contacts', 'velocities', or 'cold'. seconds is nominal duration per mode. Default presolve is 0 for seeded TO, native for cold. hard_to=False keeps the scene's native TO goal setting; final target checks always apply. weights scales positive named objective weights. previous(turn, candidate=0, stage='ik') loads a previous independent solver result dict; stage 'to' or 'best' for TO where available. Example /history/0002/0000/report.json contains solver diagnostics and timings. Check available files.
+
+Acceptance: identical true initial robot/object state, all discrete goal contacts, KSO with native goal and max violation <=0.01, independent TO status 0 and max violation <=0.05, 20 intervals per mode, each target component within its scene tolerance plus TO solver slack 0.05, and trajectory_check physical tests (dynamics, power, joints, friction, contact gap and slip <=2 cm, MuJoCo replay penetration <=3 cm). For box_stacking there is no position target: require at least two boxes in a released stack on the table with increased top height, bottom-to-top supporting contacts, centers supported, surfaces aligned and touching within 2 cm, each stack member's final speed <=0.05 m/s. Higher is better.
+
+Stop on the first independent full TO pass. Replay is reported separately.
+Scene (SI units)
+{"scene": "motiondisco.banana_real", "task": "Reach and grasp the banana.", "bodies": {"floor": {"xyz_quat": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0], "movable": false, "half_extents": [5.0, 3.5], "mass": null}, "table_short": {"xyz_quat": [1.0, 0.0, 0.365, 0.0, 0.0, 0.0, 1.0], "movable": false, "half_extents": [0.35, 0.7, 0.365], "mass": null}, "banana": {"xyz_quat": [1.0, 0.0, 2.5, 0.0, 0.0, 0.0, 1.0], "movable": false, "half_extents": [0.03, 0.03, 0.075], "mass": null}, "crate": {"xyz_quat": [0.4, 0.0, 0.15, 0.0, 0.0, 0.0, 1.0], "movable": true, "half_extents": [0.15, 0.2, 0.15], "mass": 2.078}}, "faces": {"floor": [[1, 1, "surface"]], "table_short": [[2, 1, "top"], [3, 2, "left"], [4, 3, "front"], [5, 4, "right"], [6, 5, "back"], [7, 6, "bottom"]], "banana": [[8, 1, "top"], [9, 2, "left"], [10, 3, "front"], [11, 4, "right"], [12, 5, "back"], [13, 6, "bottom"]], "crate": [[14, 1, "top"], [15, 2, "left"], [16, 3, "front"], [17, 4, "right"], [18, 5, "back"], [19, 6, "bottom"]]}, "initial": {"left_sole": [[1, 1]], "right_sole": [[1, 1]], "left_ee": [[]], "right_ee": [[]], "crate": [[6, 1, 1]]}, "robot_initial_q": [0.0, 0.0, 0.7746849933798136, 0.0, 0.0, 0.0, 1.0, -0.15, 0.0, 0.0, 0.45, -0.3, 0.0, -0.15, 0.0, 0.0, 0.45, -0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "discrete_goal": {"left_ee": [9, 1], "right_ee": [11, 1]}, "final_targets": {"robot": {"xyz": [0.988, 0.0, 1.82], "tolerance": [0.0, 0.0, 0.0]}}, "native_kso": "hard", "native_to": "off"}
+Turn 5. About 26911 seconds remain, including model and solver runtime.
+Recent experiment notes
+Turn 1: Turn 1: Inspecting lab.py, task structure, robot kinematics/joint limits, and FARO setup for motiondisco.banana_real. Next turn: design contact mode sequence based on robot reach/step limits and probe KSO.
+Turn 2: Turn 2: Inspecting env.py, ik_eval.py, to_eval.py, scene geometry/faces/collision rules, G1 joint limits/kinematics, and running 3 quick KSO probes (direct floor->table, floor->crate->table, and lifting crate onto table while standing on table). Next: analyze KSO results and TO/physics constraints to construct full valid motion plan.
+Turn 3: Turn 3: Inspecting ik_eval/to_eval details and running full 18-mode KSO probe (floor -> crate -> table -> lift crate to table -> release -> step onto crate -> grasp banana) with terminal=True. Submitting KSO-passing trajectory for independent KSO+TO+physics validation. Next: inspect TO report/diagnostics from Turn 3 submission or refine KSO/mode timings if TO fails.
+Turn 4: Turn 4: Inspecting lab.py, ik_eval.py, to_eval.py, and Candidate 3/0000's KSO keyframes/pose at k=18, plus checking G1 leg/arm reachability at target robot.xyz=[0.988, 0.0, 1.82] and banana z=2.5. Next turn: construct/seed an exact feasible KSO trajectory (with crate placed near x=1.00 on table_short) and submit for full KSO+TO validation.
+Recent actions and observations, oldest to newest
+kle_pitch_link        : [-0.0384 -0.1185  0.0526]
+  right_ankle_roll_joint        : [-0.0384 -0.1185  0.035 ]
+  right_ankle_roll_link         : [-0.0384 -0.1185  0.035 ]
+  right_foot_fixed              : [-0.0384 -0.1185  0.035 ]
+  right_foot                    : [-0.0384 -0.1185  0.035 ]
+  right_sole                    : [-0.0384 -0.1185 -0.    ]
+  right_foot_cap                : [-0.0009 -0.1185  0.035 ]
+  torso_link                    : [-0.004   0.      0.8187]
+  imu_in_torso                  : [-0.0436 -0.0022  0.9666]
+  left_wrist_roll_joint         : [0.1158 0.1487 0.8699]
+  left_wrist_roll_link          : [0.1158 0.1487 0.8699]
+  left_wrist_pitch_joint        : [0.1538 0.1487 0.8699]
+  left_wrist_pitch_link         : [0.1538 0.1487 0.8699]
+  left_wrist_yaw_joint          : [0.1998 0.1487 0.8699]
+  left_wrist_yaw_link           : [0.1998 0.1487 0.8699]
+  left_wrist_fixed              : [0.1998 0.1487 0.8699]
+  left_wrist                    : [0.1998 0.1487 0.8699]
+  left_wrist_cap                : [0.1998 0.1487 0.8699]
+  left_hand_fixed               : [0.1998 0.1487 0.8699]
+  left_hand                     : [0.1998 0.1487 0.8699]
+  left_ee                       : [0.2412 0.1487 0.8699]
+  right_wrist_roll_joint        : [ 0.1158 -0.1487  0.8699]
+  right_wrist_roll_link         : [ 0.1158 -0.1487  0.8699]
+  right_wrist_pitch_joint       : [ 0.1538 -0.1487  0.8699]
+  right_wrist_pitch_link        : [ 0.1538 -0.1487  0.8699]
+  right_wrist_yaw_joint         : [ 0.1998 -0.1487  0.8699]
+  right_wrist_yaw_link          : [ 0.1998 -0.1487  0.8699]
+  right_wrist_fixed             : [ 0.1998 -0.1487  0.8699]
+  right_wrist                   : [ 0.1998 -0.1487  0.8699]
+  right_wrist_cap               : [ 0.1998 -0.1487  0.8699]
+  right_hand_fixed              : [ 0.1998 -0.1487  0.8699]
+  right_hand                    : [ 0.1998 -0.1487  0.8699]
+  right_ee                      : [ 0.2412 -0.1486  0.8699]
+Frame z at q_straight (pelvis z=0.7747):
+  left_foot_fixed               : [-0.      0.1185  0.0178]
+  left_foot                     : [-0.      0.1185  0.0178]
+  left_sole                     : [-0.      0.1185 -0.0172]
+  left_foot_cap                 : [0.0375 0.1185 0.0178]
+  right_foot_fixed              : [-0.     -0.1185  0.0178]
+  right_foot                    : [-0.     -0.1185  0.0178]
+  right_sole                    : [-0.     -0.1185 -0.0172]
+  right_foot_cap                : [ 0.0375 -0.1185  0.0178]
+  left_knee_joint               : [-0.      0.1186  0.3354]
+  left_knee_link                : [-0.      0.1186  0.3354]
+  left_knee_fixed               : [-0.      0.1186  0.3354]
+  left_knee                     : [-0.      0.1186  0.3354]
+  left_knee_cap                 : [-0.      0.1186  0.2104]
+  right_knee_joint              : [-0.     -0.1186  0.3354]
+  right_knee_link               : [-0.     -0.1186  0.3354]
+  right_knee_fixed              : [-0.     -0.1186  0.3354]
+  right_knee                    : [-0.     -0.1186  0.3354]
+  right_knee_cap                : [-0.     -0.1186  0.2104]
+  left_hand_fixed               : [0.1998 0.1487 0.8699]
+  left_hand                     : [0.1998 0.1487 0.8699]
+  left_ee                       : [0.2412 0.1487 0.8699]
+  right_hand_fixed              : [ 0.1998 -0.1487  0.8699]
+  right_hand                    : [ 0.1998 -0.1487  0.8699]
+  right_ee                      : [ 0.2412 -0.1486  0.8699]
+
+=== QUICK KSO PROBES ===
+[AcadosBuildConfig] Missing build artifacts for 'n_6b736f_6d6f74696f6e646973636f2e62616e616e615f7265616c_35_6e6f6e65_4d37566c4defb893' while force_recompile=False. Enabling recompilation.
+PROBE [direct_floor_to_table]: ok=False, max_viol=0.65621, n_modes=5
+  final robot xyz=[0.6417 0.1939 1.4902], crate xyz=[-0.2575 -0.      0.15  ]
+[AcadosBuildConfig] Missing build artifacts for 'n_6b736f_6d6f74696f6e646973636f2e62616e616e615f7265616c_39_6e6f6e65_9af2523d16925aa0' while force_recompile=False. Enabling recompilation.
+PROBE [floor_crate_table]: ok=True, max_viol=0.00387, n_modes=9
+  final robot xyz=[ 0.6608 -0.0261  1.4897], crate xyz=[4.001e-01 1.000e-04 1.499e-01]
+[AcadosBuildConfig] Missing build artifacts for 'n_6b736f_6d6f74696f6e646973636f2e62616e616e615f7265616c_3132_6e6f6e65_613a704ad483adcf' while force_recompile=False. Enabling recompilation.
+PROBE [crate_step_then_lift_crate_to_table]: ok=True, max_viol=0.00870, n_modes=12
+  final robot xyz=[0.7164 0.1461 1.2281], crate xyz=[ 0.9059 -0.0426  0.8802]
+
+/scratch/slurm/54822132/free-faro.YEJADq/acados/interfaces/acados_template/acados_template/acados_ocp_qp.py:28: SyntaxWarning: invalid escape sequence '\s'
+  min \sum_{i=0}^{N} (1/2) [u_i; x_i]^\top [R_i, S_i; S_i^\top, Q_i] [u_i; x_i] + [r_i; q_i]^\top [u_i; x_i] \
+Fontconfig error: Cannot load default config file: File not found
+<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.
+
+Full turn: /history/0002/ (feedback.txt and per-candidate files).
+
+Turn 3: Hypothesis: Extending Turn 2's valid 12-mode crate-to-table KSO sequence with crate release, climbing onto the elevated crate (top z=1.03 m), and grasping the banana (z=2.5 m) satisfies the terminal target z=1.82 m and discrete goal. Intended change: inspect concise ik_eval/to_eval solver rules, probe the 18-mode plan with terminal=True, print per-keyframe robot/crate positions, and submit any KSO-passing candidate immediately for independent TO validation. Evidence: Turn 2 showed floor->crate->table->lift-crate-to-table passed KSO (max_violation=0.0087), and crate on table gives z=1.03 m + 0.79 m max standing leg height = 1.82 m matching the target. Expected effect: obtain a valid full-horizon KSO seed and independent TO validation or diagnostic trajectory feedback.
+import inspect
+import pickle
+import numpy as np
+import ik_eval
+import to_eval
+from lab import *
+
+# Compact inspection of solver configuration & goal handling
+print("=== IK_EVAL SUMMARY ===")
+for fn in ["_make_kso_task", "_solve_kso"]:
+    if hasattr(ik_eval, fn):
+        src = inspect.getsource(getattr(ik_eval, fn))
+        print(f"--- {fn} ({len(src.splitlines())} lines) ---")
+        print("\n".join(src.splitlines()[:45]))
+
+print("\n=== TO_EVAL SUMMARY ===")
+for fn in ["_build_problem", "_solve_problem"]:
+    if hasattr(to_eval, fn):
+        src = inspect.getsource(getattr(to_eval, fn))
+        print(f"--- {fn} ({len(src.splitlines())} lines) ---")
+        print("\n".join(src.splitlines()[:55]))
+
+def build_full_plan(first_foot="right_sole", second_foot="left_sole"):
+    p = get_initial_mode()
+    # 1-4: floor -> crate
+    append_mode(p, **{first_foot: ()})
+    append_mode(p, **{first_foot: (14, 1)})
+    append_mode(p, **{second_foot: ()})
+    append_mode(p, **{second_foot: (14, 1)})
+    # 5-8: crate -> table_short
+    append_mode(p, **{first_foot: ()})
+    append_mode(p, **{first_foot: (2, 1)})
+    append_mode(p, **{second_foot: ()})
+    append_mode(p, **{second_foot: (2, 1)})
+    # 9-12: grasp crate on floor, lift, place on table_short, release
+    append_mode(p, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(p, crate=())
+    append_mode(p, crate=(6, 2, 1))
+    append_mode(p, left_ee=(), right_ee=())
+    # 13-16: table_short -> crate (now on table_short)
+    append_mode(p, **{first_foot: ()})
+    append_mode(p, **{first_foot: (14, 1)})
+    append_mode(p, **{second_foot: ()})
+    append_mode(p, **{second_foot: (14, 1)})
+    # 17: grasp banana
+    append_mode(p, left_ee=(9, 1), right_ee=(11, 1))
+    return p
+
+p_full = build_full_plan()
+print(f"\n=== PROBING FULL PLAN ({len(p_full['left_sole'])} modes) ===")
+ok, kin, metrics, solver = probe(p_full, terminal=True)
+print(f"p_full KSO: ok={ok}, max_violation={metrics['max_violation']:.6f}")
+for k, v in metrics.items():
+    if k != "max_violation":
+        print(f"  metric {k}: {v}")
+
+if kin and "robot_xs" in kin:
+    rxs = np.array(kin["robot_xs"][task.robot_id])
+    cxs = np.array(kin["obj_xs"]["crate"])
+    print(f"Keyframes ({len(rxs)}):")
+    for i in range(len(rxs)):
+        print(f"  k={i:2d}: rob_xyz={np.round(rxs[i, :3], 4)}, crate_xyz={np.round(cxs[i, :3], 4)}")
+    with open("/lab/kin_full.pkl", "wb") as f:
+        pickle.dump(kin, f)
+
+if ok:
+    submit(p_full, kso=kin, warm="pose", seconds=1.0, iterations=300, hard_to=True)
+else:
+    print("p_full failed KSO; testing left-first and 18+mode variants...")
+    p_left = build_full_plan("left_sole", "right_sole")
+    ok2, kin2, m2, _ = probe(p_left, terminal=True, solver=solver)
+    print(f"p_left KSO: ok={ok2}, max_violation={m2['max_violation']:.6f}")
+    if ok2:
+        with open("/lab/kin_left.pkl", "wb") as f:
+            pickle.dump(kin2, f)
+        submit(p_left, kso=kin2, warm="pose", seconds=1.0, iterations=300, hard_to=True)
+    else:
+        best_p, best_kin, best_m = (p_full, kin, metrics) if metrics["max_violation"] <= m2["max_violation"] else (p_left, kin2, m2)
+        print(f"Submitting best attempt (viol={best_m['max_violation']:.6f}) to inspect or try seeding next turn.")
+        submit(best_p, kso=best_kin, warm="pose", seconds=1.0, iterations=300, hard_to=True)
+
+Python exit 0 after 140.9s (124=timeout)
+in_eqs[2]', 'side': 'ub', 'value': 6.7950911964958245e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 6.7950911964958245e-06}, {'k': 15, 'name': 'path:Stage_crate_kin_eqs[4]', 'side': 'lb', 'value': -6.62596367368741e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 6.62596367368741e-06}, {'k': 2, 'name': 'path:Stage_n_6565_726f626f74_72696768745f736f6c65_kin_eqs[2]', 'side': 'lb', 'value': -6.509182393821561e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 6.509182393821561e-06}, {'k': 5, 'name': 'path:Stage_crate_kin_eqs[1]', 'side': 'ub', 'value': 6.323679592981473e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 6.323679592981473e-06}, {'k': 17, 'name': 'path:Stage_crate_kin_eqs[5]', 'side': 'lb', 'value': -6.309112264184636e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 6.309112264184636e-06}, {'k': 18, 'name': 'terminal:Stage_crate_kin_eqs[2]', 'side': 'lb', 'value': -5.964581239414555e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 5.964581239414555e-06}, {'k': 4, 'name': 'path:Stage_n_6565_726f626f74_6c6566745f736f6c65_kin_eqs[3]', 'side': 'ub', 'value': 5.863743826939327e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 5.863743826939327e-06}, {'k': 5, 'name': 'path:Stage_n_6565_726f626f74_6c6566745f736f6c65_kin_eqs[2]', 'side': 'ub', 'value': 5.218921963860213e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 5.218921963860213e-06}, {'k': 2, 'name': 'path:Stage_crate_kin_eqs[2]', 'side': 'lb', 'value': -5.041279402354576e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 5.041279402354576e-06}, {'k': 4, 'name': 'path:Stage_crate_kin_eqs[1]', 'side': 'ub', 'value': 4.717037091794998e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 4.717037091794998e-06}, {'k': 2, 'name': 'path:Stage_n_6565_726f626f74_72696768745f736f6c65_kin_eqs[3]', 'side': 'lb', 'value': -4.573842489918878e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 4.573842489918878e-06}, {'k': 3, 'name': 'path:Stage_n_6565_726f626f74_72696768745f736f6c65_kin_eqs[2]', 'side': 'lb', 'value': -4.534343728346623e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 4.534343728346623e-06}, {'k': 6, 'name': 'path:Stage_crate_kin_eqs[0]', 'side': 'ub', 'value': 4.5196368290978395e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 4.5196368290978395e-06}, {'k': 3, 'name': 'path:Stage_n_6565_726f626f74_72696768745f736f6c65_kin_eqs[3]', 'side': 'ub', 'value': 4.400472812027267e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 4.400472812027267e-06}, {'k': 3, 'name': 'path:Stage_n_6565_726f626f74_72696768745f736f6c65_kin_eqs[1]', 'side': 'ub', 'value': 4.174252026959308e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 4.174252026959308e-06}, {'k': 4, 'name': 'path:Stage_n_6565_726f626f74_72696768745f736f6c65_kin_eqs[4]', 'side': 'lb', 'value': -3.7757320932030325e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 3.7757320932030325e-06}, {'k': 0, 'name': 'initial:Stage_n_6565_726f626f74_6c6566745f736f6c65_kin_eqs[5]', 'side': 'lb', 'value': -3.6496248732735676e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 3.6496248732735676e-06}, {'k': 16, 'name': 'path:Stage_crate_kin_eqs[2]', 'side': 'lb', 'value': -3.6096552684514693e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 3.6096552684514693e-06}, {'k': 7, 'name': 'path:Stage_crate_kin_eqs[2]', 'side': 'lb', 'value': -3.589824205570585e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 3.589824205570585e-06}, {'k': 8, 'name': 'path:Stage_crate_kin_eqs[4]', 'side': 'ub', 'value': 3.564115607584983e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 3.564115607584983e-06}, {'k': 7, 'name': 'path:Stage_crate_kin_eqs[4]', 'side': 'ub', 'value': 3.3278800226913463e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 3.3278800226913463e-06}, {'k': 2, 'name': 'path:Stage_n_6565_726f626f74_72696768745f736f6c65_kin_eqs[1]', 'side': 'ub', 'value': 3.2936671409605452e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 3.2936671409605452e-06}, {'k': 11, 'name': 'path:Stage_crate_kin_eqs[3]', 'side': 'ub', 'value': 3.0973196505357237e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 3.0973196505357237e-06}, {'k': 1, 'name': 'path:Stage_n_6565_726f626f74_6c6566745f736f6c65_kin_eqs[2]', 'side': 'lb', 'value': -2.914049991896595e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 2.914049991896595e-06}, {'k': 9, 'name': 'path:Stage_crate_kin_eqs[5]', 'side': 'lb', 'value': -2.907373244091169e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 2.907373244091169e-06}, {'k': 1, 'name': 'path:Stage_n_6565_726f626f74_72696768745f736f6c65_kin_eqs[2]', 'side': 'lb', 'value': -2.85843515056438e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 2.85843515056438e-06}, {'k': 1, 'name': 'path:Stage_crate_kin_eqs[4]', 'side': 'ub', 'value': 2.772712474541226e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 2.772712474541226e-06}, {'k': 0, 'name': 'initial:Stage_crate_kin_eqs[4]', 'side': 'ub', 'value': 2.6589667208461316e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 2.6589667208461316e-06}, {'k': 12, 'name': 'path:Stage_crate_kin_eqs[4]', 'side': 'lb', 'value': -2.386116835581195e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 2.386116835581195e-06}, {'k': 17, 'name': 'path:Stage_crate_kin_eqs[1]', 'side': 'ub', 'value': 2.3604638864708887e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 2.3604638864708887e-06}, {'k': 3, 'name': 'path:Stage_crate_kin_eqs[2]', 'side': 'lb', 'value': -2.3255448715824553e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 2.3255448715824553e-06}, {'k': 16, 'name': 'path:Stage_crate_kin_eqs[4]', 'side': 'ub', 'value': 2.1215875951764024e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 2.1215875951764024e-06}, {'k': 8, 'name': 'path:Stage_crate_kin_eqs[1]', 'side': 'lb', 'value': -2.0581424538293846e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 2.0581424538293846e-06}, {'k': 1, 'name': 'path:Stage_n_6565_726f626f74_6c6566745f736f6c65_kin_eqs[5]', 'side': 'lb', 'value': -1.8715382237854596e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 1.8715382237854596e-06}, {'k': 0, 'name': 'initial:Stage_n_6565_726f626f74_72696768745f736f6c65_kin_eqs[5]', 'side': 'ub', 'value': 1.6664846367504164e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 1.6664846367504164e-06}, {'k': 1, 'name': 'path:Stage_crate_kin_eqs[2]', 'side': 'lb', 'value': -1.3135085775538925e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 1.3135085775538925e-06}, {'k': 1, 'name': 'path:Stage_n_6565_726f626f74_72696768745f736f6c65_kin_eqs[1]', 'side': 'lb', 'value': -1.007019736922199e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 1.007019736922199e-06}, {'k': 2, 'name': 'path:Stage_n_6565_726f626f74_6c6566745f736f6c65_kin_eqs[5]', 'side': 'lb', 'value': -7.457596157951603e-07, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 7.457596157951603e-07}, {'k': 4, 'name': 'path:Stage_n_6565_726f626f74_6c6566745f736f6c65_kin_eqs[4]', 'side': 'ub', 'value': 7.168953053832139e-07, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 7.168953053832139e-07}, {'k': 1, 'name': 'path:Stage_n_6565_726f626f74_6c6566745f736f6c65_kin_eqs[1]', 'side': 'ub', 'value': 6.614912317177777e-07, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 6.614912317177777e-07}, {'k': 2, 'name': 'path:Stage_n_6565_726f626f74_72696768745f736f6c65_kin_eqs[5]', 'side': 'lb', 'value': -3.9923374563958705e-07, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 3.9923374563958705e-07}, {'k': 2, 'name': 'path:Stage_n_6565_726f626f74_72696768745f736f6c65_kin_eqs[4]', 'side': 'ub', 'value': 3.8104500877517156e-07, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 3.8104500877517156e-07}, {'k': 1, 'name': 'path:Stage_crate_kin_eqs[1]', 'side': 'lb', 'value': -5.7041222103451574e-08, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 5.7041222103451574e-08}, {'k': 0, 'name': 'initial:Stage_n_6565_726f626f74_72696768745f736f6c65_kin_eqs[0]', 'side': 'lb', 'value': -3.469446951953614e-17, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 3.469446951953614e-17}, {'k': 0, 'name': 'initial:Stage_n_6565_726f626f74_6c6566745f736f6c65_kin_eqs[0]', 'side': 'lb', 'value': -3.469446951953614e-17, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 3.469446951953614e-17}]
+Keyframes (19):
+  k= 0: rob_xyz=[0.     0.     0.7747], crate_xyz=[0.4  0.   0.15]
+  k= 1: rob_xyz=[-0.0461 -0.      0.7773], crate_xyz=[0.3998 0.     0.15  ]
+  k= 2: rob_xyz=[-0.007   0.1848  0.8083], crate_xyz=[0.3996 0.     0.15  ]
+  k= 3: rob_xyz=[-0.0065  0.1845  0.8083], crate_xyz=[ 0.3994 -0.      0.15  ]
+  k= 4: rob_xyz=[ 0.4071 -0.0393  0.7845], crate_xyz=[ 0.3992 -0.      0.1501]
+  k= 5: rob_xyz=[0.257  0.1835 0.7665], crate_xyz=[ 3.99e-01 -1.00e-04  1.50e-01]
+  k= 6: rob_xyz=[0.6011 0.3142 1.0706], crate_xyz=[ 3.988e-01 -1.000e-04  1.500e-01]
+  k= 7: rob_xyz=[0.6601 0.2145 1.0061], crate_xyz=[ 3.986e-01 -1.000e-04  1.500e-01]
+  k= 8: rob_xyz=[0.7782 0.026  1.3808], crate_xyz=[ 3.984e-01 -1.000e-04  1.500e-01]
+  k= 9: rob_xyz=[ 0.5897 -0.0673  0.7664], crate_xyz=[ 3.981e-01 -1.000e-04  1.496e-01]
+  k=10: rob_xyz=[ 0.6034 -0.0107  0.8577], crate_xyz=[ 3.981e-01 -1.000e-04  1.503e-01]
+  k=11: rob_xyz=[0.6851 0.1654 1.25  ], crate_xyz=[ 1.1031 -0.0122  0.8802]
+  k=12: rob_xyz=[0.718  0.157  1.0419], crate_xyz=[ 1.1031 -0.0122  0.8804]
+  k=13: rob_xyz=[0.602  0.0727 1.4995], crate_xyz=[ 1.103  -0.0122  0.8801]
+  k=14: rob_xyz=[ 0.6955 -0.1416  1.2661], crate_xyz=[ 1.103  -0.0122  0.8802]
+  k=15: rob_xyz=[ 0.7875 -0.1916  1.1358], crate_xyz=[ 1.1029 -0.0122  0.8802]
+  k=16: rob_xyz=[ 0.9628 -0.0211  1.7989], crate_xyz=[ 1.1029 -0.0122  0.8802]
+  k=17: rob_xyz=[ 1.05   -0.0107  1.8276], crate_xyz=[ 1.1028 -0.0122  0.8802]
+  k=18: rob_xyz=[0.9916 0.0043 1.8302], crate_xyz=[ 1.1028 -0.0122  0.8807]
+p_full failed KSO; testing left-first and 18+mode variants...
+p_left KSO: ok=False, max_violation=0.084251
+Submitting best attempt (viol=0.084251) to inspect or try seeding next turn.
+Queued 0000.json
+
+/scratch/slurm/54822132/free-faro.YEJADq/acados/interfaces/acados_template/acados_template/acados_ocp_qp.py:28: SyntaxWarning: invalid escape sequence '\s'
+  min \sum_{i=0}^{N} (1/2) [u_i; x_i]^\top [R_i, S_i; S_i^\top, Q_i] [u_i; x_i] + [r_i; q_i]^\top [u_i; x_i] \
+Fontconfig error: Cannot load default config file: File not found
+<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.
+
+Candidate 0000: {"accepted": false, "scene": "motiondisco.banana_real", "stage": "KSO", "start_unix": 1798440027.1375482, "modes": 18, "discrete": true, "kso": {"passed": false, "max_violation": 0.06925290964482342, "seconds": 74.05282888293732, "violations": [{"solver": "kso", "mode": 17, "subject": "right_ee", "family": "tilt", "value": 0.06925290964482342, "unit": "rad", "sign": 1.0, "other": "banana right", "raw": "k=18:terminal:Stage_n_6565_726f626f74_72696768745f6565_kin_eqs[1]", "attempts": 1}, {"solver": "kso", "mode": 17, "subject": "left_ee", "family": "tilt", "value": 0.019174523616920618, "unit": "rad", "sign": 1.0, "other": "banana left", "raw": "k=18:terminal:Stage_n_6565_726f626f74_6c6566745f6565_kin_eqs[2]", "attempts": 1}, {"solver": "kso", "mode": 17, "subject": "right_ee", "family": "gap", "value": 0.017916495567378475, "unit": "m", "sign": 1.0, "other": "banana right", "raw": "k=18:terminal:Stage_n_6565_726f626f74_72696768745f6565_kin_eqs[0]", "attempts": 1}, {"solver": "kso", "mode": 17, "subject": "robot base", "family": "goal", "value": 0.013896246413522606, "unit": "m", "sign": 1.0, "other": "z", "raw": "k=18:terminal:n_726f626f74_726f626f74_676f616c5f6578616374[2]", "attempts": 1}, {"solver": "kso", "mode": 17, "subject": "left_ee", "family": "tilt", "value": 0.011186098731915763, "unit": "rad", "sign": 1.0, "other": "banana left", "raw": "k=18:terminal:Stage_n_6565_726f626f74_6c6566745f6565_kin_eqs[1]", "attempts": 1}]}, "end_unix": 1798440101.2652833, "stderr": "/scratch/slurm/54822132/free-faro.YEJADq/acados/interfaces/acados_template/acados_template/acados_ocp_qp.py:28: SyntaxWarning: invalid escape sequence '\\s'\n  min \\sum_{i=0}^{N} (1/2) [u_i; x_i]^\\top [R_i, S_i; S_i^\\top, Q_i] [u_i; x_i] + [r_i; q_i]^\\top [u_i; x_i] \\\n<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}
+Full turn: /history/0003/ (feedback.txt and per-candidate files).
+
+Turn 4: Hypothesis: Turn 3's KSO failed only at the terminal mode (k=18, max_viol=0.069 rad) because the crate was placed too far forward (x=1.103 vs target x=0.988) or arms/legs hit a poor local minimum near full extension. Intended change: inspect lab.py, ik_eval.py, to_eval.py, Candidate 3/0000's exact terminal joint/frame state, and G1's geometric reachability at [0.988, 0.0, 1.82]. Evidence: At straight legs, sole-to-pelvis z is 0.7919 m and crate top on table_short is 1.030 m (sum 1.8219 m), leaving almost zero vertical slack for horizontal displacement. Expected effect: pinpoint the exact solver/kinematic cause of the 0.069 violation so Turn 5 can produce a clean KSO-passing trajectory and launch TO.
+import inspect
+import pickle
+import numpy as np
+import pinocchio as pin
+import lab
+import ik_eval
+import to_eval
+from lab import *
+
+print("=== LAB.PY ===")
+print(inspect.getsource(lab))
+
+print("=== IK_EVAL FULL ===")
+print(inspect.getsource(ik_eval))
+
+print("=== TO_EVAL RELEVANT ===")
+to_src = inspect.getsource(to_eval).splitlines()
+print(f"to_eval lines: {len(to_src)}")
+for i, line in enumerate(to_src[:180], 1):
+    print(f"{i:3d}: {line}")
+
+# Inspect Turn 3 Candidate 0000 KSO result if available
+try:
+    ik3 = previous(3, 0, "ik")
+    print("\n=== CANDIDATE 3/0000 IK ===")
+    print("keys:", list(ik3.keys()))
+    rxs = np.array(ik3["robot_xs"][task.robot_id])
+    cxs = np.array(ik3["obj_xs"]["crate"])
+    for k in range(len(rxs)):
+        print(f"  k={k:2d}: rob={np.round(rxs[k,:3],4)} crate={np.round(cxs[k,:3],4)}")
+    # Print final joint angles and frame placements at k=18
+    model = task.scene.robots[task.robot_id].pin_model
+    data = model.createData()
+    q18 = rxs[-1]
+    pin.forwardKinematics(model, data, q18)
+    pin.updateFramePlacements(model, data)
+    for fname in ["pelvis", "left_sole", "right_sole", "left_ee", "right_ee"]:
+        fid = model.getFrameId(fname)
+        M = data.oMf[fid]
+        print(f"  k=18 {fname:12s}: pos={np.round(M.translation,4)} rpy={np.round(pin.rpy.matrixToRpy(M.rotation),3)}")
+    print("  k=18 joints (7:):", np.round(q18[7:], 3))
+except Exception as e:
+    print("Could not load previous(3,0,'ik'):", e)
+
+# Quick diagnostic: check feasible terminal pose & banana reachability
+model = task.scene.robots[task.robot_id].pin_model
+data = model.createData()
+q_test = np.array(task.resolved_state.robots[task.robot_id].q)
+q_test[0:3] = [0.988, 0.0, 1.82]
+q_test[3:7] = [0.0, 0.0, 0.0, 1.0]
+q_test[7:] = 0.0
+# Raise both arms straight up: shoulder_pitch = -pi/2 (-1.57) or +? Let's check both signs
+for sp in [-1.57, 1.57, -2.5]:
+    qt = q_test.copy()
+    # find shoulder_pitch indices
+    for jid, j in enumerate(model.joints):
+        nm = model.names[jid]
+        if "shoulder_pitch" in nm:
+            qt[j.idx_q] = sp
+    pin.forwardKinematics(model, data, qt)
+    pin.updateFramePlacements(model, data)
+    le = data.oMf[model.getFrameId("left_ee")].translation
+    re = data.oMf[model.getFrameId("right_ee")].translation
+    ls = data.oMf[model.getFrameId("left_sole")].translation
+    print(f"sp={sp:5.2f}: left_sole={np.round(ls,4)}, left_ee={np.round(le,4)}, right_ee={np.round(re,4)}")
+
+Python exit 0 after 0.6s (124=timeout)
+ue", "yes", "on")
+ 81: # Segmented TO (to_segments.py): plans longer than SHINKA_TO_SEGMENT_MODES
+ 82: # modes are solved as consecutive segments of at most that many modes, each
+ 83: # starting from the previous segment's final state, and stitched. 0 = off.
+ 84: TO_SEGMENT_MODES = int(os.environ.get("SHINKA_TO_SEGMENT_MODES", "0"))
+ 85: TO_SEGMENT_MIN_MODES = int(os.environ.get("SHINKA_TO_SEGMENT_MIN_MODES", "4"))
+ 86: # Lookahead: an intermediate segment is solved this many modes past its cut
+ 87: # and only the part up to the cut is kept, so its end state is planned for
+ 88: # what follows instead of being left free (to_segments.windows). 0 = none.
+ 89: TO_SEGMENT_LOOKAHEAD = int(os.environ.get("SHINKA_TO_SEGMENT_LOOKAHEAD", "0"))
+ 90: # Where to cut: "balanced" (fewest, most even segments) or "manip" (at the
+ 91: # last step landing before each grasp / release / placement, so a segment
+ 92: # starts with the robot at the object; to_segments.manipulation_cuts).
+ 93: TO_SEGMENT_CUTS = os.environ.get("SHINKA_TO_SEGMENT_CUTS", "balanced").strip().lower()
+ 94: # "kso": intermediate segments end on hard base / object position targets
+ 95: # taken from the KSO solution at the cut (tolerance SHINKA_TO_SEGMENT_GOAL_TOL
+ 96: # metres), against greedy drift between segments; "off": no target.
+ 97: TO_SEGMENT_GOAL = os.environ.get("SHINKA_TO_SEGMENT_GOAL", "off").strip().lower()
+ 98: TO_SEGMENT_GOAL_TOL = float(os.environ.get("SHINKA_TO_SEGMENT_GOAL_TOL", "0.1"))
+ 99: # State-cost reference of later segments: "segment" (faro's semantics: the
+100: # segment's own start pose at rest) or "initial" (the task's start state, as
+101: # in the full problem).
+102: TO_SEGMENT_REF = os.environ.get("SHINKA_TO_SEGMENT_REF", "segment").strip().lower()
+103: # Polish: one full-horizon solve warm-started from the stitched trajectory
+104: # (kept when it converges, or is physically valid with a lower violation).
+105: TO_SEGMENT_POLISH = os.environ.get("SHINKA_TO_SEGMENT_POLISH", "0").strip().lower() in ("1", "true", "yes", "on")
+106: TO_SEGMENT_POLISH_ITERS = int(os.environ.get("SHINKA_TO_SEGMENT_POLISH_ITERS", "50"))
+107: # The collision-free presolve would pull a good seed through obstacles.
+108: TO_SEGMENT_POLISH_PRESOLVE = int(os.environ.get("SHINKA_TO_SEGMENT_POLISH_PRESOLVE", "0"))
+109: # Junctions between segments: "chain" (each segment starts where the
+110: # previous one ended), "static" (to_static.py: statically stable poses at
+111: # the cuts, segments independent from rest to rest and solved in parallel by
+112: # SHINKA_TO_SEGMENT_WORKERS forked processes; the polish then always runs
+113: # when SHINKA_TO_SEGMENT_POLISH is on) or "parallel" (to_static.solve_parallel:
+114: # the chained windows solved in parallel from the static poses, then only
+115: # the windows whose start no longer matches the previous end re-solved,
+116: # round by round, until the junctions match).
+117: TO_SEGMENT_JUNCTION = os.environ.get("SHINKA_TO_SEGMENT_JUNCTION", "chain").strip().lower()
+118: TO_SEGMENT_WORKERS = int(os.environ.get("SHINKA_TO_SEGMENT_WORKERS", "1"))
+119: # Stop a chained segmented solve at the first segment that neither converges
+120: # nor passes the physical check; the rest of the plan is held in place
+121: # (to_segments.pad_hold). Every later segment would start from a bad state
+122: # and burn its iteration budget (layered_pallet gen_1: 26 min on five such
+123: # segments after segment 2 failed). "0" solves them all as before.
+124: TO_SEGMENT_FAIL_FAST = os.environ.get("SHINKA_TO_SEGMENT_FAIL_FAST", "1").strip().lower() in ("1", "true", "yes", "on")
+125: # Walking-step repair of a failing segment (_step_repair): when TO's own
+126: # solution of the window has a foot travelling more than
+127: # step_feedback.LONG_STEP at a landing, the steps step_feedback asks for are
+128: # inserted into the plan (plan_checks.insert_walk) and the segment is
+129: # re-solved from the same start; the repaired plan is the one the result
+130: # describes (ToSolve.plan / repairs). Caps per segment and per plan.
+131: TO_REPAIR = os.environ.get("SHINKA_TO_REPAIR", "1").strip().lower() in ("1", "true", "yes", "on")
+132: TO_REPAIR_MAX = int(os.environ.get("SHINKA_TO_REPAIR_MAX", "2"))
+133: # Steps per repair: step_feedback asks for one per long step, but a badly
+134: # non-converged iterate (layered_pallet gen_6: residual 8.4, "8 long steps")
+135: # is no measure of the distance; a few steps, then re-solve and look again.
+136: TO_REPAIR_STEPS = int(os.environ.get("SHINKA_TO_REPAIR_STEPS", "3"))
+137: # Per plan: layered_pallet gen_1 needed 6 repairs over 4 segments and still
+138: # failed the last one after 2.2 h; a plan that short of steps everywhere is
+139: # better handed back to the LLM with the first repairs as feedback.
+140: TO_REPAIR_TOTAL = int(os.environ.get("SHINKA_TO_REPAIR_TOTAL", "4"))
+141: # Stop a TO solve whose best primal residual improved by less than 10% over
+142: # this many outer iterations (to_solve.solve stall_iters); 0 = off.
+143: TO_STALL_ITERS = int(os.environ.get("SHINKA_TO_STALL_ITERS", "0"))
+144: # Incremental evaluation of plans longer than SHINKA_TO_SEGMENT_MODES: the
+145: # windows are cut left to right (to_segments.greedy_cuts, so plans sharing
+146: # a prefix share its windows), each window is KSO-checked and TO-solved
+147: # from the previous window's end state (no full-plan KSO; evaluate.py skips
+148: # it), every window that converged or was physically valid is stored in the
+149: # run's cache (segment_cache.py, keyed by the plan prefix, the start state
+150: # and the solver settings) and reused by later plans that keep the prefix,
+151: # and the first failing window stops the evaluation. One code path for any
+152: # plan length: a plan within the segment length is a single window. On by
+153: # default ("0" restores the full-plan KSO and the global cut placement); on
+154: # three_shelf gen_25 (73 modes) the first pass converged all 8 windows (same
+155: # TO cost as the whole chained solve, 39.1), the second pass of the same plan
+156: # took 7 windows from the cache and solved one in 4 min.
+157: TO_INCREMENTAL = os.environ.get("SHINKA_TO_INCREMENTAL", "1").strip().lower() in ("1", "true", "yes", "on")
+158: # KSO attempts per window (KSO is noisy near its tolerance).
+159: TO_WINDOW_KSO_ATTEMPTS = int(os.environ.get("SHINKA_TO_WINDOW_KSO_ATTEMPTS", "2"))
+160: # Route seeding: a window that neither converged nor passed the physical
+161: # check is re-solved once from a KSO solution of that window, solved from
+162: # the window's own start state (kso_warm_start's level-change seed
+163: # included), as TO's initial guess (to_warm_start). TO's cold guess holds
+164: # the start pose and lets the solver find the motion; when the motion must
+165: # pass a fixed box (walk around a table, step onto or off it) the iterate
+166: # goes through the box and the collision constraint, linearised there,
+167: # cannot push it back out ("table penetrates torso by 40 cm"). KSO is only
+168: # a seed here, never a verdict: from a TO end state it has called windows
+169: # infeasible that TO then solved (three_shelf gen_25).
+170: TO_ROUTE_SEED = os.environ.get("SHINKA_TO_ROUTE_SEED", "1").strip().lower() not in ("0", "false", "no", "off")
+171: 
+172: 
+173: def incremental_plan(num_modes: int) -> bool:
+174:     """Whether a plan of ``num_modes`` is evaluated incrementally (window
+175:     by window, without a full-plan KSO)."""
+176:     return TO_INCREMENTAL and TO_SEGMENT_MODES > 0 and num_modes > TO_SEGMENT_MODES
+177: 
+178: 
+179: @dataclass
+180: class ToSolve:
+
+=== CANDIDATE 3/0000 IK ===
+keys: ['x0_dict', 'u0_dict', 'rob_Ws', 'obj_Ws', 'robot_xs', 'obj_xs', 'states', 'inputs']
+  k= 0: rob=[0.     0.     0.7747] crate=[0.4  0.   0.15]
+  k= 1: rob=[-0.0358  0.      0.777 ] crate=[ 0.4  -0.    0.15]
+  k= 2: rob=[-0.1058 -0.1046  0.7987] crate=[ 4.0e-01 -1.0e-04  1.5e-01]
+  k= 3: rob=[-0.1059 -0.1052  0.7986] crate=[ 4.0e-01 -1.0e-04  1.5e-01]
+  k= 4: rob=[ 0.298  -0.0012  1.0706] crate=[ 4.000e-01 -1.000e-04  1.501e-01]
+  k= 5: rob=[ 0.2976 -0.0014  1.0705] crate=[ 4.000e-01 -1.000e-04  1.501e-01]
+  k= 6: rob=[ 0.3228 -0.1417  1.1029] crate=[ 3.999e-01 -2.000e-04  1.500e-01]
+  k= 7: rob=[ 0.323  -0.1419  1.1029] crate=[ 3.999e-01 -2.000e-04  1.500e-01]
+  k= 8: rob=[0.624  0.1067 1.4904] crate=[ 3.999e-01 -3.000e-04  1.500e-01]
+  k= 9: rob=[0.3879 0.0533 0.8072] crate=[ 3.999e-01 -3.000e-04  1.497e-01]
+  k=10: rob=[0.5548 0.0515 0.7708] crate=[ 0.3998 -0.0004  0.1498]
+  k=11: rob=[ 0.7785 -0.0217  1.3875] crate=[1.0253 0.0535 0.8801]
+  k=12: rob=[0.6984 0.0052 1.2888] crate=[1.0253 0.0535 0.8801]
+  k=13: rob=[0.558  0.1223 1.4763] crate=[1.0254 0.0535 0.8801]
+  k=14: rob=[ 0.874  -0.0375  1.3802] crate=[1.0254 0.0534 0.8803]
+  k=15: rob=[ 0.9782 -0.1008  1.497 ] crate=[1.0254 0.0534 0.8803]
+  k=16: rob=[0.9679 0.0244 1.8053] crate=[1.0255 0.0534 0.8804]
+  k=17: rob=[0.9922 0.0039 1.8214] crate=[1.0255 0.0534 0.8804]
+  k=18: rob=[ 9.9000e-01 -2.0000e-04  1.8339e+00] crate=[1.0255 0.0534 0.8827]
+  k=18 pelvis      : pos=[ 9.9000e-01 -2.0000e-04  1.8339e+00] rpy=[-0.008  0.037 -0.354]
+  k=18 left_sole   : pos=[1.026  0.097  1.0352] rpy=[-3.141  0.    -1.719]
+  k=18 right_sole  : pos=[ 0.9585 -0.096   1.0357] rpy=[ 3.139e+00 -3.000e-03 -1.357e+00]
+  k=18 left_ee     : pos=[0.9926 0.0308 2.4443] rpy=[ 1.559 -0.002  0.007]
+  k=18 right_ee    : pos=[ 1.0076 -0.0479  2.4431] rpy=[-1.502 -0.006 -0.007]
+  k=18 joints (7:): [ 0.21   0.245  1.783  0.093 -0.022 -0.022  0.299  0.258  2.161  0.105
+  0.019  0.004  0.585 -0.2   -0.217 -2.593  0.332 -1.043  0.866 -1.178
+ -0.149 -0.939  0.384 -2.251 -1.587  0.172  1.376 -0.046  0.793]
+sp=-1.57: left_sole=[0.988  0.1185 1.0281], left_ee=[1.1905 0.0264 2.3414], right_ee=[ 1.1905 -0.0264  2.3414]
+sp= 1.57: left_sole=[0.988  0.1185 1.0281], left_ee=[0.7859 0.1595 1.8777], right_ee=[ 0.7859 -0.1595  1.8777]
+sp=-2.50: left_sole=[0.988  0.1185 1.0281], left_ee=[0.9158 0.0085 2.4042], right_ee=[ 0.9158 -0.0085  2.4042]
+
+
+Full turn: /history/0004/ (feedback.txt and per-candidate files).

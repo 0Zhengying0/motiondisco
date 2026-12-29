@@ -1,0 +1,37 @@
+Warm start conversion def warm_start_dicts(results: Mapping[str, Any]) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """moto's warm-start layout from a results dict (copies)."""
+    x0 = {"robots": {r: np.array(x, float) for r, x in results["robot_xs"].items()},
+          "objects": {o: np.array(x, float) for o, x in results.get("obj_xs", {}).items()}}
+    u0 = {"robots": {r: {"acceleration": np.array(results["vdot_rob"][r], float),
+                         "wrenches": {p: np.array(w, float) for p, w in results["rob_Ws"][r].items()}}
+                     for r in results["robot_xs"]},
+          "objects": {o: np.hstack([np.asarray(results["obj_Vdots"][o], float),
+                                    np.asarray(results["obj_Ws"][o], float)])
+                      for o in results.get("obj_xs", {})},
+          "t_scale": np.array(results["t_scale"], float).reshape(-1)}
+    return x0, u0
+
+Step duration vs supplied time scale [[0.0821 0.0058 0.0986 0.0995 0.0044 0.0848 0.081  0.0992 0.0783 0.0933
+  0.065  0.0978 0.0815 0.0062]
+ [1.6414 1.1553 1.9714 1.9904 0.8802 1.6964 1.619  1.9842 1.5663 1.8664
+  1.301  1.9564 1.6304 1.2382]]
+Base position at each boundary [[ 0.     0.     0.775]
+ [ 0.026 -0.022  0.626]
+ [-0.009 -0.009  0.614]
+ [ 0.305 -0.015  0.699]
+ [ 0.304 -0.013  0.702]
+ [-0.023  0.066  0.773]
+ [ 0.269  0.104  0.761]
+ [ 0.323  0.062  0.74 ]
+ [ 0.8    0.295  1.503]
+ [ 0.942  0.386  1.49 ]
+ [ 1.046  0.367  1.533]
+ [ 1.016  0.173  1.489]
+ [ 1.038 -0.051  1.775]
+ [ 1.025 -0.006  1.834]
+ [ 0.993  0.003  1.838]]
+Last three modes {'left_sole': [(), (14, 1), (14, 1)], 'right_sole': [(14, 1), (14, 1), (14, 1)], 'left_ee': [(), (), (9, 1)], 'right_ee': [(), (), (11, 1)], 'crate': [(6, 2, 1), (6, 2, 1), (6, 2, 1)]}
+Queued 0000.json
+[AcadosBuildConfig] Missing build artifacts for 'n_6b736f_6d6f74696f6e646973636f2e62616e616e615f7265616c_3135_68617264_b9bd6fac8adc147e' while force_recompile=False. Enabling recompilation.
+Delayed hand right_ee KSO residual 0.0057861499074270024
+Queued 0001.json

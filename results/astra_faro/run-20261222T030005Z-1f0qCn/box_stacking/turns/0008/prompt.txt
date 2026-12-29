@@ -1,0 +1,368 @@
+You are Astra running an independent FARO robot motion experiment for ONE scene. Find the first physically valid motion as soon as possible. You control the entire strategy. Use any algorithm, code, number of modes, direct FARO calls, trajectory construction, optimization, geometric reasoning, sampling, intermediate tasks or batch experiments. There is no search tree, edit template, parent plan, proposal score, or generation budget. Use your own previous numerical results. Do not look up or copy archived solutions. Keep solving until independent acceptance or deadline. Avoid spending all your time on diagnosis. Submit promising candidates promptly. A solver failure is data, not a reason to stop.
+
+Each reply contains three strings. "strategy" is a concise public experiment rationale (hypothesis, intended change, evidence, expected effect). "note" is a concise updated lab notebook for the next turn including useful files, observations and next steps. "code" is executable Python, no Markdown. The controller runs it immediately in an isolated persistent /lab, with fresh Python each turn, FARO, NumPy, Pinocchio, MuJoCo and compilers. Use print for observations. Save programs/data in /lab for later. You may inspect installed source with inspect, run subprocesses locally or invoke FARO directly. No network. You get recent code, notes, reports and tails of stdout and stderr. Older actions, full logs, plans, metrics and trusted results are available under /history/0001/, /history/0002/, etc. Your current code is /action.py. Do not modify the benchmark, the verifier, scene physics, goals or start state for acceptance.
+
+Optional convenience API (inspect lab.py for implementation):
+from lab import *  # task, hard (TO hard goals), get_initial_mode, append_mode, walk, probe, optimize, submit, previous
+p=get_initial_mode()  # dict of channel -> list of tuples, includes original first mode
+append_mode(p, left_sole=())  # in place; other channels persist
+walk(p, n_steps)  # in place; alternating same-surface steps, right first, ends in double support
+Each row of faces is [global_id, local_id, face_name]. Limb entries are (global_id, type); movable-object contacts are (own_local_id, supporting_global_id, type); () means free. 1 sticks, 2 slides where supported. Insert free intervals for contact changes as required by FARO. Keep the original initial mode. Only channels listed in discrete_goal are prescribed at the end.
+ok, kin, metrics, solver = probe(p, kso=None, terminal=True, solver=None) runs KSO for the whole plan or a subproblem. Reuse solver for the same horizon and terminal setting. kin is a FARO result dict, metrics['max_violation'] is diagnostic. optimize(p,kin,...) returns (attempt, info, prob) for exploratory TO. Large TO calls can be slow. You may write your own search loop and use lower-level FARO APIs without these helpers. Strategy is up to you.
+
+To request independent validation, call submit(p) in your Python program. Each call queues a candidate after this action finishes. You may queue multiple candidates in priority order, including ones whose solver calls you have not run yourself. Each is solved from scratch or with your numeric seeds, first KSO then whole-trajectory TO then physics. You can avoid duplicate work by submitting directly. Only independently validated results count. If you solved a motion yourself, submit(p,kso=kin,to=attempt.results) to initialize the independent solvers. No need to wait or poll in Python. Queue order 0000,0001,... within a turn.
+submit(p, kso=None, to=None, warm='pose', seconds=1., presolve=None, iterations=300, hard_to=True, weights=None). kso is an optional FARO result dict with robot_xs and obj_xs mapping names to physical keyframe arrays (xyz,quat xyzw,joints). to is an optional full FARO TO results dict with states and controls, used to warm start. Both are resampled in time. Supply finite numbers. warm: 'pose', 'contacts', 'velocities', or 'cold'. seconds is nominal duration per mode. Default presolve is 0 for seeded TO, native for cold. hard_to=False keeps the scene's native TO goal setting; final target checks always apply. weights scales positive named objective weights. previous(turn, candidate=0, stage='ik') loads a previous independent solver result dict; stage 'to' or 'best' for TO where available. Example /history/0002/0000/report.json contains solver diagnostics and timings. Check available files.
+
+Acceptance: identical true initial robot/object state, all discrete goal contacts, KSO with native goal and max violation <=0.01, independent TO status 0 and max violation <=0.05, 20 intervals per mode, each target component within its scene tolerance plus TO solver slack 0.05, and trajectory_check physical tests (dynamics, power, joints, friction, contact gap and slip <=2 cm, MuJoCo replay penetration <=3 cm). For box_stacking there is no position target: require at least two boxes in a released stack on the table with increased top height, bottom-to-top supporting contacts, centers supported, surfaces aligned and touching within 2 cm, each stack member's final speed <=0.05 m/s. Higher is better.
+
+Scene (SI units)
+{"scene": "motiondisco.box_stacking", "task": "Stack the boxes as high as possible on the table.", "bodies": {"floor": {"xyz_quat": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0], "movable": false, "half_extents": [10.0, 10.0], "mass": null}, "table_short": {"xyz_quat": [0.7, 0.0, 0.365, 0.0, 0.0, 0.0, 1.0], "movable": false, "half_extents": [0.35, 0.7, 0.365], "mass": null}, "green_box": {"xyz_quat": [0.6, 0.35, 0.845, 0.0, 0.0, 0.0, 1.0], "movable": true, "half_extents": [0.1025, 0.095, 0.115], "mass": 0.626}, "white_box": {"xyz_quat": [0.6, 0.035, 0.865, 0.0, 0.0, 0.0, 1.0], "movable": true, "half_extents": [0.1325, 0.1275, 0.135], "mass": 1.18}, "yellow_box": {"xyz_quat": [0.6, -0.35, 0.915, 0.0, 0.0, 0.0, 1.0], "movable": true, "half_extents": [0.175, 0.175, 0.185], "mass": 1.12}}, "faces": {"floor": [[1, 1, "surface"]], "table_short": [[2, 1, "top"], [3, 2, "left"], [4, 3, "front"], [5, 4, "right"], [6, 5, "back"], [7, 6, "bottom"]], "green_box": [[8, 1, "top"], [9, 2, "left"], [10, 3, "front"], [11, 4, "right"], [12, 5, "back"], [13, 6, "bottom"]], "white_box": [[14, 1, "top"], [15, 2, "left"], [16, 3, "front"], [17, 4, "right"], [18, 5, "back"], [19, 6, "bottom"]], "yellow_box": [[20, 1, "top"], [21, 2, "left"], [22, 3, "front"], [23, 4, "right"], [24, 5, "back"], [25, 6, "bottom"]]}, "initial": {"left_sole": [[1, 1]], "right_sole": [[1, 1]], "left_ee": [[]], "right_ee": [[]], "green_box": [[6, 2, 1]], "white_box": [[6, 2, 1]], "yellow_box": [[6, 2, 1]]}, "robot_initial_q": [0.0, 0.0, 0.7746849933798136, 0.0, 0.0, 0.0, 1.0, -0.15, 0.0, 0.0, 0.45, -0.3, 0.0, -0.15, 0.0, 0.0, 0.45, -0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "discrete_goal": {}, "final_targets": {}, "native_kso": null, "native_to": null}
+Turn 8. About 13508 seconds remain, including model and solver runtime.
+Recent experiment notes
+Turn 1: Turn 1 tests a five-mode transfer with fixed feet. Inspect the face normals and independent solver reports before choosing the next grasp or adding a step.
+Turn 2: Turn 1 candidate 0001 passed KSO at 0.0066 but TO stopped after 300 iterations with hand and foot friction violations. Compare the restarted trajectory with the white-on-yellow transfer. Inspect box positions to check whether the solver centers the stack.
+Turn 3: Turn 1 candidate 0001 supplies the green-on-white keyframes. Its final green center was within 3.1 cm of the white center on each horizontal axis. Turn 2’s restart still failed TO. This batch keeps the same grasp, shortens the contact schedule, and uses contact-based warm starts.
+Turn 4: Turn 3 candidate 0001 had the lowest final TO violation so far, 1.39. Neither shortened schedule passed TO. This batch uses the grasp from turn 1 candidate 0001 and seeds new foot placements with Pinocchio. Compare the solved foot displacements with the seeds to see whether KSO retained the approach.
+Turn 5: Turn 4’s one-step and two-step approaches passed KSO but exceeded TO limits by 1.56 and 2.17, respectively. Return to turn 3 candidate 0001. Save the coarse trajectories in /lab and compare their residuals before independent validation.
+Turn 6: Turn 5’s coarse seed raised the independent TO violation to 16.43. Turn 4’s left foot landed behind its starting position in both trials. Use turn 3 candidate 0001 for the fixed-foot baseline. Compare the sliding candidate’s solved lift-off position with its seed at x=0.46 m.
+Turn 7: Turn 6’s restart reached a best primal residual of 0.954. Its weight adjustment affected only the shared weights because the per-robot weights are nested. The sliding trial reached 0.437 but finished with a 12.29 N sliding residual. Turn 7 removes the stationary grasp interval and prints the hand and box positions at each retained boundary.
+Recent actions and observations, oldest to newest
+ot'])[row,:model.nq]
+        pin.framesForwardKinematics(model,data,q)
+        print('step trial',i,'row',row,'sole xy',[data.oMf[f].translation[:2].round(3).tolist() for f in feet],flush=True)
+script='''def coarse(nodes, seconds, seed, iters):
+    prob=to_eval._build_problem(hard,p,nodes_per_mode=nodes,time_per_mode=seconds,presolve=0,weight_scale=None)
+    guess=None
+    if seed is not None:
+        guess=route_reuse.to_guess(prob,(seed,([0,prob.num_modes],[0,prob.num_modes])))
+    old=to_eval.TO_WARM_START
+    try:
+        to_eval.TO_WARM_START='contacts'
+        sol=to_eval._solve_problem(prob,kso_results=kin,guess=guess,max_iters=iters,force_seed=True)
+    finally:
+        to_eval.TO_WARM_START=old
+    print('coarse result',nodes,seconds,sol.status,sol.max_violation,sol.best_prim,flush=True)
+    result=sol.best if sol.status and sol.best is not None and sol.best_prim<sol.max_violation else sol.results
+    with open(f'/lab/coarse_{nodes}_{seconds}.pkl','wb') as f: pickle.dump(result,f)
+    return result,sol.status,sol.max_violation
+'''
+Path('/lab/coarse.py').write_text(script)
+exec(script)
+queued=0
+for seconds,source in [(1.6,prior),(2.0,None)]:
+    try:
+        candidate,status,error=coarse(5,seconds,source,160)
+        if status==0 or error<0.15:
+            submit(p,kso=kin,to=candidate,seconds=seconds,iterations=360)
+            queued+=1
+            break
+        if queued==0:
+            submit(p,kso=kin,to=candidate,seconds=seconds,iterations=240)
+            queued+=1
+        elif error<1.4:
+            submit(p,kso=kin,to=candidate,seconds=seconds,iterations=240)
+            queued+=1
+    except Exception:
+        traceback.print_exc()
+if queued==0:
+    submit(p,kso=kin,to=prior,seconds=2.2,iterations=240)
+
+Python exit 0 after 2956.3s (124=timeout)
+def to_guess(prob, reference_data):
+    import to_segments
+
+    data, (dst, src) = reference_data
+    old_x, old_u = to_segments.warm_start_dicts(data)
+    old_n = len(old_u["t_scale"])
+    old_grid = old_n / src[-1]
+    times = np.interp(np.arange(prob.num_nodes+1) / prob.nodes_per_mode, dst, src) * old_grid
+    controls_at = np.minimum(old_n-1, np.floor(times[:-1]).astype(int))
+    def controls(value):
+        if isinstance(value, dict):
+            return {k: controls(v) for k,v in value.items()}
+        return np.asarray(value)[controls_at].copy()
+    guessed = {}
+    for group, bodies in old_x.items():
+        initial = prob.task.resolved_state
+        owners = initial.robots if group == "robots" else initial.env_objects
+        guessed[group] = {}
+        for name, xs in bodies.items():
+            qs = interp_states(xs, times)
+            qs[0] = owners[name].x
+            guessed[group][name] = qs
+    return guessed, controls(old_u)
+
+@timed("to_build")
+def _build_problem(task: TaskContext, plan: Dict[str, List[Tuple]], *, nodes_per_mode: int,
+                   time_per_mode: float, weight_scale: Optional[Mapping[str, float]] = None,
+                   name_suffix: str = "", presolve: Optional[int] = None,
+                   weight_fn: Optional[Callable[[Dict[str, Any]], Any]] = None) -> _Problem:
+    import time
+
+    prepare_linear_solver()
+    from faro.cost.state_ctrl_cost import make_ocp_weights
+    from faro.search.evaluation import num_modes_cms
+    from faro.solvers.moto import MotoBuildConfig
+    from faro.tasks.to_task import ToTask
+
+    t0 = time.time()
+    faro_plan = to_faro_plan(task.scene, plan)
+    num_modes = num_modes_cms(faro_plan)
+    num_nodes = num_modes * nodes_per_mode
+    if presolve is None and TO_PRESOLVE:
+        presolve = int(TO_PRESOLVE)
+
+    # One codegen folder per scene and TO goal mode under moto_gen/. The
+    # generated code does not depend on the horizon (node count and contact
+    # schedule are runtime parameters: the 800- and 820-node truck folders
+    # held identical code for all 348 functions), and moto reuses a compiled
+    # function when its code hash matches, recompiling only what changed.
+    base, rest = codegen_name(task, name_suffix)
+    _seed_codegen(base, rest)
+    name = base + rest
+    to_task = ToTask(
+        scene=task.scene,
+        resolved_state=task.resolved_state,
+        terminal_goal=task.terminal_goal,
+    )
+    configure_geometry(to_task)
+    to_task.build_solver(
+        cfg=MotoBuildConfig(
+            name=name,
+            num_modes=num_modes,
+            nodes_per_mode=nodes_per_mode,
+            time_per_mode=time_per_mode,
+            tol=1e-2,
+            feasibility_tol=TO_FEASIBILITY_TOL,
+            n_job=TO_N_JOB,
+            **({"presolve_max_iters": int(presolve)} if presolve is not None else {}),
+        ),
+    )
+    to_task.initialize_solver(faro_plan)
+    to_task.update_mode_oh_via_tup(faro_plan)
+    weights = make_ocp_weights(task.scene.robots)
+    if weight_scale:
+        scale_weights(weights, weight_scale)
+    if weight_fn is not None:   # in-place edits beyond whole-entry scales (to_static.rest_weights)
+        weight_fn(weights)
+    to_task.set_fixed_params(n_nodes=num_nodes, weights=weights)
+    return _Problem(to_task, task, plan, faro_plan, num_modes, num_nodes, nodes_per_mode,
+                    time_per_mode, build_time_s=time.time() - t0)
+
+step trial 0 row 0 sole xy [[-0.038, 0.119], [-0.038, -0.119]]
+step trial 0 row -1 sole xy [[-0.12, 0.196], [-0.038, -0.118]]
+step trial 1 row 0 sole xy [[-0.038, 0.119], [-0.038, -0.119]]
+step trial 1 row -1 sole xy [[-0.133, 0.083], [0.065, -0.104]]
+[to_solve] restoration had no budget; rescue 1 with 10 iterations
+coarse result 5 1.6 1 41.52762494442433 41.52762494442433
+Queued 0000.json
+coarse result 5 2.0 1 20.202045914855184 4.816697960106262
+
+<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.
+
+Candidate 0000: {"accepted": false, "scene": "motiondisco.box_stacking", "stage": "TO", "start_unix": 1797920580.6502092, "modes": 4, "discrete": true, "kso": {"passed": true, "max_violation": 0.006604448502243607, "seconds": 3.9618025759991724, "violations": []}, "to": {"status": 1, "fail_reason": "", "outer_iters": 240, "rescues": 0, "best_prim": 16.42778906281754, "max_violation": 16.42778906281754, "total_violation": 2694.7329426262354, "cost": 3979.6787773971964, "build_s": 10.305282592773438, "solve_s": 350.7408239841461, "seconds": 363.0516849090054, "violations": [{"solver": "to", "mode": 1, "subject": "robot", "family": "torque", "value": 16.42778906281754, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "robot", "family": "torque", "value": 16.16580615318132, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "robot", "family": "torque", "value": 14.69766462535646, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "robot", "family": "torque", "value": 14.218384835175378, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "robot", "family": "torque", "value": 13.899063282039918, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "robot", "family": "torque", "value": 13.413974228254887, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "robot", "family": "torque", "value": 12.003803637182195, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "left_sole", "family": "friction", "value": 11.654787755302088, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 2, "subject": "left_sole", "family": "friction", "value": 11.652846309743536, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "robot", "family": "torque", "value": 11.396769314443127, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 2, "subject": "right_sole", "family": "pulling", "value": 10.574585939695226, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "robot", "family": "torque", "value": 10.315892630069172, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}], "passed": false}, "end_unix": 1797920947.8056571, "stderr": "<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}
+
+Turn 6: Restart the four-mode transfer from its best full-resolution iterate, which reached a primal residual of 0.439. Reduce the objective weights to give feasibility more influence. Test a second plan that lets the robot slide the green box toward the near edge before lifting, where a shorter reach could reduce hand and foot loads.
+from lab import *
+import numpy as np
+import pinocchio as pin
+import inspect
+from faro.cost.state_ctrl_cost import make_ocp_weights
+import to_eval
+
+kin=previous(3,1,'ik')
+prior=previous(3,1,'best')
+p=get_initial_mode()
+append_mode(p,left_ee=(11,1),right_ee=(9,1))
+append_mode(p,green_box=())
+append_mode(p,green_box=(6,14,1),left_ee=(),right_ee=())
+w=make_ocp_weights(task.scene.robots)
+print('weight scaling',inspect.getsource(to_eval.scale_weights),flush=True)
+print('weights',str(w)[:5000],flush=True)
+scales={key:0.025 for key in w}
+try:
+    import copy
+    to_eval.scale_weights(copy.deepcopy(w),scales)
+except Exception as exc:
+    print('weight scale selection',exc,flush=True)
+    scales={key:0.025 for key,val in w.items() if isinstance(val,(float,int,np.ndarray,np.number))}
+submit(p,kso=kin,to=prior,seconds=1.6,iterations=550,weights=scales)
+print('prior fields',list(prior),flush=True)
+for name,xs in prior['obj_xs'].items():
+    arr=np.asarray(xs)
+    print('prior',name,'boundary xyz',arr[::20,:3].round(3).tolist(),'final velocity',arr[-1,7:].round(3).tolist(),flush=True)
+
+p=get_initial_mode()
+append_mode(p,left_ee=(11,1),right_ee=(9,1))
+append_mode(p,green_box=(6,2,2))
+append_mode(p,green_box=())
+append_mode(p,green_box=(6,14,1),left_ee=(),right_ee=())
+rows=[0,1,1,2,3]
+seed={g:{name:np.asarray(xs)[rows].copy() for name,xs in kin[g].items()} for g in ('robot_xs','obj_xs')}
+model=task.scene.robots['robot'].pin_model
+data=model.createData()
+q=seed['robot_xs']['robot'][3,:model.nq].copy()
+frames=[model.getFrameId(s) for s in ('left_sole','right_sole','left_ee','right_ee')]
+pin.framesForwardKinematics(model,data,q)
+goals=[data.oMf[f].copy() for f in frames]
+box=seed['obj_xs']['green_box'][3]
+shift=np.array([0.46-box[0],0.33-box[1],0.0])
+for target in goals[2:]: target.translation=target.translation+shift
+box[:3]+=shift
+ref=q.copy()
+ref[:2]+=0.3*shift[:2]
+for _ in range(90):
+    pin.computeJointJacobians(model,data,q)
+    pin.updateFramePlacements(model,data)
+    J=np.vstack([pin.getFrameJacobian(model,data,f,pin.LOCAL) for f in frames])
+    e=np.concatenate([pin.log6(data.oMf[f].inverse()*g).vector.copy() for f,g in zip(frames,goals)])
+    if np.max(np.abs(e))<0.0005: break
+    dv=np.linalg.solve(J.T@J+0.001*np.eye(model.nv),J.T@e+0.001*pin.difference(model,q,ref))
+    q=pin.integrate(model,q,dv*min(0.75,0.12/max(1e-8,np.max(np.abs(dv)))))
+    q[7:]=np.clip(q[7:],model.lowerPositionLimit[7:]+1e-6,model.upperPositionLimit[7:]-1e-6)
+seed['robot_xs']['robot'][3,:model.nq]=q
+print('slide seed',box[:3], 'max frame error',np.max(np.abs(e)),flush=True)
+submit(p,kso=seed,warm='contacts',seconds=1.35,iterations=380,weights=scales)
+Python exit 0 after 0.6s (124=timeout)
+weight scaling def scale_weights(weights: Dict[str, Any], scale: Mapping[str, float]) -> Dict[str, Any]:
+    """Multiply named cost-weight entries in place and return *weights*.
+
+    A key may name a shared top-level entry (object / time weights) or a
+    per-robot entry under ``weights["robots"][robot_id]`` (e.g.
+    ``state_cost_W``); per-robot keys are scaled for every robot.
+    Unknown keys raise ``KeyError`` rather than silently doing nothing.
+    """
+    for key, factor in scale.items():
+        hit = False
+        if key in weights and key != "robots":
+            weights[key] = weights[key] * factor
+            hit = True
+        for robot_weights in weights.get("robots", {}).values():
+            if key in robot_weights:
+                robot_weights[key] = robot_weights[key] * factor
+                hit = True
+        if not hit:
+            raise KeyError(f"unknown TO cost weight {key!r}")
+    return weights
+
+weights {'robots': {'robot': {'state_cost_W': array([0.001, 0.001, 0.001, 0.1  , 0.1  , 0.001, 0.1  , 0.1  , 0.1  ,
+       0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  ,
+       0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  ,
+       0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.01 ,
+       0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 ,
+       0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 ,
+       0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 ,
+       0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.001, 0.001,
+       0.001, 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 ]), 'acc_cost_W': array([0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001,
+       0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001,
+       0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001,
+       0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001]), 'wrench': array([0.0001, 0.0001, 0.0001, 0.0001, 0.0001, 0.0001]), 'state_cost_We': array([1.e-03, 1.e-03, 1.e-03, 1.e-01, 1.e-01, 1.e-03, 1.e+01, 1.e+01,
+       1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01,
+       1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01,
+       1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01,
+       1.e+01, 1.e+01, 1.e+01, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00,
+       1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00,
+       1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00,
+       1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00,
+       1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e-01, 1.e-01,
+       1.e-01, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00])}}, 'time_scale_cost_W': array([10.]), 'object_state_cost_W': array([0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01,
+       0.01]), 'object_ctrl_cost_W': array([0.01  , 0.01  , 0.01  , 0.01  , 0.01  , 0.01  , 0.0001, 0.0001,
+       0.0001, 0.0001, 0.0001, 0.0001]), 'object_state_cost_We': array([0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 1.  , 1.  , 1.  , 1.  , 1.  ,
+       1.  ])}
+weight scale selection "unknown TO cost weight 'robots'"
+Queued 0000.json
+prior fields ['x0_dict', 'u0_dict', 'robot_xs', 'obj_xs', 'vdot_rob', 'rob_Ws', 'obj_Vdots', 'obj_Ws', 't_scale', 'torques', 'torque_limit', 'step_ts']
+prior green_box boundary xyz [[0.6, 0.35, 0.845], [0.6, 0.35, 0.845], [0.6, 0.35, 0.845], [0.596, 0.034, 1.122], [0.599, 0.035, 1.115]] final velocity [0.0, 0.0, 0.0, -0.0, 0.0, -0.0]
+prior white_box boundary xyz [[0.6, 0.035, 0.865], [0.6, 0.035, 0.865], [0.6, 0.035, 0.865], [0.6, 0.035, 0.865], [0.6, 0.035, 0.865]] final velocity [0.0, 0.0, 0.0, -0.0, 0.0, -0.0]
+prior yellow_box boundary xyz [[0.6, -0.35, 0.915], [0.6, -0.35, 0.915], [0.6, -0.35, 0.915], [0.6, -0.35, 0.915], [0.6, -0.35, 0.915]] final velocity [0.0, -0.0, 0.0, -0.0, 0.0, -0.0]
+slide seed [0.46       0.33       0.84501349] max frame error 0.10601086989387709
+Queued 0001.json
+
+
+Candidate 0000: {"accepted": false, "scene": "motiondisco.box_stacking", "stage": "TO", "start_unix": 1797920997.611975, "modes": 4, "discrete": true, "kso": {"passed": true, "max_violation": 0.006604448502243607, "seconds": 2.9991881430032663, "violations": []}, "to": {"status": 1, "fail_reason": "", "outer_iters": 550, "rescues": 17, "best_prim": 0.9544941104259976, "max_violation": 1.8353133098153194, "total_violation": 436.3208914771808, "cost": 592.7811253191276, "build_s": 10.435195922851562, "solve_s": 877.2157354354858, "seconds": 887.800440009989, "violations": [{"solver": "to", "mode": 1, "subject": "left_ee", "family": "friction", "value": 1.8353133098153194, "unit": "N", "sign": 1.0, "other": "green_box right", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "left_ee", "family": "friction", "value": 1.7961010096728884, "unit": "N", "sign": 1.0, "other": "green_box right", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 2, "subject": "robot", "family": "torque", "value": 1.5941248953979539, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 2, "subject": "robot", "family": "torque", "value": 1.578264376774925, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 3, "subject": "robot", "family": "torque", "value": 1.2420584584624663, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 3, "subject": "robot", "family": "torque", "value": 1.229714023456225, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "left_ee", "family": "friction", "value": 1.2170191187284516, "unit": "N", "sign": 1.0, "other": "green_box right", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "left_ee", "family": "friction", "value": 1.1853692474923392, "unit": "N", "sign": 1.0, "other": "green_box right", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "robot", "family": "torque", "value": 1.1532710019163517, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "left_ee", "family": "friction", "value": 1.1439572705313878, "unit": "N", "sign": 1.0, "other": "green_box right", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "left_ee", "family": "friction", "value": 1.1208033351395414, "unit": "N", "sign": 1.0, "other": "green_box right", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "left_ee", "family": "friction", "value": 1.0281209410845662, "unit": "N", "sign": 1.0, "other": "green_box right", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}], "passed": false}, "end_unix": 1797921888.6231952, "stderr": "<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}
+Candidate 0001: {"accepted": false, "scene": "motiondisco.box_stacking", "stage": "TO", "start_unix": 1797921889.7109854, "modes": 5, "discrete": true, "kso": {"passed": true, "max_violation": 0.007121674766482219, "seconds": 5.107420657004695, "violations": []}, "to": {"status": 1, "fail_reason": "", "outer_iters": 380, "rescues": 8, "best_prim": 0.43746766799959147, "max_violation": 12.286515292878153, "total_violation": 667.0166248388307, "cost": 705.7673320279093, "build_s": 10.387644290924072, "solve_s": 749.5688376426697, "seconds": 760.2110171670065, "violations": [{"solver": "to", "mode": 2, "subject": "green_box", "family": "sliding", "value": 12.286515292878153, "unit": "N", "sign": 1.0, "other": "table_short top", "raw": "obj_green_box_sliding_ctrl_eqs", "attempts": 1}, {"solver": "to", "mode": 2, "subject": "green_box", "family": "sliding", "value": 7.23698684197717, "unit": "N", "sign": 1.0, "other": "table_short top", "raw": "obj_green_box_sliding_ctrl_eqs", "attempts": 1}, {"solver": "to", "mode": 2, "subject": "green_box", "family": "sliding", "value": 6.483119865329841, "unit": "N", "sign": 1.0, "other": "table_short top", "raw": "obj_green_box_sliding_ctrl_eqs", "attempts": 1}, {"solver": "to", "mode": 2, "subject": "green_box", "family": "sliding", "value": 4.313740171785542, "unit": "N", "sign": 1.0, "other": "table_short top", "raw": "obj_green_box_sliding_ctrl_eqs", "attempts": 1}, {"solver": "to", "mode": 2, "subject": "green_box", "family": "sliding", "value": 2.4695463342439536, "unit": "N", "sign": 1.0, "other": "table_short top", "raw": "obj_green_box_sliding_ctrl_eqs", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "left_ee", "family": "friction", "value": 2.378002652423426, "unit": "N", "sign": 1.0, "other": "green_box right", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 2, "subject": "green_box", "family": "sliding", "value": 1.7153229216608439, "unit": "N", "sign": 1.0, "other": "table_short top", "raw": "obj_green_box_sliding_ctrl_eqs", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "left_ee", "family": "friction", "value": 1.5899824764238275, "unit": "N", "sign": 1.0, "other": "green_box right", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "left_ee", "family": "friction", "value": 1.1183559689444387, "unit": "N", "sign": 1.0, "other": "green_box right", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "left_ee", "family": "friction", "value": 0.9784590898846233, "unit": "N", "sign": 1.0, "other": "green_box right", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 4, "subject": "robot", "family": "torque", "value": 0.9685682274691771, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 4, "subject": "robot", "family": "torque", "value": 0.9667667833290778, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}], "passed": false}, "end_unix": 1797922655.3415868, "stderr": "<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}
+
+Turn 7: The four-mode trajectory already places the green box near the white box’s center with negligible final speed. Test a three-mode transfer that grasps at lift-off and releases at touchdown. Compare a seed taken from the previous trajectory with a fresh contact-force initialization, giving the latter more time for the reach and lift.
+from lab import *
+import numpy as np
+import pinocchio as pin
+import inspect
+import to_segments, to_eval
+
+p=get_initial_mode()
+append_mode(p,left_ee=(11,1),right_ee=(9,1),green_box=())
+append_mode(p,left_ee=(),right_ee=(),green_box=(6,14,1))
+kin=previous(3,1,'ik')
+prior=previous(3,1,'best')
+# Keep the approach, carry and released intervals from the four-mode trajectory.
+rows=[0,2,3]
+seed={g:{name:np.asarray(v)[rows].copy() for name,v in kin[g].items()} for g in ('robot_xs','obj_xs')}
+submit(p,kso=seed,warm='contacts',seconds=2.4,iterations=440,weights={'state_cost_We':0.06,'state_cost_W':0.3,'wrench':0.5})
+
+model=task.scene.robots['robot'].pin_model
+data=model.createData()
+robot=np.asarray(prior['robot_xs']['robot'])
+for i in [0,20,40,60,80]:
+    pin.framesForwardKinematics(model,data,robot[i,:model.nq])
+    print('boundary',i,'hands',[data.oMf[model.getFrameId(s+'_ee')].translation.round(3).tolist() for s in ('left','right')],'box',np.asarray(prior['obj_xs']['green_box'])[i,:3].round(3).tolist(),flush=True)
+print('warm start reader',inspect.getsource(to_segments.warm_start_dicts),flush=True)
+print('original timing',np.asarray(prior['step_ts']).reshape(-1)[::10],flush=True)
+# Retain the end of the stationary grasp as the initial state of the carry.
+# The removed interval may have changed posture, so blend its displacement into the approach.
+keep_x=np.r_[np.arange(20),np.arange(40,81)]
+keep_u=np.r_[np.arange(20),np.arange(40,80)]
+def crop(v):
+    if isinstance(v,dict): return {k:crop(a) for k,a in v.items()}
+    a=np.asarray(v)
+    if a.ndim and len(a)==81: return a[keep_x].copy()
+    if a.ndim and len(a)==80: return a[keep_u].copy()
+    return v
+short=crop(prior)
+q20=robot[20,:model.nq].copy()
+q40=robot[40,:model.nq].copy()
+delta=pin.difference(model,q20,q40)
+print('removed grasp configuration displacement',round(float(np.linalg.norm(delta)),4),flush=True)
+for i in range(1,20):
+    t=i/20.
+    a=t*t*(3-2*t)
+    short['robot_xs']['robot'][i,:model.nq]=pin.integrate(model,robot[i,:model.nq],a*delta)
+# Keep the solver's native state dictionary consistent with the physical arrays where shapes match.
+if isinstance(short.get('x0_dict'),dict):
+    bucket=short['x0_dict'].get('robots',{})
+    if 'robot' in bucket and np.shape(bucket['robot'])==np.shape(short['robot_xs']['robot']):
+        bucket['robot']=short['robot_xs']['robot'].copy()
+submit(p,kso=seed,to=short,seconds=1.6,iterations=400,weights={'state_cost_We':0.1,'state_cost_W':0.4})
+slide=previous(6,1,'ik')
+print('solved sliding trial green xyz',np.asarray(slide['obj_xs']['green_box'])[:,:3].round(3).tolist(),flush=True)
+print('wrench shapes',{k:np.shape(v) if not isinstance(v,dict) else {j:np.shape(z) for j,z in v.items()} for k,v in prior['rob_Ws'].items()},flush=True)
+
+Python exit 0 after 0.6s (124=timeout)
+Queued 0000.json
+boundary 0 hands [[0.241, 0.149, 0.87], [0.241, -0.149, 0.87]] box [0.6, 0.35, 0.845]
+boundary 20 hands [[0.55, 0.244, 0.802], [0.555, 0.448, 0.9]] box [0.6, 0.35, 0.845]
+boundary 40 hands [[0.55, 0.252, 0.801], [0.556, 0.445, 0.902]] box [0.6, 0.35, 0.845]
+boundary 60 hands [[0.547, -0.06, 1.075], [0.55, 0.127, 1.176]] box [0.596, 0.034, 1.122]
+boundary 80 hands [[0.124, 0.187, 1.028], [0.096, -0.217, 1.013]] box [0.599, 0.035, 1.115]
+warm start reader def warm_start_dicts(results: Mapping[str, Any]) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """moto's warm-start layout from a results dict (copies)."""
+    x0 = {"robots": {r: np.array(x, float) for r, x in results["robot_xs"].items()},
+          "objects": {o: np.array(x, float) for o, x in results.get("obj_xs", {}).items()}}
+    u0 = {"robots": {r: {"acceleration": np.array(results["vdot_rob"][r], float),
+                         "wrenches": {p: np.array(w, float) for p, w in results["rob_Ws"][r].items()}}
+                     for r in results["robot_xs"]},
+          "objects": {o: np.hstack([np.asarray(results["obj_Vdots"][o], float),
+                                    np.asarray(results["obj_Ws"][o], float)])
+                      for o in results.get("obj_xs", {})},
+          "t_scale": np.array(results["t_scale"], float).reshape(-1)}
+    return x0, u0
+
+original timing [0.10786343 0.08566471 0.00825916 0.0809374  0.16072456 0.08529908
+ 0.00817938 0.0833688 ]
+removed grasp configuration displacement 0.3309
+Queued 0001.json
+solved sliding trial green xyz [[0.6, 0.35, 0.845], [0.6, 0.35, 0.845], [0.6, 0.35, 0.845], [0.462, 0.336, 0.845], [0.571, 0.066, 1.115]]
+wrench shapes {'robot': {'left_sole': (80, 6), 'right_sole': (80, 6), 'left_ee': (80, 6), 'right_ee': (80, 6)}}
+
+
+Candidate 0000: {"accepted": false, "scene": "motiondisco.box_stacking", "stage": "TO", "start_unix": 1797922690.5008433, "modes": 3, "discrete": true, "kso": {"passed": true, "max_violation": 0.00477604775518861, "seconds": 3.83897860799334, "violations": []}, "to": {"status": 1, "fail_reason": "", "outer_iters": 440, "rescues": 1, "best_prim": 2.754540511376007, "max_violation": 7.461078529348356, "total_violation": 425.1369813547009, "cost": 765.72362851361, "build_s": 10.361618280410767, "solve_s": 507.094895362854, "seconds": 517.6279276749992, "violations": [{"solver": "to", "mode": 0, "subject": "left_sole", "family": "friction", "value": 7.461078529348356, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "right_sole", "family": "friction", "value": 7.03917429729745, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "robot", "family": "torque", "value": 6.314652120480275, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "robot", "family": "torque", "value": 6.2872327899641505, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 0, "subject": "robot", "family": "torque", "value": 5.547462206716105, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 0, "subject": "robot", "family": "torque", "value": 5.498047499653879, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 0, "subject": "left_sole", "family": "friction", "value": 5.267633939165577, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "right_sole", "family": "friction", "value": 4.891685012117506, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "robot", "family": "torque", "value": 4.58762849759826, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "robot", "family": "torque", "value": 4.507821719807652, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 0, "subject": "right_sole", "family": "friction", "value": 4.123578598112275, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "robot", "family": "torque", "value": 4.099882866655051, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}], "passed": false}, "end_unix": 1797923212.3649704, "stderr": "<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}
+Candidate 0001: {"accepted": false, "scene": "motiondisco.box_stacking", "stage": "TO", "start_unix": 1797923213.839967, "modes": 3, "discrete": true, "kso": {"passed": true, "max_violation": 0.00477604775518861, "seconds": 3.542424265004229, "violations": []}, "to": {"status": 1, "fail_reason": "", "outer_iters": 400, "rescues": 2, "best_prim": 2.206041145692403, "max_violation": 6.121935378154376, "total_violation": 446.2730533942312, "cost": 839.2804454143281, "build_s": 10.311727523803711, "solve_s": 408.29662704467773, "seconds": 418.8976650729892, "violations": [{"solver": "to", "mode": 1, "subject": "robot", "family": "torque", "value": 6.121935378154376, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "robot", "family": "torque", "value": 5.982737273720076, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "robot", "family": "torque", "value": 4.022360177319115, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "robot", "family": "torque", "value": 3.8857425568795207, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 2, "subject": "robot", "family": "torque", "value": 3.3571412685793263, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 2, "subject": "robot", "family": "torque", "value": 3.332917076822312, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "left_sole", "family": "friction", "value": 3.0002827040223963, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 0, "subject": "robot", "family": "torque", "value": 2.9186871480377476, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 0, "subject": "robot", "family": "torque", "value": 2.8411471627541403, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 0, "subject": "robot", "family": "torque", "value": 2.706150785601274, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 0, "subject": "robot", "family": "torque", "value": 2.6821791792418637, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "robot", "family": "torque", "value": 2.552134504370997, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}], "passed": false}, "end_unix": 1797923636.9050794, "stderr": "<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}

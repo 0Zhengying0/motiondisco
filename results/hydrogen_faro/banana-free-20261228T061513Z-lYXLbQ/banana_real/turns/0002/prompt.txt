@@ -1,0 +1,238 @@
+You are Gemini Hydrogen High running an independent FARO robot motion experiment for ONE scene. Find the first physically valid motion as soon as possible. You control the entire strategy. Use any algorithm, code, number of modes, direct FARO calls, trajectory construction, optimization, geometric reasoning, sampling, intermediate tasks or batch experiments. There is no search tree, edit template, parent plan, proposal score, or generation budget. Use your own previous numerical results. Do not look up or copy archived solutions. Keep solving until independent acceptance or deadline. Avoid spending all your time on diagnosis. Submit promising candidates promptly. A solver failure is data, not a reason to stop.
+
+Each reply contains three strings. "strategy" is a concise public experiment rationale (hypothesis, intended change, evidence, expected effect). "note" is a concise updated lab notebook for the next turn including useful files, observations and next steps. "code" is executable Python, no Markdown. The controller runs it immediately in an isolated persistent /lab, with fresh Python each turn, FARO, NumPy, Pinocchio, MuJoCo and compilers. Use print for observations. Save programs/data in /lab for later. You may inspect installed source with inspect, run subprocesses locally or invoke FARO directly. No network. You get recent code, notes, reports and tails of stdout and stderr. Older actions, full logs, plans, metrics and trusted results are available under /history/0001/, /history/0002/, etc. Your current code is /action.py. Do not modify the benchmark, the verifier, scene physics, goals or start state for acceptance.
+
+Optional convenience API (inspect lab.py for implementation):
+from lab import *  # task, hard (TO hard goals), get_initial_mode, append_mode, walk, probe, optimize, submit, previous
+p=get_initial_mode()  # dict of channel -> list of tuples, includes original first mode
+append_mode(p, left_sole=())  # in place; other channels persist
+walk(p, n_steps)  # in place; alternating same-surface steps, right first, ends in double support
+Each row of faces is [global_id, local_id, face_name]. Limb entries are (global_id, type); movable-object contacts are (own_local_id, supporting_global_id, type); () means free. 1 sticks, 2 slides where supported. Insert free intervals for contact changes as required by FARO. Keep the original initial mode. Only channels listed in discrete_goal are prescribed at the end.
+ok, kin, metrics, solver = probe(p, kso=None, terminal=True, solver=None) runs KSO for the whole plan or a subproblem. Reuse solver for the same horizon and terminal setting. kin is a FARO result dict, metrics['max_violation'] is diagnostic. optimize(p,kin,...) returns (attempt, info, prob) for exploratory TO. Large TO calls can be slow. You may write your own search loop and use lower-level FARO APIs without these helpers. Strategy is up to you.
+
+To request independent validation, call submit(p) in your Python program. Each call queues a candidate after this action finishes. You may queue multiple candidates in priority order, including ones whose solver calls you have not run yourself. Each is solved from scratch or with your numeric seeds, first KSO then whole-trajectory TO then physics. You can avoid duplicate work by submitting directly. Only independently validated results count. If you solved a motion yourself, submit(p,kso=kin,to=attempt.results) to initialize the independent solvers. No need to wait or poll in Python. Queue order 0000,0001,... within a turn.
+submit(p, kso=None, to=None, warm='pose', seconds=1., presolve=None, iterations=300, hard_to=True, weights=None). kso is an optional FARO result dict with robot_xs and obj_xs mapping names to physical keyframe arrays (xyz,quat xyzw,joints). to is an optional full FARO TO results dict with states and controls, used to warm start. Both are resampled in time. Supply finite numbers. warm: 'pose', 'contacts', 'velocities', or 'cold'. seconds is nominal duration per mode. Default presolve is 0 for seeded TO, native for cold. hard_to=False keeps the scene's native TO goal setting; final target checks always apply. weights scales positive named objective weights. previous(turn, candidate=0, stage='ik') loads a previous independent solver result dict; stage 'to' or 'best' for TO where available. Example /history/0002/0000/report.json contains solver diagnostics and timings. Check available files.
+
+Acceptance: identical true initial robot/object state, all discrete goal contacts, KSO with native goal and max violation <=0.01, independent TO status 0 and max violation <=0.05, 20 intervals per mode, each target component within its scene tolerance plus TO solver slack 0.05, and trajectory_check physical tests (dynamics, power, joints, friction, contact gap and slip <=2 cm, MuJoCo replay penetration <=3 cm). For box_stacking there is no position target: require at least two boxes in a released stack on the table with increased top height, bottom-to-top supporting contacts, centers supported, surfaces aligned and touching within 2 cm, each stack member's final speed <=0.05 m/s. Higher is better.
+
+Stop on the first independent full TO pass. Replay is reported separately.
+Scene (SI units)
+{"scene": "motiondisco.banana_real", "task": "Reach and grasp the banana.", "bodies": {"floor": {"xyz_quat": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0], "movable": false, "half_extents": [5.0, 3.5], "mass": null}, "table_short": {"xyz_quat": [1.0, 0.0, 0.365, 0.0, 0.0, 0.0, 1.0], "movable": false, "half_extents": [0.35, 0.7, 0.365], "mass": null}, "banana": {"xyz_quat": [1.0, 0.0, 2.5, 0.0, 0.0, 0.0, 1.0], "movable": false, "half_extents": [0.03, 0.03, 0.075], "mass": null}, "crate": {"xyz_quat": [0.4, 0.0, 0.15, 0.0, 0.0, 0.0, 1.0], "movable": true, "half_extents": [0.15, 0.2, 0.15], "mass": 2.078}}, "faces": {"floor": [[1, 1, "surface"]], "table_short": [[2, 1, "top"], [3, 2, "left"], [4, 3, "front"], [5, 4, "right"], [6, 5, "back"], [7, 6, "bottom"]], "banana": [[8, 1, "top"], [9, 2, "left"], [10, 3, "front"], [11, 4, "right"], [12, 5, "back"], [13, 6, "bottom"]], "crate": [[14, 1, "top"], [15, 2, "left"], [16, 3, "front"], [17, 4, "right"], [18, 5, "back"], [19, 6, "bottom"]]}, "initial": {"left_sole": [[1, 1]], "right_sole": [[1, 1]], "left_ee": [[]], "right_ee": [[]], "crate": [[6, 1, 1]]}, "robot_initial_q": [0.0, 0.0, 0.7746849933798136, 0.0, 0.0, 0.0, 1.0, -0.15, 0.0, 0.0, 0.45, -0.3, 0.0, -0.15, 0.0, 0.0, 0.45, -0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "discrete_goal": {"left_ee": [9, 1], "right_ee": [11, 1]}, "final_targets": {"robot": {"xyz": [0.988, 0.0, 1.82], "tolerance": [0.0, 0.0, 0.0]}}, "native_kso": "hard", "native_to": "off"}
+Turn 2. About 27968 seconds remain, including model and solver runtime.
+Recent experiment notes
+Turn 1: Turn 1: Inspecting lab.py, task structure, robot kinematics/joint limits, and FARO setup for motiondisco.banana_real. Next turn: design contact mode sequence based on robot reach/step limits and probe KSO.
+Recent actions and observations, oldest to newest
+
+Turn 1: Inspect lab.py, the task object, and FARO robot/scene properties first to determine exact API behavior, contact rules, and robot kinematic capabilities (leg reach, arm reach, crate grasping/stepping constraints) before building and probing candidate contact plans.
+import inspect
+import json
+import os
+import lab
+from lab import *
+
+print("=== LAB.PY SOURCE ===")
+print(inspect.getsource(lab))
+
+print("\n=== TASK DETAILS ===")
+print("type(task):", type(task))
+print("dir(task):", [a for a in dir(task) if not a.startswith("_")])
+try:
+    for k in dir(task):
+        if not k.startswith("_") and not callable(getattr(task, k)):
+            v = getattr(task, k)
+            s = repr(v)
+            if len(s) > 400:
+                s = s[:400] + "..."
+            print(f"  task.{k} = {s}")
+except Exception as e:
+    print("task inspect error:", e)
+
+print("\n=== INITIAL MODE ===")
+p0 = get_initial_mode()
+print("p0:", p0)
+
+print("\n=== FILES IN /lab ===")
+print(os.listdir("/lab") if os.path.exists("/lab") else "no /lab")
+
+print("\n=== ROBOT / FARO INSPECTION ===")
+try:
+    import faro
+    print("faro file:", faro.__file__)
+except Exception as e:
+    print("faro import err:", e)
+
+try:
+    scene = getattr(task, "scene", None) or getattr(lab, "scene", None)
+    print("scene:", type(scene), dir(scene) if scene else None)
+except Exception as e:
+    print("scene err:", e)
+
+Python exit 0 after 0.5s (124=timeout)
+=== LAB.PY SOURCE ===
+"""Astra's optional FARO helpers. No search policy or program templates."""
+from dataclasses import replace
+import json
+import os
+from pathlib import Path
+import numpy as np
+from _task_loader import load_task, scene_faces, to_faro_plan
+from env import append_mode, walk, get_initial_mode
+from shinka.performance import event
+
+task = load_task()
+goal = task.terminal_goal
+hard = replace(task, terminal_goal=replace(goal, to="hard")) if goal else task
+
+
+def brief():
+    bodies = {}
+    for states in (task.resolved_state.fixed_env_objects, task.resolved_state.env_objects):
+        for name, state in states.items():
+            body = task.scene.objects[name]
+            bodies[name] = dict(xyz_quat=np.round(state.q, 6).tolist(),
+                                movable=name in task.scene.env_objects,
+                                half_extents=getattr(body, "half_extents", None),
+                                mass=getattr(body, "mass", None))
+    targets = {}
+    if goal:
+        for name, target in {**(goal.robots or {}), **(goal.objects or {})}.items():
+            targets[name] = dict(xyz=target.xyz, tolerance=target.tolerance("to"))
+    return dict(scene=task.scene.name, task=task.description, bodies=bodies,
+                faces=scene_faces(task.scene), initial=get_initial_mode(),
+                robot_initial_q=task.resolved_state.robots[task.robot_id].q,
+                discrete_goal=task.discrete_goal, final_targets=targets,
+                native_kso=getattr(goal, "kso", None), native_to=getattr(goal, "to", None))
+
+
+def encode(a):
+    if isinstance(a, (np.ndarray, np.generic)):
+        return a.tolist()
+    raise TypeError(type(a).__name__)
+
+
+def submit(plan, *, kso=None, to=None, warm="pose", seconds=1., presolve=None,
+           iterations=300, hard_to=True, weights=None):
+    """Queue for independent solution & certification after this action.
+    kso/to are optional FARO get_results() dicts for initialisation only.
+    """
+    folder = Path(os.environ["ASTRA_OUTBOX"])
+    path = folder / f"{len(list(folder.glob('*.json'))):04d}.json"
+    # Keep only numeric state/control blocks, excluding solver-specific keys.
+    states = ("robot_xs", "obj_xs")
+    controls = ("vdot_rob", "rob_Ws", "obj_Vdots", "obj_Ws", "t_scale")
+    if kso is not None:
+        kso = {key: kso.get(key, {}) for key in states}
+    if to is not None:
+        to = {key: to.get(key, {}) for key in states+controls}
+    req = dict(plan=plan, kso=kso, to=to, warm=warm, seconds=seconds,
+               presolve=presolve, iterations=iterations, hard_to=hard_to, weights=weights)
+    path.write_text(json.dumps(req, default=encode, allow_nan=False))
+    print("Queued", path.name, flush=True)
+
+
+def previous(turn, candidate=0, stage="ik"):
+    """Read trusted solver results, including unsuccessful attempts, in the lab."""
+    import pickle
+    path = Path("/history") / f"{turn:04d}" / f"{candidate:04d}" / (stage + "_run.pkl")
+    with path.open("rb") as f:
+        return pickle.load(f)["results"]
+
+
+def reference(data, n, terminal):
+    if data is None:
+        return None
+    size = len(data["robot_xs"][task.robot_id])
+    return ((data, ([0, n - 1 + int(terminal)], [0, size - 1])), n)
+
+
+def probe(plan, kso=None, terminal=True, solver=None):
+    """Run full-length FARO KSO. Returns ok, results, metrics, solver. Can reuse solver at same horizon."""
+    import ik_eval
+    n = len(next(iter(plan.values())))
+    event("probe_start", plan=json.loads(json.dumps(plan, default=encode)), seed=kso is not None,
+          terminal=terminal, reuse=solver is not None)
+    target = goal if terminal else None
+    solver = solver or ik_eval._make_kso_task(task, target, n)
+    ref = reference(kso, n, solver.has_terminal_goal)
+    cost = ik_eval._solve_kso(solver, to_faro_plan(task.scene, plan), None, reference=ref)
+    metrics = solver.get_performance_metrics()
+    event("probe_result", max_violation=float(metrics["max_violation"]))
+    return (cost is not False and float(metrics["max_violation"]) <= 0.01,
+            solver.get_results(), metrics, solver)
+
+
+def optimize(plan, kin, *, to=None, warm="pose", seconds=1., presolve=None,
+             iterations=300, hard_to=True, weights=None, configure=None):
+    """Full FARO TO. Optional initial trajectories are resampled with the original start pinned."""
+    import to_eval
+    import route_reuse
+    event("optimize_start", plan=json.loads(json.dumps(plan, default=encode)), warm=warm,
+          to_guess=to is not None, hard_to=hard_to, mode_seconds=seconds, iterations=iterations)
+    if warm not in ("pose", "contacts", "velocities", "cold"):
+        raise ValueError("warm must be pose, contacts, velocities or cold")
+    if presolve is None and (to is not None or warm != "cold"):
+        presolve = 0
+    prob = to_eval._build_problem(hard if hard_to else task, plan, nodes_per_mode=20,
+                                  time_per_mode=float(seconds), presolve=presolve, weight_scale=weights)
+    if configure is not None:
+        configure(prob)
+    guess = None
+    if to is not None:
+        n = prob.num_modes
+        guess = route_reuse.to_guess(prob, (to, ([0, n], [0, n])))
+    original = to_eval.TO_WARM_START
+    try:
+        to_eval.TO_WARM_START = warm
+        solved = to_eval._solve_problem(prob, guess=guess, max_iters=int(iterations),
+                                        kso_results=None if warm == "cold" else kin, force_seed=True)
+        event("optimize_result", status=solved.status, max_violation=solved.max_violation,
+              iterations=solved.outer_iters)
+        return to_eval._finalize(prob, solved), solved, prob
+    finally:
+        to_eval.TO_WARM_START = original
+
+
+if __name__ == "__main__":
+    print(json.dumps(brief(), default=encode, allow_nan=False))
+
+
+=== TASK DETAILS ===
+type(task): <class '_task_loader.TaskContext'>
+dir(task): ['description', 'discrete_goal', 'discrete_goal_name', 'goal_offset', 'ic_name', 'outcome_scorer', 'outcome_scorer_name', 'resolved_state', 'robot_id', 'scene', 'scene_name', 'terminal_goal', 'terminal_goal_name']
+  task.description = 'Reach and grasp the banana.'
+  task.discrete_goal = {'left_ee': (9, 1), 'right_ee': (11, 1)}
+  task.discrete_goal_name = 'grasp_banana'
+  task.goal_offset = None
+  task.ic_name = 'default'
+  task.outcome_scorer_name = 'robot_base_while_grasping'
+  task.resolved_state = ResolvedSceneState(robots={'robot': ResolvedRobotState(q=array([ 0.        ,  0.        ,  0.77468499,  0.        ,  0.        ,
+        0.        ,  1.        , -0.15      ,  0.        ,  0.        ,
+        0.45      , -0.3       ,  0.        , -0.15      ,  0.        ,
+        0.        ,  0.45      , -0.3       ,  0.        ,  0.        ,
+        0.        ,  0.        ,  0.        ,  0.      ...
+  task.robot_id = 'robot'
+  task.scene = Scene(name='motiondisco.banana_real', robots=mappingproxy({'robot': RobotConfig(name='g1', pin_model=Nb joints = 31 (nq=36,nv=35)
+  Joint 0 universe: parent=0
+  Joint 1 floating_base_joint: parent=0
+  Joint 2 left_hip_pitch_joint: parent=1
+  Joint 3 left_hip_roll_joint: parent=2
+  Joint 4 left_hip_yaw_joint: parent=3
+  Joint 5 left_knee_joint: parent=4
+  Joint 6 left_ankle_pitch_joint: parent=5
+  ...
+  task.scene_name = 'motiondisco.banana_real'
+  task.terminal_goal = TerminalGoal(kso='hard', to='off', robots={'robot': PositionTarget(kso_weights=GoalWeights(position=0.01, rotation=0.01, joints=0.01), to_weights=GoalWeights(position=1.0, rotation=1.0, joints=1.0), kso_tolerance=GoalTolerances(position=0.0, rotation=0.0, joints=0.0), to_tolerance=GoalTolerances(position=0.0, rotation=0.0, joints=0.0), xyz=array([0.988, 0.   , 1.82 ]))}, objects={}, score_weight=1...
+  task.terminal_goal_name = 'robot_base_while_grasping'
+
+=== INITIAL MODE ===
+p0: {'left_sole': [(1, 1)], 'right_sole': [(1, 1)], 'left_ee': [()], 'right_ee': [()], 'crate': [(6, 1, 1)]}
+
+=== FILES IN /lab ===
+['moto_gen']
+
+=== ROBOT / FARO INSPECTION ===
+faro file: /scratch/slurm/54822132/free-faro.YEJADq/src/submodules/faro/src/faro/__init__.py
+scene: <class 'faro.configs.scene.Scene'> ['__annotations__', '__class__', '__dataclass_fields__', '__dataclass_params__', '__delattr__', '__dict__', '__dir__', '__doc__', '__eq__', '__format__', '__ge__', '__getattribute__', '__getstate__', '__gt__', '__hash__', '__init__', '__init_subclass__', '__le__', '__lt__', '__match_args__', '__module__', '__ne__', '__new__', '__post_init__', '__reduce__', '__reduce_ex__', '__repr__', '__setattr__', '__sizeof__', '__str__', '__subclasshook__', '__weakref__', '_local_face', 'active_patches', 'collision_rules', 'contact_mode', 'ee_feature_id', 'env_obj_order', 'env_objects', 'face_id', 'faces', 'features', 'fixed_env_objects', 'get_scene_definition', 'include_robot_ees', 'name', 'objects', 'print_scene_info', 'resolve', 'resolve_objects', 'robot_interfaces', 'robots', 'total_env_features']
+
+
+Full turn: /history/0001/ (feedback.txt and per-candidate files).

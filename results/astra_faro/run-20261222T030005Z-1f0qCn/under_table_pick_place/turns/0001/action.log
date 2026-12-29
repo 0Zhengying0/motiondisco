@@ -1,0 +1,83 @@
+def walk(plan: Dict[str, List[Tuple]], n_steps: int) -> None:
+    """
+    Append a standard alternating-foot walking pattern of ``n_steps``
+    steps to ``plan``, ending in double support. Mutates ``plan`` in
+    place.
+
+    Pattern (n_steps = 4 example, soles only; non-sole channels
+    inherit, so an active grasp / carried object persist through
+    walking)::
+
+        left_sole:  (1,1), (),    (1,1), (),    (1,1)
+        right_sole: (),    (1,1), (),    (1,1), (1,1)
+
+    The right foot lifts first; the two soles alternate single-support
+    with no intermediate double-support modes; the final appended mode
+    is double support on the same support env_ids the feet had before
+    walk was called. ``n_steps`` steps appends ``n_steps + 1`` modes.
+    Calling with ``n_steps <= 0`` is a no-op.
+
+    The feet stay on the support surfaces they were already on — IK
+    and TO decide the actual xy displacement. To change support
+    surfaces (step up onto a box, step down to the floor), use
+    ``append_mode`` directly.
+    """
+    if n_steps <= 0:
+        return
+    if "left_sole" not in plan or "right_sole" not in plan:
+        raise ValueError(
+            "walk requires 'left_sole' and 'right_sole' channels in plan"
+        )
+    last_left = plan["left_sole"][-1]
+    last_right = plan["right_sole"][-1]
+    for i in range(n_steps):
+        if i % 2 == 0:
+            append_mode(plan, left_sole=last_left, right_sole=())
+        else:
+            append_mode(plan, left_sole=(), right_sole=last_right)
+    append_mode(plan, left_sole=last_left, right_sole=last_right)
+ def append_mode(plan: Dict[str, List[Tuple]], **channel_updates) -> None:
+    """
+    Append exactly one new mode to ``plan``. Any channel not mentioned
+    in ``channel_updates`` keeps its previous value (inheritance), so
+    grasps and object-carry states persist automatically.
+
+    Mutates ``plan`` in place. ``plan`` must already contain at least
+    one mode (start from ``get_initial_mode()``). Updates that name a
+    channel not present in ``plan`` raise ``ValueError``.
+    """
+    if not plan or not next(iter(plan.values()), None):
+        raise ValueError(
+            "plan must contain the initial mode before append_mode "
+            "(seed it with get_initial_mode())"
+        )
+    unknown = set(channel_updates) - set(plan)
+    if unknown:
+        raise ValueError(
+            f"append_mode got unknown channel(s): {sorted(unknown)}; "
+            f"known channels: {sorted(plan)}"
+        )
+    for ch, seq in plan.items():
+        seq.append(channel_updates.get(ch, seq[-1]))
+ def submit(plan, *, kso=None, to=None, warm="pose", seconds=1., presolve=None,
+           iterations=300, hard_to=True, weights=None):
+    """Queue for independent solution & certification after this action.
+    kso/to are optional FARO get_results() dicts for initialisation only.
+    """
+    folder = Path(os.environ["ASTRA_OUTBOX"])
+    path = folder / f"{len(list(folder.glob('*.json'))):04d}.json"
+    # Keep only numeric state/control blocks, excluding solver-specific keys.
+    states = ("robot_xs", "obj_xs")
+    controls = ("vdot_rob", "rob_Ws", "obj_Vdots", "obj_Ws", "t_scale")
+    if kso is not None:
+        kso = {key: kso.get(key, {}) for key in states}
+    if to is not None:
+        to = {key: to.get(key, {}) for key in states+controls}
+    req = dict(plan=plan, kso=kso, to=to, warm=warm, seconds=seconds,
+               presolve=presolve, iterations=iterations, hard_to=hard_to, weights=weights)
+    path.write_text(json.dumps(req, default=encode, allow_nan=False))
+    print("Queued", path.name, flush=True)
+
+Queued 0000.json
+Queued 0001.json
+submitted

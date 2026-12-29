@@ -1,0 +1,53 @@
+weight scaling def scale_weights(weights: Dict[str, Any], scale: Mapping[str, float]) -> Dict[str, Any]:
+    """Multiply named cost-weight entries in place and return *weights*.
+
+    A key may name a shared top-level entry (object / time weights) or a
+    per-robot entry under ``weights["robots"][robot_id]`` (e.g.
+    ``state_cost_W``); per-robot keys are scaled for every robot.
+    Unknown keys raise ``KeyError`` rather than silently doing nothing.
+    """
+    for key, factor in scale.items():
+        hit = False
+        if key in weights and key != "robots":
+            weights[key] = weights[key] * factor
+            hit = True
+        for robot_weights in weights.get("robots", {}).values():
+            if key in robot_weights:
+                robot_weights[key] = robot_weights[key] * factor
+                hit = True
+        if not hit:
+            raise KeyError(f"unknown TO cost weight {key!r}")
+    return weights
+
+weights {'robots': {'robot': {'state_cost_W': array([0.001, 0.001, 0.001, 0.1  , 0.1  , 0.001, 0.1  , 0.1  , 0.1  ,
+       0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  ,
+       0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  ,
+       0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.01 ,
+       0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 ,
+       0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 ,
+       0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 ,
+       0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.001, 0.001,
+       0.001, 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 ]), 'acc_cost_W': array([0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001,
+       0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001,
+       0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001,
+       0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001]), 'wrench': array([0.0001, 0.0001, 0.0001, 0.0001, 0.0001, 0.0001]), 'state_cost_We': array([1.e-03, 1.e-03, 1.e-03, 1.e-01, 1.e-01, 1.e-03, 1.e+01, 1.e+01,
+       1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01,
+       1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01,
+       1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01,
+       1.e+01, 1.e+01, 1.e+01, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00,
+       1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00,
+       1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00,
+       1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00,
+       1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e-01, 1.e-01,
+       1.e-01, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00])}}, 'time_scale_cost_W': array([10.]), 'object_state_cost_W': array([0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01,
+       0.01]), 'object_ctrl_cost_W': array([0.01  , 0.01  , 0.01  , 0.01  , 0.01  , 0.01  , 0.0001, 0.0001,
+       0.0001, 0.0001, 0.0001, 0.0001]), 'object_state_cost_We': array([0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 1.  , 1.  , 1.  , 1.  , 1.  ,
+       1.  ])}
+weight scale selection "unknown TO cost weight 'robots'"
+Queued 0000.json
+prior fields ['x0_dict', 'u0_dict', 'robot_xs', 'obj_xs', 'vdot_rob', 'rob_Ws', 'obj_Vdots', 'obj_Ws', 't_scale', 'torques', 'torque_limit', 'step_ts']
+prior green_box boundary xyz [[0.6, 0.35, 0.845], [0.6, 0.35, 0.845], [0.6, 0.35, 0.845], [0.596, 0.034, 1.122], [0.599, 0.035, 1.115]] final velocity [0.0, 0.0, 0.0, -0.0, 0.0, -0.0]
+prior white_box boundary xyz [[0.6, 0.035, 0.865], [0.6, 0.035, 0.865], [0.6, 0.035, 0.865], [0.6, 0.035, 0.865], [0.6, 0.035, 0.865]] final velocity [0.0, 0.0, 0.0, -0.0, 0.0, -0.0]
+prior yellow_box boundary xyz [[0.6, -0.35, 0.915], [0.6, -0.35, 0.915], [0.6, -0.35, 0.915], [0.6, -0.35, 0.915], [0.6, -0.35, 0.915]] final velocity [0.0, -0.0, 0.0, -0.0, 0.0, -0.0]
+slide seed [0.46       0.33       0.84501349] max frame error 0.10601086989387709
+Queued 0001.json

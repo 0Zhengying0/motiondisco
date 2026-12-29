@@ -1,0 +1,80 @@
+Python exit 0 after 0.6s (124=timeout)
+Queued 0000.json
+Queued 0001.json
+def walk(plan: Dict[str, List[Tuple]], n_steps: int) -> None:
+    """
+    Append a standard alternating-foot walking pattern of ``n_steps``
+    steps to ``plan``, ending in double support. Mutates ``plan`` in
+    place.
+
+    Pattern (n_steps = 4 example, soles only; non-sole channels
+    inherit, so an active grasp / carried object persist through
+    walking)::
+
+        left_sole:  (1,1), (),    (1,1), (),    (1,1)
+        right_sole: (),    (1,1), (),    (1,1), (1,1)
+
+    The right foot lifts first; the two soles alternate single-support
+    with no intermediate double-support modes; the final appended mode
+    is double support on the same support env_ids the feet had before
+    walk was called. ``n_steps`` steps appends ``n_steps + 1`` modes.
+    Calling with ``n_steps <= 0`` is a no-op.
+
+    The feet stay on the support surfaces they were already on — IK
+    and TO decide the actual xy displacement. To change support
+    surfaces (step up onto a box, step down to the floor), use
+    ``append_mode`` directly.
+    """
+    if n_steps <= 0:
+        return
+    if "left_sole" not in plan or "right_sole" not in plan:
+        raise ValueError(
+            "walk requires 'left_sole' and 'right_sole' channels in plan"
+        )
+    last_left = plan["left_sole"][-1]
+    last_right = plan["right_sole"][-1]
+    for i in range(n_steps):
+        if i % 2 == 0:
+            append_mode(plan, left_sole=last_left, right_sole=())
+        else:
+            append_mode(plan, left_sole=(), right_sole=last_right)
+    append_mode(plan, left_sole=last_left, right_sole=last_right)
+
+def probe(plan, kso=None, terminal=True, solver=None):
+    """Run full-length FARO KSO. Returns ok, results, metrics, solver. Can reuse solver at same horizon."""
+    import ik_eval
+    n = len(next(iter(plan.values())))
+    event("probe_start", plan=json.loads(json.dumps(plan, default=encode)), seed=kso is not None,
+          terminal=terminal, reuse=solver is not None)
+    target = goal if terminal else None
+    solver = solver or ik_eval._make_kso_task(task, target, n)
+    ref = reference(kso, n, solver.has_terminal_goal)
+    cost = ik_eval._solve_kso(solver, to_faro_plan(task.scene, plan), None, reference=ref)
+    metrics = solver.get_performance_metrics()
+    event("probe_result", max_violation=float(metrics["max_violation"]))
+    return (cost is not False and float(metrics["max_violation"]) <= 0.01,
+            solver.get_results(), metrics, solver)
+
+def submit(plan, *, kso=None, to=None, warm="pose", seconds=1., presolve=None,
+           iterations=300, hard_to=True, weights=None):
+    """Queue for independent solution & certification after this action.
+    kso/to are optional FARO get_results() dicts for initialisation only.
+    """
+    folder = Path(os.environ["ASTRA_OUTBOX"])
+    path = folder / f"{len(list(folder.glob('*.json'))):04d}.json"
+    # Keep only numeric state/control blocks, excluding solver-specific keys.
+    states = ("robot_xs", "obj_xs")
+    controls = ("vdot_rob", "rob_Ws", "obj_Vdots", "obj_Ws", "t_scale")
+    if kso is not None:
+        kso = {key: kso.get(key, {}) for key in states}
+    if to is not None:
+        to = {key: to.get(key, {}) for key in states+controls}
+    req = dict(plan=plan, kso=kso, to=to, warm=warm, seconds=seconds,
+               presolve=presolve, iterations=iterations, hard_to=hard_to, weights=weights)
+    path.write_text(json.dumps(req, default=encode, allow_nan=False))
+    print("Queued", path.name, flush=True)
+
+
+
+Candidate 0000: {"accepted": false, "scene": "motiondisco.move_through_clutter", "stage": "KSO", "start_unix": 1797932853.4068506, "modes": 10, "discrete": true, "kso": {"passed": false, "max_violation": 1.0277310550541507, "seconds": 87.2513270950003, "violations": [{"solver": "kso", "mode": 9, "subject": "robot base", "family": "goal", "value": 1.0277310550541507, "unit": "m", "sign": 1.0, "other": "x", "raw": "k=10:terminal:n_726f626f74_726f626f74_676f616c5f6578616374[0]", "attempts": 1}, {"solver": "kso", "mode": 9, "subject": "robot base", "family": "goal", "value": 0.06024093290916965, "unit": "m", "sign": 1.0, "other": "z", "raw": "k=10:terminal:n_726f626f74_726f626f74_676f616c5f6578616374[2]", "attempts": 1}]}, "end_unix": 1797932940.6870368, "stderr": "/scratch/slurm/54372362/free-faro.dB4Uwr/acados/interfaces/acados_template/acados_template/acados_ocp_qp.py:28: SyntaxWarning: invalid escape sequence '\\s'\n  min \\sum_{i=0}^{N} (1/2) [u_i; x_i]^\\top [R_i, S_i; S_i^\\top, Q_i] [u_i; x_i] + [r_i; q_i]^\\top [u_i; x_i] \\\n<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}
+Candidate 0001: {"accepted": false, "scene": "motiondisco.move_through_clutter", "stage": "TO", "start_unix": 1797932941.6069522, "modes": 19, "discrete": true, "kso": {"passed": true, "max_violation": 0.008641356771253772, "seconds": 55.47484934500244, "violations": []}, "to": {"status": 1, "fail_reason": "", "outer_iters": 300, "rescues": 6, "best_prim": 1.08947319590564, "max_violation": 2.266643254340437, "total_violation": 764.7511215954048, "cost": 230.4820158847367, "build_s": 2448.4185104370117, "solve_s": 1569.1334991455078, "seconds": 4017.839478399008, "violations": [{"solver": "to", "mode": 9, "subject": "robot", "family": "torque", "value": 2.266643254340437, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 9, "subject": "robot", "family": "torque", "value": 2.2664110412027725, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "left_sole", "family": "friction", "value": 1.4424206928817966, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 9, "subject": "robot", "family": "torque", "value": 1.437063957455976, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 9, "subject": "robot", "family": "torque", "value": 1.4347837949585198, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 14, "subject": "left_sole", "family": "friction", "value": 1.4253404224655668, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 14, "subject": "left_sole", "family": "friction", "value": 1.4152319322542724, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 14, "subject": "left_sole", "family": "friction", "value": 1.4122681779962107, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 14, "subject": "left_sole", "family": "friction", "value": 1.3848826053115602, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 14, "subject": "left_sole", "family": "friction", "value": 1.3497113874700375, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 12, "subject": "left_sole", "family": "friction", "value": 1.3171878422581074, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 14, "subject": "left_sole", "family": "friction", "value": 1.3107068285675325, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs", "attempts": 1}], "passed": false}, "end_unix": 1797937015.9803941, "stderr": "<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}

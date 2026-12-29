@@ -1,0 +1,96 @@
+Python exit 0 after 7.8s (124=timeout)
+ny]) -> None:
+  L547:     """Install a guess on both SQPs (the presolve one only exists when
+  L548:     presolve iterations > 0); node 0 becomes the fixed initial state."""
+  L556: def _solve_problem(prob: _Problem, *, kso_results: Optional[Mapping[str, Any]] = None,
+  L635: def _finalize(prob: _Problem, solved: _Solved) -> ToSolve:
+  L658: def _segment_task(task: TaskContext, start: Any, goal: Any) -> TaskContext:
+  L684: def _segment_goal(task: TaskContext, kso_results: Optional[Mapping[str, Any]], cut: int) -> Tuple[Any, str]:
+  L708: def _slice_kso(kso_results: Optional[Mapping[str, Any]], a: int, b: int) -> Optional[Dict[str, Any]]:
+  L720: def _set_reference(prob: _Problem, resolved: Any) -> None:
+  L733: def _step_repair(task: TaskContext, plan: Dict[str, List[Tuple]], a: int, e: int,
+  L768: def _shift_report(report: Optional[Mapping[str, Any]], a: int, nodes_per_mode: int) -> Optional[Dict[str, Any]]:
+  L789: def _resplit(bounds: List[int], a: int, before: int, added: int, plan: Dict[str, List[Tuple]]) -> List[int]:
+  L804: def _cache_settings(task: TaskContext, nodes_per_mode: int, time_per_mode: float,
+  L812:             "presolve": TO_PRESOLVE, "stall": TO_STALL_ITERS, "ref": TO_SEGMENT_REF, "goal": TO_SEGMENT_GOAL,
+  L819: def _task_loader_goal() -> Any:
+  L825: def _task_loader_margin() -> Any:
+  L832: def _window_kso(seg_task: TaskContext, window: Dict[str, List[Tuple]], attempts: int
+  L840: def _window_kso_results(seg_task: TaskContext, window: Dict[str, List[Tuple]], attempts: int
+  L849: def _route_seeded(seg_task: TaskContext, window: Dict[str, List[Tuple]], start: Any, *, nodes_per_mode: int,
+  L850:                   time_per_mode: float, weight_scale: Optional[Mapping[str, float]], name_suffix: str,
+  L872: def _origin_of(origin: Sequence[Optional[int]], mode: int) -> Optional[int]:
+  L882: def _solve_segmented(task: TaskContext, plan: Dict[str, List[Tuple]], bounds: List[int], *,
+  L926:     settings = _cache_settings(task, npm, time_per_mode, weight_scale) if cache is not None else {}
+  L983:                               time_per_mode=time_per_mode, weight_scale=weight_scale,
+  L999:                                                  time_per_mode=time_per_mode, weight_scale=weight_scale,
+  L1016:                                       time_per_mode=time_per_mode, weight_scale=weight_scale,
+  L1095:             # and the next one's presolve was infeasible at once).
+  L1153: def _polish(task: TaskContext, plan: Dict[str, List[Tuple]], stitched: ToSolve, *, nodes_per_mode: int,
+  L1154:             time_per_mode: float, weight_scale: Optional[Mapping[str, float]]) -> ToSolve:
+  L1164:                               weight_scale=weight_scale, presolve=TO_SEGMENT_POLISH_PRESOLVE)
+  L1186: def _with_torques(to_task: Any, results: Dict[str, Any]) -> Dict[str, Any]:
+  L1208: def _physical_choice(task: TaskContext, plan: Dict[str, List[Tuple]], final: Dict[str, Any],
+  L1214:     final iterate is the solver's wreck — after a presolve failure the
+  L1238: def _violation_rows(to_task: Any) -> List[Dict[str, Any]]:
+  L1250: def _translate_rows(rows: List[Dict[str, Any]], task: TaskContext, plan: Dict[str, List[Tuple]],
+[moto] 544 lines
+  L35:     def __post_init__(self):
+  L59:     def __init__(self, formulation: ToFormulation, 
+  L73:     def _is_node_term(expr):
+  L89:     def _add_stage_term(cls, stage, expr):
+  L97:     def build_ocp(self):
+  L145:     def build_sqp(self, interface_tups, coll=False):
+  L215:     def _validated_warm_start(self, x0_dict, u0_dict):
+  L259:     def _state_blocks(self, next_state=False):
+  L272:     def set_warm_start(self, sqp, x0_dict, u0_dict):
+  L297:     def update_params_const(self, sqp, constant_params):
+  L307:     def update_params_traj(self, sqp, trajectory_params):
+  L330:     def get_results(self, sqp) -> Dict[str, Any]:
+  L380:     def get_param_traj(self, sqp, param_name: str):
+  L394:     def _scalar_violation(kind: str, raw_scalar: float) -> float:
+  L402:     def collect_constraint_violations(self, sqp, early_stop=None):
+  L447:     def filtered_constraint_violations(
+  L470:     def sum_constraint_violations(
+  L488:     def max_constraint_violation(
+  L506:     def print_top_constraint_violations(
+[to_task] 537 lines
+=== 4. SEED BEST_RUN & TO_RUN PER-MODE SUMMARY ===
+[best_run] tc_pass=True fails=[] worst={'dyn_force_ratio': 0.026703798214938842, 'power_excess_ratio': 0.0, 'joint_pos_excess': 0.0049678943503526085, 'joint_vel_excess_ratio': 0.0, 'pull_force': 0.0, 'friction_excess_ratio': 0.0, 'contact_gap': 0.019741107386756676, 'contact_slip': 0.010702804348857575, 'penetration': 0.008441101493548821}
+  final_robot_xyz=[0.99306, 0.00255, 1.83771] crate_xyz=[0.98102, -0.08151, 0.88097]
+  M00: dur=1.306s max_tau_ratio=0.939 r=[0.026, -0.022, 0.626] c=[0.4, -0.0, 0.15]
+  M01: dur=1.085s max_tau_ratio=0.880 r=[-0.009, -0.009, 0.614] c=[0.399, -0.0, 0.15]
+  M02: dur=1.358s max_tau_ratio=0.953 r=[0.305, -0.015, 0.699] c=[0.924, -0.078, 0.965]
+  M03: dur=1.251s max_tau_ratio=0.984 r=[0.304, -0.013, 0.702] c=[0.981, -0.084, 0.88]
+  M04: dur=1.334s max_tau_ratio=0.945 r=[-0.023, 0.066, 0.773] c=[0.982, -0.084, 0.88]
+  M05: dur=1.197s max_tau_ratio=0.698 r=[0.269, 0.104, 0.761] c=[0.982, -0.084, 0.88]
+  M06: dur=1.129s max_tau_ratio=0.847 r=[0.323, 0.062, 0.74] c=[0.982, -0.083, 0.88]
+  M07: dur=1.397s max_tau_ratio=0.911 r=[0.8, 0.295, 1.503] c=[0.981, -0.084, 0.88]
+  M08: dur=1.091s max_tau_ratio=0.182 r=[0.942, 0.386, 1.49] c=[0.981, -0.084, 0.88]
+  M09: dur=1.139s max_tau_ratio=0.589 r=[1.046, 0.367, 1.533] c=[0.981, -0.084, 0.88]
+  M10: dur=1.124s max_tau_ratio=0.288 r=[1.016, 0.173, 1.489] c=[0.981, -0.084, 0.88]
+  M11: dur=1.142s max_tau_ratio=0.860 r=[1.038, -0.051, 1.775] c=[0.981, -0.083, 0.88]
+  M12: dur=1.194s max_tau_ratio=0.285 r=[1.025, -0.006, 1.834] c=[0.981, -0.082, 0.88]
+  M13: dur=1.127s max_tau_ratio=0.958 r=[0.993, 0.003, 1.838] c=[0.981, -0.082, 0.881]
+[to_run] tc_pass=True fails=[] worst={'dyn_force_ratio': 0.04349719540396586, 'power_excess_ratio': 0.0, 'joint_pos_excess': 0.0039945203907411075, 'joint_vel_excess_ratio': 0.0, 'pull_force': 0.0, 'friction_excess_ratio': 0.0, 'contact_gap': 0.01260060305993803, 'contact_slip': 0.01192058787016165, 'penetration': 0.0038588993874156775}
+  final_robot_xyz=[0.99015, -0.00266, 1.83317] crate_xyz=[1.0008, -0.08315, 0.88]
+  M00: dur=1.516s max_tau_ratio=0.772 r=[-0.003, -0.004, 0.627] c=[0.4, -0.0, 0.15]
+  M01: dur=1.202s max_tau_ratio=0.884 r=[-0.043, 0.008, 0.62] c=[0.4, -0.0, 0.15]
+  M02: dur=1.593s max_tau_ratio=0.832 r=[0.388, -0.094, 0.642] c=[0.915, -0.105, 1.004]
+  M03: dur=1.319s max_tau_ratio=0.979 r=[0.346, -0.061, 0.679] c=[1.001, -0.083, 0.88]
+  M04: dur=1.389s max_tau_ratio=0.914 r=[-0.041, 0.066, 0.775] c=[1.001, -0.083, 0.88]
+  M05: dur=1.432s max_tau_ratio=0.623 r=[0.261, 0.09, 0.764] c=[1.001, -0.083, 0.88]
+  M06: dur=1.204s max_tau_ratio=0.735 r=[0.317, 0.06, 0.743] c=[1.001, -0.083, 0.88]
+  M07: dur=1.484s max_tau_ratio=0.783 r=[0.818, 0.273, 1.529] c=[1.001, -0.083, 0.88]
+  M08: dur=1.146s max_tau_ratio=0.234 r=[0.941, 0.393, 1.486] c=[1.001, -0.083, 0.88]
+  M09: dur=1.393s max_tau_ratio=0.660 r=[1.024, 0.354, 1.539] c=[1.001, -0.083, 0.88]
+  M10: dur=1.150s max_tau_ratio=0.318 r=[1.008, 0.17, 1.494] c=[1.001, -0.083, 0.88]
+  M11: dur=1.483s max_tau_ratio=0.715 r=[1.038, -0.049, 1.806] c=[1.001, -0.083, 0.88]
+  M12: dur=1.188s max_tau_ratio=0.350 r=[1.027, -0.01, 1.83] c=[1.001, -0.083, 0.88]
+  M13: dur=1.150s max_tau_ratio=0.902 r=[0.99, -0.003, 1.833] c=[1.001, -0.083, 0.88]
+=== 5. SQP_COLL & MOTO_WRAP METHODS ===
+moto_wrap: ['M', 'N', 'NpM', 'build_cfg', 'build_ocp', 'build_sqp', 'codegen', 'collect_constraint_violations', 'filtered_constraint_violations', 'form', 'get_param_traj', 'get_results', 'max_constraint_violation', 'named_constraints', 'ocp', 'ocp_coll', 'print_top_constraint_violations', 'running_costs', 'set_warm_start', 'sum_constraint_violations', 'terminal_exprs', 'update_params_const', 'update_params_traj']
+sqp_coll: ['adaptive_mu_t', 'backtrack_scheme', 'backtrack_scheme_geometric', 'backtrack_scheme_linspace', 'barrier_objective_info', 'barrier_step_info', 'codegen', 'data_type', 'dual_info', 'ed', 'equality_multiplier_init_settings', 'get_profile_report', 'initial_state_mode', 'ipm_config', 'iter_info', 'iter_result', 'iter_result_exceed_max_iter', 'iter_result_infeasible_stationary', 'iter_result_numerical_failure', 'iter_result_restoration_failed', 'iter_result_restoration_reached_max_iter', 'iter_result_success', 'iter_result_unknown', 'iterative_refinement_setting', 'kkt_info', 'linear_solve_info', 'linear_solve_last', 'linear_solve_status', 'linesearch_setting', 'mehrotra_predictor_corrector', 'mehrotra_probing', 'monotonic_decrease', 'n_job', 'nodes', 'primal_info', 'profile_iteration', 'profile_phase_stat', 'profile_report', 'quality_function_based', 'regularization_settings', 'restoration_settings', 'result_type', 'scaling_settings', 'search_method', 'search_method_filter', 'search_method_merit_backtracking', 'settings', 'settings_type', 'st', 'stage_list', 'stages', 'step_info', 'update']
+tt attrs: ['N', 'T_total', 'active_interfaces', 'build_solver', 'collision_index', 'collision_mgr', 'collision_rules', 'datas', 'dt', 'dt_traj', 'env_objs', 'fixed_objs', 'formulation', 'get_collision_metrics', 'get_finite_diff_jerk_cost', 'get_param_traj', 'get_results', 'get_solve_time', 'get_solve_timing', 'get_step_ts', 'get_top_n_collisions', 'get_ts', 'initialize_solver', 'interface_ohs', 'max_constraint_violation', 'models', 'moto_wrap', 'nodes_per_mode', 'num_modes', 'plot_joint_trajectories', 'plot_timescale_traj', 'print_scene_info', 'print_top_n_constr_vio', 'reset_initial_state', 'resolve_collisions', 'resolved', 'robot_cfgs', 'robot_collision_models', 'scene', 'set_fixed_params', 'set_initial_coll_params', 'solve', 'solver', 'sqp', 'sqp_coll', 'sum_constraint_violations', 'terminal_goal', 'update_mode_oh_via_tup', 'visualize_trajectory']
+
+<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.

@@ -1,0 +1,431 @@
+You are Gemini Hydrogen High running an independent FARO robot motion experiment for ONE scene. Find the first physically valid motion as soon as possible. You control the entire strategy. Use any algorithm, code, number of modes, direct FARO calls, trajectory construction, optimization, geometric reasoning, sampling, intermediate tasks or batch experiments. There is no search tree, edit template, parent plan, proposal score, or generation budget. Use your own previous numerical results. Do not look up or copy archived solutions. Keep solving until independent acceptance or deadline. Avoid spending all your time on diagnosis. Submit promising candidates promptly. A solver failure is data, not a reason to stop.
+
+Each reply contains three strings. "strategy" is a concise public experiment rationale (hypothesis, intended change, evidence, expected effect). "note" is a concise updated lab notebook for the next turn including useful files, observations and next steps. "code" is executable Python, no Markdown. The controller runs it immediately in an isolated persistent /lab, with fresh Python each turn, FARO, NumPy, Pinocchio, MuJoCo and compilers. Use print for observations. Save programs/data in /lab for later. You may inspect installed source with inspect, run subprocesses locally or invoke FARO directly. No network. You get recent code, notes, reports and tails of stdout and stderr. Older actions, full logs, plans, metrics and trusted results are available under /history/0001/, /history/0002/, etc. Your current code is /action.py. Do not modify the benchmark, the verifier, scene physics, goals or start state for acceptance.
+
+Optional convenience API (inspect lab.py for implementation):
+from lab import *  # task, hard (TO hard goals), get_initial_mode, append_mode, walk, probe, optimize, submit, previous
+p=get_initial_mode()  # dict of channel -> list of tuples, includes original first mode
+append_mode(p, left_sole=())  # in place; other channels persist
+walk(p, n_steps)  # in place; alternating same-surface steps, right first, ends in double support
+Each row of faces is [global_id, local_id, face_name]. Limb entries are (global_id, type); movable-object contacts are (own_local_id, supporting_global_id, type); () means free. 1 sticks, 2 slides where supported. Insert free intervals for contact changes as required by FARO. Keep the original initial mode. Only channels listed in discrete_goal are prescribed at the end.
+ok, kin, metrics, solver = probe(p, kso=None, terminal=True, solver=None) runs KSO for the whole plan or a subproblem. Reuse solver for the same horizon and terminal setting. kin is a FARO result dict, metrics['max_violation'] is diagnostic. optimize(p,kin,...) returns (attempt, info, prob) for exploratory TO. Large TO calls can be slow. You may write your own search loop and use lower-level FARO APIs without these helpers. Strategy is up to you.
+
+To request independent validation, call submit(p) in your Python program. Each call queues a candidate after this action finishes. You may queue multiple candidates in priority order, including ones whose solver calls you have not run yourself. Each is solved from scratch or with your numeric seeds, first KSO then whole-trajectory TO then physics. You can avoid duplicate work by submitting directly. Only independently validated results count. If you solved a motion yourself, submit(p,kso=kin,to=attempt.results) to initialize the independent solvers. No need to wait or poll in Python. Queue order 0000,0001,... within a turn.
+submit(p, kso=None, to=None, warm='pose', seconds=1., presolve=None, iterations=300, hard_to=True, weights=None). kso is an optional FARO result dict with robot_xs and obj_xs mapping names to physical keyframe arrays (xyz,quat xyzw,joints). to is an optional full FARO TO results dict with states and controls, used to warm start. Both are resampled in time. Supply finite numbers. warm: 'pose', 'contacts', 'velocities', or 'cold'. seconds is nominal duration per mode. Default presolve is 0 for seeded TO, native for cold. hard_to=False keeps the scene's native TO goal setting; final target checks always apply. weights scales positive named objective weights. previous(turn, candidate=0, stage='ik') loads a previous independent solver result dict; stage 'to' or 'best' for TO where available. Example /history/0002/0000/report.json contains solver diagnostics and timings. Check available files.
+
+Acceptance: identical true initial robot/object state, all discrete goal contacts, KSO with native goal and max violation <=0.01, independent TO status 0 and max violation <=0.05, 20 intervals per mode, each target component within its scene tolerance plus TO solver slack 0.05, and trajectory_check physical tests (dynamics, power, joints, friction, contact gap and slip <=2 cm, MuJoCo replay penetration <=3 cm). For box_stacking there is no position target: require at least two boxes in a released stack on the table with increased top height, bottom-to-top supporting contacts, centers supported, surfaces aligned and touching within 2 cm, each stack member's final speed <=0.05 m/s. Higher is better.
+
+Stop on the first independent full TO pass. Replay is reported separately.
+Scene (SI units)
+{"scene": "motiondisco.banana_real", "task": "Reach and grasp the banana.", "bodies": {"floor": {"xyz_quat": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0], "movable": false, "half_extents": [5.0, 3.5], "mass": null}, "table_short": {"xyz_quat": [1.0, 0.0, 0.365, 0.0, 0.0, 0.0, 1.0], "movable": false, "half_extents": [0.35, 0.7, 0.365], "mass": null}, "banana": {"xyz_quat": [1.0, 0.0, 2.5, 0.0, 0.0, 0.0, 1.0], "movable": false, "half_extents": [0.03, 0.03, 0.075], "mass": null}, "crate": {"xyz_quat": [0.4, 0.0, 0.15, 0.0, 0.0, 0.0, 1.0], "movable": true, "half_extents": [0.15, 0.2, 0.15], "mass": 2.078}}, "faces": {"floor": [[1, 1, "surface"]], "table_short": [[2, 1, "top"], [3, 2, "left"], [4, 3, "front"], [5, 4, "right"], [6, 5, "back"], [7, 6, "bottom"]], "banana": [[8, 1, "top"], [9, 2, "left"], [10, 3, "front"], [11, 4, "right"], [12, 5, "back"], [13, 6, "bottom"]], "crate": [[14, 1, "top"], [15, 2, "left"], [16, 3, "front"], [17, 4, "right"], [18, 5, "back"], [19, 6, "bottom"]]}, "initial": {"left_sole": [[1, 1]], "right_sole": [[1, 1]], "left_ee": [[]], "right_ee": [[]], "crate": [[6, 1, 1]]}, "robot_initial_q": [0.0, 0.0, 0.7746849933798136, 0.0, 0.0, 0.0, 1.0, -0.15, 0.0, 0.0, 0.45, -0.3, 0.0, -0.15, 0.0, 0.0, 0.45, -0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "discrete_goal": {"left_ee": [9, 1], "right_ee": [11, 1]}, "final_targets": {"robot": {"xyz": [0.988, 0.0, 1.82], "tolerance": [0.0, 0.0, 0.0]}}, "native_kso": "hard", "native_to": "off"}
+Turn 4. About 27072 seconds remain, including model and solver runtime.
+Recent experiment notes
+Turn 1: Turn 1: Inspecting lab.py, task structure, robot kinematics/joint limits, and FARO setup for motiondisco.banana_real. Next turn: design contact mode sequence based on robot reach/step limits and probe KSO.
+Turn 2: Turn 2: Inspecting env.py, ik_eval.py, to_eval.py, scene geometry/faces/collision rules, G1 joint limits/kinematics, and running 3 quick KSO probes (direct floor->table, floor->crate->table, and lifting crate onto table while standing on table). Next: analyze KSO results and TO/physics constraints to construct full valid motion plan.
+Turn 3: Turn 3: Inspecting ik_eval/to_eval details and running full 18-mode KSO probe (floor -> crate -> table -> lift crate to table -> release -> step onto crate -> grasp banana) with terminal=True. Submitting KSO-passing trajectory for independent KSO+TO+physics validation. Next: inspect TO report/diagnostics from Turn 3 submission or refine KSO/mode timings if TO fails.
+Recent actions and observations, oldest to newest
+al', 'discrete_goal_name', 'goal_offset', 'ic_name', 'outcome_scorer', 'outcome_scorer_name', 'resolved_state', 'robot_id', 'scene', 'scene_name', 'terminal_goal', 'terminal_goal_name']
+  task.description = 'Reach and grasp the banana.'
+  task.discrete_goal = {'left_ee': (9, 1), 'right_ee': (11, 1)}
+  task.discrete_goal_name = 'grasp_banana'
+  task.goal_offset = None
+  task.ic_name = 'default'
+  task.outcome_scorer_name = 'robot_base_while_grasping'
+  task.resolved_state = ResolvedSceneState(robots={'robot': ResolvedRobotState(q=array([ 0.        ,  0.        ,  0.77468499,  0.        ,  0.        ,
+        0.        ,  1.        , -0.15      ,  0.        ,  0.        ,
+        0.45      , -0.3       ,  0.        , -0.15      ,  0.        ,
+        0.        ,  0.45      , -0.3       ,  0.        ,  0.        ,
+        0.        ,  0.        ,  0.        ,  0.      ...
+  task.robot_id = 'robot'
+  task.scene = Scene(name='motiondisco.banana_real', robots=mappingproxy({'robot': RobotConfig(name='g1', pin_model=Nb joints = 31 (nq=36,nv=35)
+  Joint 0 universe: parent=0
+  Joint 1 floating_base_joint: parent=0
+  Joint 2 left_hip_pitch_joint: parent=1
+  Joint 3 left_hip_roll_joint: parent=2
+  Joint 4 left_hip_yaw_joint: parent=3
+  Joint 5 left_knee_joint: parent=4
+  Joint 6 left_ankle_pitch_joint: parent=5
+  ...
+  task.scene_name = 'motiondisco.banana_real'
+  task.terminal_goal = TerminalGoal(kso='hard', to='off', robots={'robot': PositionTarget(kso_weights=GoalWeights(position=0.01, rotation=0.01, joints=0.01), to_weights=GoalWeights(position=1.0, rotation=1.0, joints=1.0), kso_tolerance=GoalTolerances(position=0.0, rotation=0.0, joints=0.0), to_tolerance=GoalTolerances(position=0.0, rotation=0.0, joints=0.0), xyz=array([0.988, 0.   , 1.82 ]))}, objects={}, score_weight=1...
+  task.terminal_goal_name = 'robot_base_while_grasping'
+
+=== INITIAL MODE ===
+p0: {'left_sole': [(1, 1)], 'right_sole': [(1, 1)], 'left_ee': [()], 'right_ee': [()], 'crate': [(6, 1, 1)]}
+
+=== FILES IN /lab ===
+['moto_gen']
+
+=== ROBOT / FARO INSPECTION ===
+faro file: /scratch/slurm/54822132/free-faro.YEJADq/src/submodules/faro/src/faro/__init__.py
+scene: <class 'faro.configs.scene.Scene'> ['__annotations__', '__class__', '__dataclass_fields__', '__dataclass_params__', '__delattr__', '__dict__', '__dir__', '__doc__', '__eq__', '__format__', '__ge__', '__getattribute__', '__getstate__', '__gt__', '__hash__', '__init__', '__init_subclass__', '__le__', '__lt__', '__match_args__', '__module__', '__ne__', '__new__', '__post_init__', '__reduce__', '__reduce_ex__', '__repr__', '__setattr__', '__sizeof__', '__str__', '__subclasshook__', '__weakref__', '_local_face', 'active_patches', 'collision_rules', 'contact_mode', 'ee_feature_id', 'env_obj_order', 'env_objects', 'face_id', 'faces', 'features', 'fixed_env_objects', 'get_scene_definition', 'include_robot_ees', 'name', 'objects', 'print_scene_info', 'resolve', 'resolve_objects', 'robot_interfaces', 'robots', 'total_env_features']
+
+
+Full turn: /history/0001/ (feedback.txt and per-candidate files).
+
+Turn 2: Inspect FARO helper modules, exact scene geometry/face orientations, and G1 kinematic bounds, while running fast KSO probes on key sub-transitions (floor-to-table direct vs via crate, and lifting crate onto table) to establish feasible stepping and manipulation primitives before assembling the full banana-grasp plan.
+import inspect
+import numpy as np
+import pinocchio as pin
+import env
+import _task_loader
+import ik_eval
+import to_eval
+from lab import *
+
+print("=== ENV.PY ===")
+print(inspect.getsource(env))
+
+print("=== IK_EVAL.PY (first 120 lines) ===")
+print("\n".join(inspect.getsource(ik_eval).splitlines()[:120]))
+
+print("=== TO_EVAL.PY (first 120 lines) ===")
+print("\n".join(inspect.getsource(to_eval).splitlines()[:120]))
+
+print("=== SCENE DETAILS ===")
+sc = task.scene
+print("collision_rules:", sc.collision_rules)
+print("contact_mode:", sc.contact_mode if hasattr(sc, "contact_mode") else None)
+for name, obj in sc.objects.items():
+    print(f"obj {name}: type={type(obj).__name__}, pos={getattr(obj, 'pos', None)}, half_extents={getattr(obj, 'half_extents', None)}")
+    if hasattr(obj, "faces"):
+        for f in obj.faces:
+            print("  face:", f)
+
+rob = sc.robots[task.robot_id]
+model = rob.pin_model
+data = model.createData()
+q0 = np.array(task.resolved_state.robots[task.robot_id].q)
+pin.forwardKinematics(model, data, q0)
+pin.updateFramePlacements(model, data)
+print("\n=== ROBOT FRAMES & JOINTS ===")
+for i, j in enumerate(model.joints):
+    name = model.names[i]
+    idx_q = j.idx_q
+    nq_j = j.nq
+    lb = model.lowerPositionLimit[idx_q:idx_q+nq_j] if nq_j > 0 else []
+    ub = model.upperPositionLimit[idx_q:idx_q+nq_j] if nq_j > 0 else []
+    print(f"joint {i:2d} {name:28s} q0={np.round(q0[idx_q:idx_q+nq_j],3)} bounds=({np.round(lb,3)}, {np.round(ub,3)})")
+
+print("\nFrame positions at q0:")
+for f in model.frames:
+    if any(k in f.name for k in ["sole", "foot", "ankle", "hand", "ee", "palm", "torso", "pelvis", "head", "wrist"]):
+        fid = model.getFrameId(f.name)
+        print(f"  {f.name:30s}: {np.round(data.oMf[fid].translation, 4)}")
+
+# Check max standing height (legs straight)
+q_straight = q0.copy()
+q_straight[7:] = 0.0
+pin.forwardKinematics(model, data, q_straight)
+pin.updateFramePlacements(model, data)
+l_sole = [f.name for f in model.frames if "sole" in f.name or "foot" in f.name]
+print("Frame z at q_straight (pelvis z=0.7747):")
+for fname in l_sole + [f.name for f in model.frames if "palm" in f.name or "hand" in f.name or "ee" in f.name]:
+    fid = model.getFrameId(fname)
+    print(f"  {fname:30s}: {np.round(data.oMf[fid].translation, 4)}")
+
+print("\n=== QUICK KSO PROBES ===")
+def try_probe(label, plan, terminal=False):
+    try:
+        ok, kin, metrics, _ = probe(plan, terminal=terminal)
+        print(f"PROBE [{label}]: ok={ok}, max_viol={metrics['max_violation']:.5f}, n_modes={len(plan['left_sole'])}")
+        if kin and "robot_xs" in kin:
+            rxs = kin["robot_xs"][task.robot_id]
+            cxs = kin["obj_xs"].get("crate", None)
+            print(f"  final robot xyz={np.round(rxs[-1][:3], 4)}, crate xyz={np.round(cxs[-1][:3], 4) if cxs is not None else None}")
+        return ok, kin, metrics
+    except Exception as e:
+        print(f"PROBE [{label}] ERROR: {e}")
+        return False, None, None
+
+# Test 1: Direct step floor -> table_short (face 2)
+p1 = get_initial_mode()
+append_mode(p1, right_sole=())
+append_mode(p1, right_sole=(2, 1))
+append_mode(p1, left_sole=())
+append_mode(p1, left_sole=(2, 1))
+try_probe("direct_floor_to_table", p1, terminal=False)
+
+# Test 2: Step floor -> crate -> table_short
+p2 = get_initial_mode()
+append_mode(p2, right_sole=())
+append_mode(p2, right_sole=(14, 1))
+append_mode(p2, left_sole=())
+append_mode(p2, left_sole=(14, 1))
+append_mode(p2, right_sole=())
+append_mode(p2, right_sole=(2, 1))
+append_mode(p2, left_sole=())
+append_mode(p2, left_sole=(2, 1))
+try_probe("floor_crate_table", p2, terminal=False)
+
+# Test 3: Terminal pose only (stand on crate on table? No, full trajectory needed, so test lifting crate from table? Wait, check crate on table + robot on crate -> banana)
+# Let's test if standing on table, can robot grasp crate on floor?
+p3 = get_initial_mode()
+append_mode(p3, right_sole=())
+append_mode(p3, right_sole=(14, 1))
+append_mode(p3, left_sole=())
+append_mode(p3, left_sole=(14, 1))
+append_mode(p3, right_sole=())
+append_mode(p3, right_sole=(2, 1))
+append_mode(p3, left_sole=())
+append_mode(p3, left_sole=(2, 1))
+append_mode(p3, left_ee=(15, 1), right_ee=(17, 1))
+append_mode(p3, crate=())
+append_mode(p3, crate=(6, 2, 1))
+try_probe("crate_step_then_lift_crate_to_table", p3, terminal=False)
+
+Python exit 0 after 117.1s (124=timeout)
+t_hip_roll_joint', 'left_hip_yaw_joint', 'left_knee_joint', 'left_ankle_pitch_joint', 'left_ankle_roll_joint', 'right_hip_pitch_joint', 'right_hip_roll_joint', 'right_hip_yaw_joint', 'right_knee_joint', 'right_ankle_pitch_joint', 'right_ankle_roll_joint', 'waist_yaw_joint', 'waist_roll_joint', 'waist_pitch_joint', 'left_shoulder_pitch_joint', 'left_shoulder_roll_joint', 'left_shoulder_yaw_joint', 'left_elbow_joint', 'left_wrist_roll_joint', 'left_wrist_pitch_joint', 'left_wrist_yaw_joint', 'right_shoulder_pitch_joint', 'right_shoulder_roll_joint', 'right_shoulder_yaw_joint', 'right_elbow_joint', 'right_wrist_roll_joint', 'right_wrist_pitch_joint', 'right_wrist_yaw_joint'))}), objects=mappingproxy({'floor': Plane(half_extents=(5.0, 3.5), color=(0.8, 0.8, 0.8, 1.0), contact_types=(1, 2), face_contact_types=mappingproxy({})), 'table_short': FixedBox(half_extents=(0.35, 0.7, 0.365), color=(0.5, 0.5, 0.5, 1.0), contact_types=(1, 2), face_contact_types=mappingproxy({})), 'banana': FixedBox(half_extents=(0.03, 0.03, 0.075), color=(1.0, 1.0, 0.0, 1.0), contact_types=(1, 2), face_contact_types=mappingproxy({})), 'crate': MovableBox(half_extents=(0.15, 0.2, 0.15), color=(0.58, 0.29, 0.0, 1.0), contact_types=(1, 2), face_contact_types=mappingproxy({}), mass=2.078)}), include_robot_ees=False, collision_rules=CollisionRules(enable_self_coll=True, enable_robot_robot=True, enable_mv_box_mv_box=True, enable_mv_box_st_box=True, enable_robot_mv_box=True, enable_robot_st_box=True, enable_robot_plane=True, enable_mv_box_plane=True, ignore_pairs=None))>
+obj floor: type=Plane, pos=None, half_extents=(5.0, 3.5)
+obj table_short: type=FixedBox, pos=None, half_extents=(0.35, 0.7, 0.365)
+obj banana: type=FixedBox, pos=None, half_extents=(0.03, 0.03, 0.075)
+obj crate: type=MovableBox, pos=None, half_extents=(0.15, 0.2, 0.15)
+
+=== ROBOT FRAMES & JOINTS ===
+joint  0 universe                     q0=[] bounds=([], [])
+joint  1 floating_base_joint          q0=[0.    0.    0.775 0.    0.    0.    1.   ] bounds=([-1.00e+10 -1.00e+10 -1.00e+10 -1.01e+00 -1.01e+00 -1.01e+00 -1.01e+00], [1.00e+10 1.00e+10 1.00e+10 1.01e+00 1.01e+00 1.01e+00 1.01e+00])
+joint  2 left_hip_pitch_joint         q0=[-0.15] bounds=([-2.531], [2.88])
+joint  3 left_hip_roll_joint          q0=[0.] bounds=([-0.524], [2.967])
+joint  4 left_hip_yaw_joint           q0=[0.] bounds=([-2.758], [2.758])
+joint  5 left_knee_joint              q0=[0.45] bounds=([-0.087], [2.88])
+joint  6 left_ankle_pitch_joint       q0=[-0.3] bounds=([-0.873], [0.524])
+joint  7 left_ankle_roll_joint        q0=[0.] bounds=([-0.262], [0.262])
+joint  8 right_hip_pitch_joint        q0=[-0.15] bounds=([-2.531], [2.88])
+joint  9 right_hip_roll_joint         q0=[0.] bounds=([-2.967], [0.524])
+joint 10 right_hip_yaw_joint          q0=[0.] bounds=([-2.758], [2.758])
+joint 11 right_knee_joint             q0=[0.45] bounds=([-0.087], [2.88])
+joint 12 right_ankle_pitch_joint      q0=[-0.3] bounds=([-0.873], [0.524])
+joint 13 right_ankle_roll_joint       q0=[0.] bounds=([-0.262], [0.262])
+joint 14 waist_yaw_joint              q0=[0.] bounds=([-2.618], [2.618])
+joint 15 waist_roll_joint             q0=[0.] bounds=([-0.52], [0.52])
+joint 16 waist_pitch_joint            q0=[0.] bounds=([-0.52], [0.52])
+joint 17 left_shoulder_pitch_joint    q0=[0.] bounds=([-3.089], [2.67])
+joint 18 left_shoulder_roll_joint     q0=[0.] bounds=([-1.588], [2.252])
+joint 19 left_shoulder_yaw_joint      q0=[0.] bounds=([-2.618], [2.618])
+joint 20 left_elbow_joint             q0=[0.] bounds=([-1.047], [2.094])
+joint 21 left_wrist_roll_joint        q0=[0.] bounds=([-1.972], [1.972])
+joint 22 left_wrist_pitch_joint       q0=[0.] bounds=([-1.614], [1.614])
+joint 23 left_wrist_yaw_joint         q0=[0.] bounds=([-1.614], [1.614])
+joint 24 right_shoulder_pitch_joint   q0=[0.] bounds=([-3.089], [2.67])
+joint 25 right_shoulder_roll_joint    q0=[0.] bounds=([-2.252], [1.588])
+joint 26 right_shoulder_yaw_joint     q0=[0.] bounds=([-2.618], [2.618])
+joint 27 right_elbow_joint            q0=[0.] bounds=([-1.047], [2.094])
+joint 28 right_wrist_roll_joint       q0=[0.] bounds=([-1.972], [1.972])
+joint 29 right_wrist_pitch_joint      q0=[0.] bounds=([-1.614], [1.614])
+joint 30 right_wrist_yaw_joint        q0=[0.] bounds=([-1.614], [1.614])
+
+Frame positions at q0:
+  pelvis                        : [0.     0.     0.7747]
+  imu_in_pelvis                 : [0.0452 0.     0.6913]
+  left_knee_joint               : [0.0503 0.1186 0.3392]
+  left_knee_link                : [0.0503 0.1186 0.3392]
+  left_knee_fixed               : [0.0503 0.1186 0.3392]
+  left_knee                     : [0.0503 0.1186 0.3392]
+  left_knee_cap                 : [0.0134 0.1186 0.2198]
+  left_ankle_pitch_joint        : [-0.0384  0.1185  0.0526]
+  left_ankle_pitch_link         : [-0.0384  0.1185  0.0526]
+  left_ankle_roll_joint         : [-0.0384  0.1185  0.035 ]
+  left_ankle_roll_link          : [-0.0384  0.1185  0.035 ]
+  left_foot_fixed               : [-0.0384  0.1185  0.035 ]
+  left_foot                     : [-0.0384  0.1185  0.035 ]
+  left_sole                     : [-0.0384  0.1185 -0.    ]
+  left_foot_cap                 : [-0.0009  0.1185  0.035 ]
+  right_knee_joint              : [ 0.0503 -0.1186  0.3392]
+  right_knee_link               : [ 0.0503 -0.1186  0.3392]
+  right_knee_fixed              : [ 0.0503 -0.1186  0.3392]
+  right_knee                    : [ 0.0503 -0.1186  0.3392]
+  right_knee_cap                : [ 0.0134 -0.1186  0.2198]
+  right_ankle_pitch_joint       : [-0.0384 -0.1185  0.0526]
+  right_ankle_pitch_link        : [-0.0384 -0.1185  0.0526]
+  right_ankle_roll_joint        : [-0.0384 -0.1185  0.035 ]
+  right_ankle_roll_link         : [-0.0384 -0.1185  0.035 ]
+  right_foot_fixed              : [-0.0384 -0.1185  0.035 ]
+  right_foot                    : [-0.0384 -0.1185  0.035 ]
+  right_sole                    : [-0.0384 -0.1185 -0.    ]
+  right_foot_cap                : [-0.0009 -0.1185  0.035 ]
+  torso_link                    : [-0.004   0.      0.8187]
+  imu_in_torso                  : [-0.0436 -0.0022  0.9666]
+  left_wrist_roll_joint         : [0.1158 0.1487 0.8699]
+  left_wrist_roll_link          : [0.1158 0.1487 0.8699]
+  left_wrist_pitch_joint        : [0.1538 0.1487 0.8699]
+  left_wrist_pitch_link         : [0.1538 0.1487 0.8699]
+  left_wrist_yaw_joint          : [0.1998 0.1487 0.8699]
+  left_wrist_yaw_link           : [0.1998 0.1487 0.8699]
+  left_wrist_fixed              : [0.1998 0.1487 0.8699]
+  left_wrist                    : [0.1998 0.1487 0.8699]
+  left_wrist_cap                : [0.1998 0.1487 0.8699]
+  left_hand_fixed               : [0.1998 0.1487 0.8699]
+  left_hand                     : [0.1998 0.1487 0.8699]
+  left_ee                       : [0.2412 0.1487 0.8699]
+  right_wrist_roll_joint        : [ 0.1158 -0.1487  0.8699]
+  right_wrist_roll_link         : [ 0.1158 -0.1487  0.8699]
+  right_wrist_pitch_joint       : [ 0.1538 -0.1487  0.8699]
+  right_wrist_pitch_link        : [ 0.1538 -0.1487  0.8699]
+  right_wrist_yaw_joint         : [ 0.1998 -0.1487  0.8699]
+  right_wrist_yaw_link          : [ 0.1998 -0.1487  0.8699]
+  right_wrist_fixed             : [ 0.1998 -0.1487  0.8699]
+  right_wrist                   : [ 0.1998 -0.1487  0.8699]
+  right_wrist_cap               : [ 0.1998 -0.1487  0.8699]
+  right_hand_fixed              : [ 0.1998 -0.1487  0.8699]
+  right_hand                    : [ 0.1998 -0.1487  0.8699]
+  right_ee                      : [ 0.2412 -0.1486  0.8699]
+Frame z at q_straight (pelvis z=0.7747):
+  left_foot_fixed               : [-0.      0.1185  0.0178]
+  left_foot                     : [-0.      0.1185  0.0178]
+  left_sole                     : [-0.      0.1185 -0.0172]
+  left_foot_cap                 : [0.0375 0.1185 0.0178]
+  right_foot_fixed              : [-0.     -0.1185  0.0178]
+  right_foot                    : [-0.     -0.1185  0.0178]
+  right_sole                    : [-0.     -0.1185 -0.0172]
+  right_foot_cap                : [ 0.0375 -0.1185  0.0178]
+  left_knee_joint               : [-0.      0.1186  0.3354]
+  left_knee_link                : [-0.      0.1186  0.3354]
+  left_knee_fixed               : [-0.      0.1186  0.3354]
+  left_knee                     : [-0.      0.1186  0.3354]
+  left_knee_cap                 : [-0.      0.1186  0.2104]
+  right_knee_joint              : [-0.     -0.1186  0.3354]
+  right_knee_link               : [-0.     -0.1186  0.3354]
+  right_knee_fixed              : [-0.     -0.1186  0.3354]
+  right_knee                    : [-0.     -0.1186  0.3354]
+  right_knee_cap                : [-0.     -0.1186  0.2104]
+  left_hand_fixed               : [0.1998 0.1487 0.8699]
+  left_hand                     : [0.1998 0.1487 0.8699]
+  left_ee                       : [0.2412 0.1487 0.8699]
+  right_hand_fixed              : [ 0.1998 -0.1487  0.8699]
+  right_hand                    : [ 0.1998 -0.1487  0.8699]
+  right_ee                      : [ 0.2412 -0.1486  0.8699]
+
+=== QUICK KSO PROBES ===
+[AcadosBuildConfig] Missing build artifacts for 'n_6b736f_6d6f74696f6e646973636f2e62616e616e615f7265616c_35_6e6f6e65_4d37566c4defb893' while force_recompile=False. Enabling recompilation.
+PROBE [direct_floor_to_table]: ok=False, max_viol=0.65621, n_modes=5
+  final robot xyz=[0.6417 0.1939 1.4902], crate xyz=[-0.2575 -0.      0.15  ]
+[AcadosBuildConfig] Missing build artifacts for 'n_6b736f_6d6f74696f6e646973636f2e62616e616e615f7265616c_39_6e6f6e65_9af2523d16925aa0' while force_recompile=False. Enabling recompilation.
+PROBE [floor_crate_table]: ok=True, max_viol=0.00387, n_modes=9
+  final robot xyz=[ 0.6608 -0.0261  1.4897], crate xyz=[4.001e-01 1.000e-04 1.499e-01]
+[AcadosBuildConfig] Missing build artifacts for 'n_6b736f_6d6f74696f6e646973636f2e62616e616e615f7265616c_3132_6e6f6e65_613a704ad483adcf' while force_recompile=False. Enabling recompilation.
+PROBE [crate_step_then_lift_crate_to_table]: ok=True, max_viol=0.00870, n_modes=12
+  final robot xyz=[0.7164 0.1461 1.2281], crate xyz=[ 0.9059 -0.0426  0.8802]
+
+/scratch/slurm/54822132/free-faro.YEJADq/acados/interfaces/acados_template/acados_template/acados_ocp_qp.py:28: SyntaxWarning: invalid escape sequence '\s'
+  min \sum_{i=0}^{N} (1/2) [u_i; x_i]^\top [R_i, S_i; S_i^\top, Q_i] [u_i; x_i] + [r_i; q_i]^\top [u_i; x_i] \
+Fontconfig error: Cannot load default config file: File not found
+<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.
+
+Full turn: /history/0002/ (feedback.txt and per-candidate files).
+
+Turn 3: Hypothesis: Extending Turn 2's valid 12-mode crate-to-table KSO sequence with crate release, climbing onto the elevated crate (top z=1.03 m), and grasping the banana (z=2.5 m) satisfies the terminal target z=1.82 m and discrete goal. Intended change: inspect concise ik_eval/to_eval solver rules, probe the 18-mode plan with terminal=True, print per-keyframe robot/crate positions, and submit any KSO-passing candidate immediately for independent TO validation. Evidence: Turn 2 showed floor->crate->table->lift-crate-to-table passed KSO (max_violation=0.0087), and crate on table gives z=1.03 m + 0.79 m max standing leg height = 1.82 m matching the target. Expected effect: obtain a valid full-horizon KSO seed and independent TO validation or diagnostic trajectory feedback.
+import inspect
+import pickle
+import numpy as np
+import ik_eval
+import to_eval
+from lab import *
+
+# Compact inspection of solver configuration & goal handling
+print("=== IK_EVAL SUMMARY ===")
+for fn in ["_make_kso_task", "_solve_kso"]:
+    if hasattr(ik_eval, fn):
+        src = inspect.getsource(getattr(ik_eval, fn))
+        print(f"--- {fn} ({len(src.splitlines())} lines) ---")
+        print("\n".join(src.splitlines()[:45]))
+
+print("\n=== TO_EVAL SUMMARY ===")
+for fn in ["_build_problem", "_solve_problem"]:
+    if hasattr(to_eval, fn):
+        src = inspect.getsource(getattr(to_eval, fn))
+        print(f"--- {fn} ({len(src.splitlines())} lines) ---")
+        print("\n".join(src.splitlines()[:55]))
+
+def build_full_plan(first_foot="right_sole", second_foot="left_sole"):
+    p = get_initial_mode()
+    # 1-4: floor -> crate
+    append_mode(p, **{first_foot: ()})
+    append_mode(p, **{first_foot: (14, 1)})
+    append_mode(p, **{second_foot: ()})
+    append_mode(p, **{second_foot: (14, 1)})
+    # 5-8: crate -> table_short
+    append_mode(p, **{first_foot: ()})
+    append_mode(p, **{first_foot: (2, 1)})
+    append_mode(p, **{second_foot: ()})
+    append_mode(p, **{second_foot: (2, 1)})
+    # 9-12: grasp crate on floor, lift, place on table_short, release
+    append_mode(p, left_ee=(15, 1), right_ee=(17, 1))
+    append_mode(p, crate=())
+    append_mode(p, crate=(6, 2, 1))
+    append_mode(p, left_ee=(), right_ee=())
+    # 13-16: table_short -> crate (now on table_short)
+    append_mode(p, **{first_foot: ()})
+    append_mode(p, **{first_foot: (14, 1)})
+    append_mode(p, **{second_foot: ()})
+    append_mode(p, **{second_foot: (14, 1)})
+    # 17: grasp banana
+    append_mode(p, left_ee=(9, 1), right_ee=(11, 1))
+    return p
+
+p_full = build_full_plan()
+print(f"\n=== PROBING FULL PLAN ({len(p_full['left_sole'])} modes) ===")
+ok, kin, metrics, solver = probe(p_full, terminal=True)
+print(f"p_full KSO: ok={ok}, max_violation={metrics['max_violation']:.6f}")
+for k, v in metrics.items():
+    if k != "max_violation":
+        print(f"  metric {k}: {v}")
+
+if kin and "robot_xs" in kin:
+    rxs = np.array(kin["robot_xs"][task.robot_id])
+    cxs = np.array(kin["obj_xs"]["crate"])
+    print(f"Keyframes ({len(rxs)}):")
+    for i in range(len(rxs)):
+        print(f"  k={i:2d}: rob_xyz={np.round(rxs[i, :3], 4)}, crate_xyz={np.round(cxs[i, :3], 4)}")
+    with open("/lab/kin_full.pkl", "wb") as f:
+        pickle.dump(kin, f)
+
+if ok:
+    submit(p_full, kso=kin, warm="pose", seconds=1.0, iterations=300, hard_to=True)
+else:
+    print("p_full failed KSO; testing left-first and 18+mode variants...")
+    p_left = build_full_plan("left_sole", "right_sole")
+    ok2, kin2, m2, _ = probe(p_left, terminal=True, solver=solver)
+    print(f"p_left KSO: ok={ok2}, max_violation={m2['max_violation']:.6f}")
+    if ok2:
+        with open("/lab/kin_left.pkl", "wb") as f:
+            pickle.dump(kin2, f)
+        submit(p_left, kso=kin2, warm="pose", seconds=1.0, iterations=300, hard_to=True)
+    else:
+        best_p, best_kin, best_m = (p_full, kin, metrics) if metrics["max_violation"] <= m2["max_violation"] else (p_left, kin2, m2)
+        print(f"Submitting best attempt (viol={best_m['max_violation']:.6f}) to inspect or try seeding next turn.")
+        submit(best_p, kso=best_kin, warm="pose", seconds=1.0, iterations=300, hard_to=True)
+
+Python exit 0 after 140.9s (124=timeout)
+in_eqs[2]', 'side': 'ub', 'value': 6.7950911964958245e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 6.7950911964958245e-06}, {'k': 15, 'name': 'path:Stage_crate_kin_eqs[4]', 'side': 'lb', 'value': -6.62596367368741e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 6.62596367368741e-06}, {'k': 2, 'name': 'path:Stage_n_6565_726f626f74_72696768745f736f6c65_kin_eqs[2]', 'side': 'lb', 'value': -6.509182393821561e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 6.509182393821561e-06}, {'k': 5, 'name': 'path:Stage_crate_kin_eqs[1]', 'side': 'ub', 'value': 6.323679592981473e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 6.323679592981473e-06}, {'k': 17, 'name': 'path:Stage_crate_kin_eqs[5]', 'side': 'lb', 'value': -6.309112264184636e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 6.309112264184636e-06}, {'k': 18, 'name': 'terminal:Stage_crate_kin_eqs[2]', 'side': 'lb', 'value': -5.964581239414555e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 5.964581239414555e-06}, {'k': 4, 'name': 'path:Stage_n_6565_726f626f74_6c6566745f736f6c65_kin_eqs[3]', 'side': 'ub', 'value': 5.863743826939327e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 5.863743826939327e-06}, {'k': 5, 'name': 'path:Stage_n_6565_726f626f74_6c6566745f736f6c65_kin_eqs[2]', 'side': 'ub', 'value': 5.218921963860213e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 5.218921963860213e-06}, {'k': 2, 'name': 'path:Stage_crate_kin_eqs[2]', 'side': 'lb', 'value': -5.041279402354576e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 5.041279402354576e-06}, {'k': 4, 'name': 'path:Stage_crate_kin_eqs[1]', 'side': 'ub', 'value': 4.717037091794998e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 4.717037091794998e-06}, {'k': 2, 'name': 'path:Stage_n_6565_726f626f74_72696768745f736f6c65_kin_eqs[3]', 'side': 'lb', 'value': -4.573842489918878e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 4.573842489918878e-06}, {'k': 3, 'name': 'path:Stage_n_6565_726f626f74_72696768745f736f6c65_kin_eqs[2]', 'side': 'lb', 'value': -4.534343728346623e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 4.534343728346623e-06}, {'k': 6, 'name': 'path:Stage_crate_kin_eqs[0]', 'side': 'ub', 'value': 4.5196368290978395e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 4.5196368290978395e-06}, {'k': 3, 'name': 'path:Stage_n_6565_726f626f74_72696768745f736f6c65_kin_eqs[3]', 'side': 'ub', 'value': 4.400472812027267e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 4.400472812027267e-06}, {'k': 3, 'name': 'path:Stage_n_6565_726f626f74_72696768745f736f6c65_kin_eqs[1]', 'side': 'ub', 'value': 4.174252026959308e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 4.174252026959308e-06}, {'k': 4, 'name': 'path:Stage_n_6565_726f626f74_72696768745f736f6c65_kin_eqs[4]', 'side': 'lb', 'value': -3.7757320932030325e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 3.7757320932030325e-06}, {'k': 0, 'name': 'initial:Stage_n_6565_726f626f74_6c6566745f736f6c65_kin_eqs[5]', 'side': 'lb', 'value': -3.6496248732735676e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 3.6496248732735676e-06}, {'k': 16, 'name': 'path:Stage_crate_kin_eqs[2]', 'side': 'lb', 'value': -3.6096552684514693e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 3.6096552684514693e-06}, {'k': 7, 'name': 'path:Stage_crate_kin_eqs[2]', 'side': 'lb', 'value': -3.589824205570585e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 3.589824205570585e-06}, {'k': 8, 'name': 'path:Stage_crate_kin_eqs[4]', 'side': 'ub', 'value': 3.564115607584983e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 3.564115607584983e-06}, {'k': 7, 'name': 'path:Stage_crate_kin_eqs[4]', 'side': 'ub', 'value': 3.3278800226913463e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 3.3278800226913463e-06}, {'k': 2, 'name': 'path:Stage_n_6565_726f626f74_72696768745f736f6c65_kin_eqs[1]', 'side': 'ub', 'value': 3.2936671409605452e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 3.2936671409605452e-06}, {'k': 11, 'name': 'path:Stage_crate_kin_eqs[3]', 'side': 'ub', 'value': 3.0973196505357237e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 3.0973196505357237e-06}, {'k': 1, 'name': 'path:Stage_n_6565_726f626f74_6c6566745f736f6c65_kin_eqs[2]', 'side': 'lb', 'value': -2.914049991896595e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 2.914049991896595e-06}, {'k': 9, 'name': 'path:Stage_crate_kin_eqs[5]', 'side': 'lb', 'value': -2.907373244091169e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 2.907373244091169e-06}, {'k': 1, 'name': 'path:Stage_n_6565_726f626f74_72696768745f736f6c65_kin_eqs[2]', 'side': 'lb', 'value': -2.85843515056438e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 2.85843515056438e-06}, {'k': 1, 'name': 'path:Stage_crate_kin_eqs[4]', 'side': 'ub', 'value': 2.772712474541226e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 2.772712474541226e-06}, {'k': 0, 'name': 'initial:Stage_crate_kin_eqs[4]', 'side': 'ub', 'value': 2.6589667208461316e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 2.6589667208461316e-06}, {'k': 12, 'name': 'path:Stage_crate_kin_eqs[4]', 'side': 'lb', 'value': -2.386116835581195e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 2.386116835581195e-06}, {'k': 17, 'name': 'path:Stage_crate_kin_eqs[1]', 'side': 'ub', 'value': 2.3604638864708887e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 2.3604638864708887e-06}, {'k': 3, 'name': 'path:Stage_crate_kin_eqs[2]', 'side': 'lb', 'value': -2.3255448715824553e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 2.3255448715824553e-06}, {'k': 16, 'name': 'path:Stage_crate_kin_eqs[4]', 'side': 'ub', 'value': 2.1215875951764024e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 2.1215875951764024e-06}, {'k': 8, 'name': 'path:Stage_crate_kin_eqs[1]', 'side': 'lb', 'value': -2.0581424538293846e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 2.0581424538293846e-06}, {'k': 1, 'name': 'path:Stage_n_6565_726f626f74_6c6566745f736f6c65_kin_eqs[5]', 'side': 'lb', 'value': -1.8715382237854596e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 1.8715382237854596e-06}, {'k': 0, 'name': 'initial:Stage_n_6565_726f626f74_72696768745f736f6c65_kin_eqs[5]', 'side': 'ub', 'value': 1.6664846367504164e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 1.6664846367504164e-06}, {'k': 1, 'name': 'path:Stage_crate_kin_eqs[2]', 'side': 'lb', 'value': -1.3135085775538925e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 1.3135085775538925e-06}, {'k': 1, 'name': 'path:Stage_n_6565_726f626f74_72696768745f736f6c65_kin_eqs[1]', 'side': 'lb', 'value': -1.007019736922199e-06, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 1.007019736922199e-06}, {'k': 2, 'name': 'path:Stage_n_6565_726f626f74_6c6566745f736f6c65_kin_eqs[5]', 'side': 'lb', 'value': -7.457596157951603e-07, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 7.457596157951603e-07}, {'k': 4, 'name': 'path:Stage_n_6565_726f626f74_6c6566745f736f6c65_kin_eqs[4]', 'side': 'ub', 'value': 7.168953053832139e-07, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 7.168953053832139e-07}, {'k': 1, 'name': 'path:Stage_n_6565_726f626f74_6c6566745f736f6c65_kin_eqs[1]', 'side': 'ub', 'value': 6.614912317177777e-07, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 6.614912317177777e-07}, {'k': 2, 'name': 'path:Stage_n_6565_726f626f74_72696768745f736f6c65_kin_eqs[5]', 'side': 'lb', 'value': -3.9923374563958705e-07, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 3.9923374563958705e-07}, {'k': 2, 'name': 'path:Stage_n_6565_726f626f74_72696768745f736f6c65_kin_eqs[4]', 'side': 'ub', 'value': 3.8104500877517156e-07, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 3.8104500877517156e-07}, {'k': 1, 'name': 'path:Stage_crate_kin_eqs[1]', 'side': 'lb', 'value': -5.7041222103451574e-08, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 5.7041222103451574e-08}, {'k': 0, 'name': 'initial:Stage_n_6565_726f626f74_72696768745f736f6c65_kin_eqs[0]', 'side': 'lb', 'value': -3.469446951953614e-17, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 3.469446951953614e-17}, {'k': 0, 'name': 'initial:Stage_n_6565_726f626f74_6c6566745f736f6c65_kin_eqs[0]', 'side': 'lb', 'value': -3.469446951953614e-17, 'lb': 0.0, 'ub': 0.0, 'bound': 0.0, 'violation': 3.469446951953614e-17}]
+Keyframes (19):
+  k= 0: rob_xyz=[0.     0.     0.7747], crate_xyz=[0.4  0.   0.15]
+  k= 1: rob_xyz=[-0.0461 -0.      0.7773], crate_xyz=[0.3998 0.     0.15  ]
+  k= 2: rob_xyz=[-0.007   0.1848  0.8083], crate_xyz=[0.3996 0.     0.15  ]
+  k= 3: rob_xyz=[-0.0065  0.1845  0.8083], crate_xyz=[ 0.3994 -0.      0.15  ]
+  k= 4: rob_xyz=[ 0.4071 -0.0393  0.7845], crate_xyz=[ 0.3992 -0.      0.1501]
+  k= 5: rob_xyz=[0.257  0.1835 0.7665], crate_xyz=[ 3.99e-01 -1.00e-04  1.50e-01]
+  k= 6: rob_xyz=[0.6011 0.3142 1.0706], crate_xyz=[ 3.988e-01 -1.000e-04  1.500e-01]
+  k= 7: rob_xyz=[0.6601 0.2145 1.0061], crate_xyz=[ 3.986e-01 -1.000e-04  1.500e-01]
+  k= 8: rob_xyz=[0.7782 0.026  1.3808], crate_xyz=[ 3.984e-01 -1.000e-04  1.500e-01]
+  k= 9: rob_xyz=[ 0.5897 -0.0673  0.7664], crate_xyz=[ 3.981e-01 -1.000e-04  1.496e-01]
+  k=10: rob_xyz=[ 0.6034 -0.0107  0.8577], crate_xyz=[ 3.981e-01 -1.000e-04  1.503e-01]
+  k=11: rob_xyz=[0.6851 0.1654 1.25  ], crate_xyz=[ 1.1031 -0.0122  0.8802]
+  k=12: rob_xyz=[0.718  0.157  1.0419], crate_xyz=[ 1.1031 -0.0122  0.8804]
+  k=13: rob_xyz=[0.602  0.0727 1.4995], crate_xyz=[ 1.103  -0.0122  0.8801]
+  k=14: rob_xyz=[ 0.6955 -0.1416  1.2661], crate_xyz=[ 1.103  -0.0122  0.8802]
+  k=15: rob_xyz=[ 0.7875 -0.1916  1.1358], crate_xyz=[ 1.1029 -0.0122  0.8802]
+  k=16: rob_xyz=[ 0.9628 -0.0211  1.7989], crate_xyz=[ 1.1029 -0.0122  0.8802]
+  k=17: rob_xyz=[ 1.05   -0.0107  1.8276], crate_xyz=[ 1.1028 -0.0122  0.8802]
+  k=18: rob_xyz=[0.9916 0.0043 1.8302], crate_xyz=[ 1.1028 -0.0122  0.8807]
+p_full failed KSO; testing left-first and 18+mode variants...
+p_left KSO: ok=False, max_violation=0.084251
+Submitting best attempt (viol=0.084251) to inspect or try seeding next turn.
+Queued 0000.json
+
+/scratch/slurm/54822132/free-faro.YEJADq/acados/interfaces/acados_template/acados_template/acados_ocp_qp.py:28: SyntaxWarning: invalid escape sequence '\s'
+  min \sum_{i=0}^{N} (1/2) [u_i; x_i]^\top [R_i, S_i; S_i^\top, Q_i] [u_i; x_i] + [r_i; q_i]^\top [u_i; x_i] \
+Fontconfig error: Cannot load default config file: File not found
+<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.
+
+Candidate 0000: {"accepted": false, "scene": "motiondisco.banana_real", "stage": "KSO", "start_unix": 1798440027.1375482, "modes": 18, "discrete": true, "kso": {"passed": false, "max_violation": 0.06925290964482342, "seconds": 74.05282888293732, "violations": [{"solver": "kso", "mode": 17, "subject": "right_ee", "family": "tilt", "value": 0.06925290964482342, "unit": "rad", "sign": 1.0, "other": "banana right", "raw": "k=18:terminal:Stage_n_6565_726f626f74_72696768745f6565_kin_eqs[1]", "attempts": 1}, {"solver": "kso", "mode": 17, "subject": "left_ee", "family": "tilt", "value": 0.019174523616920618, "unit": "rad", "sign": 1.0, "other": "banana left", "raw": "k=18:terminal:Stage_n_6565_726f626f74_6c6566745f6565_kin_eqs[2]", "attempts": 1}, {"solver": "kso", "mode": 17, "subject": "right_ee", "family": "gap", "value": 0.017916495567378475, "unit": "m", "sign": 1.0, "other": "banana right", "raw": "k=18:terminal:Stage_n_6565_726f626f74_72696768745f6565_kin_eqs[0]", "attempts": 1}, {"solver": "kso", "mode": 17, "subject": "robot base", "family": "goal", "value": 0.013896246413522606, "unit": "m", "sign": 1.0, "other": "z", "raw": "k=18:terminal:n_726f626f74_726f626f74_676f616c5f6578616374[2]", "attempts": 1}, {"solver": "kso", "mode": 17, "subject": "left_ee", "family": "tilt", "value": 0.011186098731915763, "unit": "rad", "sign": 1.0, "other": "banana left", "raw": "k=18:terminal:Stage_n_6565_726f626f74_6c6566745f6565_kin_eqs[1]", "attempts": 1}]}, "end_unix": 1798440101.2652833, "stderr": "/scratch/slurm/54822132/free-faro.YEJADq/acados/interfaces/acados_template/acados_template/acados_ocp_qp.py:28: SyntaxWarning: invalid escape sequence '\\s'\n  min \\sum_{i=0}^{N} (1/2) [u_i; x_i]^\\top [R_i, S_i; S_i^\\top, Q_i] [u_i; x_i] + [r_i; q_i]^\\top [u_i; x_i] \\\n<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}
+Full turn: /history/0003/ (feedback.txt and per-candidate files).

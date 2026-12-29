@@ -1,0 +1,63 @@
+LEN=6034
+HIST_SUBS: 0006/0000:st=1 bp=2.016 mv=25.823 t=4494 | 0006/0001:st=1 bp=0.958 mv=9.953 t=4511 | 0006/0002:st=1 bp=3.937 mv=7.521 t=2282 | 0006/0003:st=1 bp=0.625 mv=8.525 t=2311
+=== lab.submit ===
+def submit(plan, *, kso=None, to=None, warm="pose", seconds=1., presolve=None,
+           iterations=300, hard_to=True, weights=None):
+    kso/to are optional FARO get_results() dicts for initialisation only.
+    folder = Path(os.environ["ASTRA_OUTBOX"])
+    path = folder / f"{len(list(folder.glob('*.json'))):04d}.json"
+    states = ("robot_xs", "obj_xs")
+    controls = ("vdot_rob", "rob_Ws", "obj_Vdots", "obj_Ws", "t_scale")
+    if kso is not None:
+        kso = {key: kso.get(key, {}) for key in states}
+    if to is not None:
+        to = {key: to.get(key, {}) for key in states+controls}
+    req = dict(plan=plan, kso=kso, to=to, warm=warm, seconds=seconds,
+               presolve=presolve, iterations=iterations, hard_to=hard_to, weights=weights)
+    path.write_text(json.dumps(req, default=encode, allow_nan=False))
+    print("Queued", path.name, flush=True)
+=== _set_warm_start ===
+def _set_warm_start(prob: _Problem, x0: Dict[str, Any], u0: Dict[str, Any]) -> None:
+    presolve iterations > 0); node 0 becomes the fixed initial state."""
+    to_task = prob.to_task
+    if to_task.sqp is not None:
+        to_task.moto_wrap.set_warm_start(to_task.sqp, x0, u0)
+    to_task.moto_wrap.set_warm_start(to_task.sqp_coll, x0, u0)
+=== _solve_problem ===
+@timed("to_solve")
+def _solve_problem(prob: _Problem, *, kso_results: Optional[Mapping[str, Any]] = None,
+                   start: Any = None, guess: Optional[Tuple[Dict[str, Any], Dict[str, Any]]] = None,
+                   max_iters: Optional[int] = None, force_seed: bool = False) -> _Solved:
+    with node 0 set to ``start``), solve, pick the trajectory and read the
+    violations while the ToTask is alive."""
+    import time
+    import to_solve
+    to_task = prob.to_task
+    seed = kso_results is not None and (force_seed or TO_WARM_START not in ("0", "false", "no", "off"))
+    if guess is not None:
+        _set_warm_start(prob, *guess)
+    elif seed:
+        import to_warm_start
+        x0, u0 = to_warm_start.build_guess(to_task, kso_results, prob.plan, prob.num_modes,
+                                           prob.nodes_per_mode, with_velocities=TO_WARM_START not in ("pose", "cont
+        if TO_WARM_START == "contacts":
+            import to_contact_projection
+            to_contact_projection.project(prob.task, prob.plan, (x0, u0), prob.nodes_per_mode, to_task.dt_traj)
+        if start is not None:
+            import to_segments
+            to_segments.inject_start(x0, start, prob.task.robot_id)
+        _set_warm_start(prob, x0, u0)
+    elif start is not None:
+        import to_segments
+        resolved = to_task.resolved
+        robots = prob.task.scene.robots
+        x0, u0 = to_segments.tiled_guess(
+            start, {rid: st.x for rid, st in resolved.robots.items()},
+            {name: st.x for name, st in resolved.env_objects.items()}, prob.num_nodes,
+            {rid: cfg.nv for rid, cfg in robots.items()},
+            {rid: list(cfg.patch_ees) for rid, cfg in robots.items()}, prob.task.robot_id)
+=== make_ocp_weights ===
+def make_ocp_weights(robots):
+    result = {"robots": {}}
+    fields = {"rob_state_cost_W": "state_cost_W", "rob_state_cost_We": "state_cost_We",
+              "rob_acc_cost_W": "

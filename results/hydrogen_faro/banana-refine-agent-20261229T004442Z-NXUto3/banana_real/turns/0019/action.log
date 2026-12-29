@@ -1,0 +1,45 @@
+LENS A=6178 B=2048 C=808
+---A---
+TC best_run: {'worst': {'dyn_force_ratio': 0.026703798214938842, 'power_excess_ratio': 0.0, 'joint_pos_excess': 0.0049678943503526085, 'joint_vel_excess_ratio': 0.0, 'pull_force': 0.0, 'friction_excess_ratio': 0.0, 'contact_gap': 0.019741107386756676, 'contact_slip': 0.010702804348857575, 'penetration': 0.008441101493548821}, 'where': {'penetration': ['node', 45, 'table_short', 'crate'], 'dyn_force_ratio': ['mode', 6, 'interval', 139], 'contact_gap': ['mode', 13, 'right_sole', 'crate', 'top'], 'contact_slip': ['mode', 13, 'right_ee', 'banana', 'right'], 'joint_pos_excess': ['node', 121, 'right_ankle_pitch_joint']}, 'mass': 33.341142000000005, 'nodes': 281, 'nodes_per_mode': 20, 'pass': True, 'fails': []}
+TC to_run: {'worst': {'dyn_force_ratio': 0.04349719540396586, 'power_excess_ratio': 0.0, 'joint_pos_excess': 0.0039945203907411075, 'joint_vel_excess_ratio': 0.0, 'pull_force': 0.0, 'friction_excess_ratio': 0.0, 'contact_gap': 0.01260060305993803, 'contact_slip': 0.01192058787016165, 'penetration': 0.0038588993874156775}, 'where': {'penetration': ['node', 137, 'robot right_ankle_roll_link', 'table_short'], 'dyn_force_ratio': ['mode', 6, 'interval', 139], 'contact_gap': ['mode', 13, 'right_sole', 'crate', 'top'], 'contact_slip': ['mode', 6, 'left_sole', 'floor', 'surface'], 'joint_pos_excess': ['node', 122, 'right_ankle_pitch_joint']}, 'mass': 33.341142000000005, 'nodes': 281, 'nodes_per_mode': 20, 'pass': True, 'fails': []}
+==
+---B---
+FN _set_warm_start:
+def _set_warm_start(prob: _Problem, x0: Dict[str, Any], u0: Dict[str, Any]) -> None:
+FN _solve_problem:
+@timed("to_solve")
+def _solve_problem(prob: _Problem, *, kso_results: Optional[Mapping[str, Any]] = None,
+                   start: Any = None, guess: Optional[Tuple[Dict[str, Any], Dict[str, Any]]] = None,
+                   max_iters: Optional[int] = None, force_seed: bool = False) -> _Solved:
+FN _route_seeded:
+def _route_seeded(seg_task: TaskContext, window: Dict[str, List[Tuple]], start: Any, *, nodes_per_mode: int,
+                  time_per_mode: float, weight_scale: Optional[Mapping[str, float]], name_suffix: str,
+                  ) -> Tuple[Optional[_Problem], Optional[_Solved], str]:
+FN solve_to:
+@timed("to")
+def solve_to(
+    task: TaskContext,
+    plan: Dict[str, List[Tuple]],
+    *,
+    nodes_per_mode: int = NODES_PER_MODE,
+    time_per_mode: float = TIME_PER_MODE,
+    weight_scale: Optional[Mapping[str, float]] = None,
+    kso_results: Optional[Mapping[str, Any]] = None,
+    segment_modes: Optional[int] = None,
+) -> ToSolve:
+    prepare_linear_solver()
+    import plan_checks
+    seg = TO_SEGMENT_MODES if segment_modes is None else int(segment_modes)
+    event("to_config", nodes_per_mode=nodes_per_mode, time_per_mode=time_per_mode,
+          n_job=TO_N_JOB, max_nlp_iters=TO_MAX_NLP_ITERS, feasi
+---C---
+make_ocp_weights sig=(robots)
+weights_call_err='Scene' object has no attribute 'items'
+def make_ocp_weights(robots):
+    """Robot-owned costs plus one shared set of object and time weights."""
+    result = {"robots": {}}
+    fields = {"rob_state_cost_W": "state_cost_W", "rob_state_cost_We": "state_cost_We",
+              "rob_acc_cost_W": "acc_cost_W", "rob_wrench": "wrench"}
+    for rid, robot in robots.items():
+        result["robots"][rid] = {}
+        for name, value in _robot_and_shared_wei

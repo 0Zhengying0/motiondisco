@@ -1,0 +1,80 @@
+Previous contact sequence [(0, ((1, 1), (1, 1))), (1, ((1, 1), (1, 1))), (2, ((1, 1), (1, 1))), (3, ((1, 1), (1, 1))), (4, ((1, 1), (1, 1))), (5, ((), (1, 1))), (6, ((1, 1), (1, 1))), (7, ((1, 1), ())), (8, ((1, 1), (2, 1))), (9, ((), (2, 1))), (10, ((2, 1), (2, 1))), (11, ((2, 1), ())), (12, ((2, 1), (14, 1))), (13, ((), (14, 1))), (14, ((14, 1), (14, 1))), (15, ((14, 1), (14, 1)))]
+[AcadosBuildConfig] Missing build artifacts for 'n_6b736f_6d6f74696f6e646973636f2e62616e616e615f7265616c_3134_68617264_5d74797d4a0aff93' while force_recompile=False. Enabling recompilation.
+KSO free left foot False violation 0.21113352650365835
+KSO free left foot True violation 0.21131178311491894
+Queued 0000.json
+Previous best base positions [[ 0.     0.     0.775]
+ [ 0.013  0.019  0.626]
+ [-0.034  0.047  0.621]
+ [ 0.36   0.021  0.67 ]
+ [ 0.365  0.052  0.663]
+ [-0.053 -0.071  0.773]
+ [-0.061  0.028  0.757]
+ [-0.05   0.187  0.743]
+ [ 0.136  0.4    0.803]
+ [ 0.29   0.395  0.779]
+ [ 0.813  0.495  1.531]
+ [ 0.978  0.536  1.502]
+ [ 1.075  0.431  1.538]
+ [ 1.057  0.24   1.49 ]
+ [ 1.086  0.011  1.796]
+ [ 1.11   0.062  1.858]
+ [ 0.994  0.006  1.828]]
+TO build @timed("to_build")
+def _build_problem(task: TaskContext, plan: Dict[str, List[Tuple]], *, nodes_per_mode: int,
+                   time_per_mode: float, weight_scale: Optional[Mapping[str, float]] = None,
+                   name_suffix: str = "", presolve: Optional[int] = None,
+                   weight_fn: Optional[Callable[[Dict[str, Any]], Any]] = None) -> _Problem:
+    import time
+
+    prepare_linear_solver()
+    from faro.cost.state_ctrl_cost import make_ocp_weights
+    from faro.search.evaluation import num_modes_cms
+    from faro.solvers.moto import MotoBuildConfig
+    from faro.tasks.to_task import ToTask
+
+    t0 = time.time()
+    faro_plan = to_faro_plan(task.scene, plan)
+    num_modes = num_modes_cms(faro_plan)
+    num_nodes = num_modes * nodes_per_mode
+    if presolve is None and TO_PRESOLVE:
+        presolve = int(TO_PRESOLVE)
+
+    # One codegen folder per scene and TO goal mode under moto_gen/. The
+    # generated code does not depend on the horizon (node count and contact
+    # schedule are runtime parameters: the 800- and 820-node truck folders
+    # held identical code for all 348 functions), and moto reuses a compiled
+    # function when its code hash matches, recompiling only what changed.
+    base, rest = codegen_name(task, name_suffix)
+    _seed_codegen(base, rest)
+    name = base + rest
+    to_task = ToTask(
+        scene=task.scene,
+        resolved_state=task.resolved_state,
+        terminal_goal=task.terminal_goal,
+    )
+    configure_geometry(to_task)
+    to_task.build_solver(
+        cfg=MotoBuildConfig(
+            name=name,
+            num_modes=num_modes,
+            nodes_per_mode=nodes_per_mode,
+            time_per_mode=time_per_mode,
+            tol=1e-2,
+            feasibility_tol=TO_FEASIBILITY_TOL,
+            n_job=TO_N_JOB,
+            **({"presolve_max_iters": int(presolve)} if presolve is not None else {}),
+        ),
+    )
+    to_task.initialize_solver(faro_plan)
+    to_task.update_mode_oh_via_tup(faro_plan)
+    weights = make_ocp_weights(task.scene.robots)
+    if weight_scale:
+        scale_weights(weights, weight_scale)
+    if weight_fn is not None:   # in-place edits beyond whole-entry scales (to_static.rest_weights)
+        weight_fn(weights)
+    to_task.set_fixed_params(n_nodes=num_nodes, weights=weights)
+    return _Problem(to_task, task, plan, faro_plan, num_modes, num_nodes, nodes_per_mode,
+                    time_per_mode, build_time_s=time.time() - t0)
+
+Turn 1 plans [('/history/0001/0000/plan.json', '{\n  "left_sole": [\n    [\n      1,\n      1\n    ],\n    [\n      1,\n      1\n    ],\n    [\n      1,\n      1\n    ],\n    [],\n    [\n      14,\n      1\n    ],\n    [\n      14,\n      1\n    ],\n    [\n      14,\n      1\n    ],\n    [],\n    [\n      2,\n      1\n    ],\n    [],\n    []\n  ],\n  "right_sole": [\n    [\n      1,\n      1\n    ],\n    [],\n    [\n      14,\n      1\n    ],\n    [\n      14,\n      1\n    ],\n    [\n      14,\n      1\n    ],\n    [],\n    [\n      2,\n      1\n    ],\n    [\n      2,\n      1\n    ],\n    [\n      2,\n      1\n    ],\n    [],\n    []\n  ],\n  "left_ee": [\n    [],\n    [],\n    [],\n    [],\n    [],\n    [],\n    [],\n    [],\n    [],\n    [],\n    [\n      9,\n      1\n    ]\n  ],\n  "right_ee": [\n    [],\n    [],\n    [],\n    [],\n    [],\n    [],\n    [],\n    [],\n    [],\n    [],\n    [\n      11,\n      1\n    ]\n  ],\n  "crate": [\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ]\n  ]\n}\n'), ('/history/0001/0001/plan.json', '{\n  "left_sole": [\n    [\n      1,\n      1\n    ],\n    [\n      1,\n      1\n    ],\n    [\n      1,\n      1\n    ],\n    [],\n    [\n      14,\n      1\n    ],\n    [\n      14,\n      1\n    ],\n    [\n      14,\n      1\n    ],\n    [],\n    [\n      2,\n      1\n    ],\n    [\n      2,\n      1\n    ],\n    []\n  ],\n  "right_sole": [\n    [\n      1,\n      1\n    ],\n    [],\n    [\n      14,\n      1\n    ],\n    [\n      14,\n      1\n    ],\n    [\n      14,\n      1\n    ],\n    [],\n    [\n      2,\n      1\n    ],\n    [\n      2,\n      1\n    ],\n    [\n      2,\n      1\n    ],\n    [\n      2,\n      1\n    ],\n    []\n  ],\n  "left_ee": [\n    [],\n    [],\n    [],\n    [],\n    [],\n    [],\n    [],\n    [],\n    [],\n    [\n      9,\n      1\n    ],\n    [\n      9,\n      1\n    ]\n  ],\n  "right_ee": [\n    [],\n    [],\n    [],\n    [],\n    [],\n    [],\n    [],\n    [],\n    [],\n    [\n      11,\n      1\n    ],\n    [\n      11,\n      1\n    ]\n  ],\n  "crate": [\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ],\n    [\n      6,\n      1,\n      1\n    ]\n  ]\n}\n')]

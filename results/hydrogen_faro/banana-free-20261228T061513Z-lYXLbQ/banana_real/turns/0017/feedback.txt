@@ -1,0 +1,40 @@
+Python exit 1 after 0.6s (124=timeout)
+=== 1. LAB.PY SOURCE (COMPACT) ===
+L16: def brief():
+L29:     return dict(scene=task.scene.name, task=task.description, bodies=bodies,
+L36: def encode(a):
+L38:         return a.tolist()
+L42: def submit(plan, *, kso=None, to=None, warm="pose", seconds=1., presolve=None,
+L47:     folder = Path(os.environ["ASTRA_OUTBOX"])
+L56:     req = dict(plan=plan, kso=kso, to=to, warm=warm, seconds=seconds,
+L57:                presolve=presolve, iterations=iterations, hard_to=hard_to, weights=weights)
+L62: def previous(turn, candidate=0, stage="ik"):
+L67:         return pickle.load(f)["results"]
+L70: def reference(data, n, terminal):
+L72:         return None
+L74:     return ((data, ([0, n - 1 + int(terminal)], [0, size - 1])), n)
+L77: def probe(plan, kso=None, terminal=True, solver=None):
+L89:     return (cost is not False and float(metrics["max_violation"]) <= 0.01,
+L93: def optimize(plan, kin, *, to=None, warm="pose", seconds=1., presolve=None,
+L98:     event("optimize_start", plan=json.loads(json.dumps(plan, default=encode)), warm=warm,
+L100:     if warm not in ("pose", "contacts", "velocities", "cold"):
+L101:         raise ValueError("warm must be pose, contacts, velocities or cold")
+L102:     if presolve is None and (to is not None or warm != "cold"):
+L103:         presolve = 0
+L105:                                   time_per_mode=float(seconds), presolve=presolve, weight_scale=weights)
+L114:         to_eval.TO_WARM_START = warm
+L116:                                         kso_results=None if warm == "cold" else kin, force_seed=True)
+L119:         return to_eval._finalize(prob, solved), solved, prob
+=== 2. EFC & STICK_FRIC ===
+EFC: @lru_cache(maxsize=1) | def ee_patch_env_force_constr(): | # Set to False to use the eight rectangular yaw inequalities. | use_simple_torsion = True | p_patch = casadi.SX.sym("p", 3) | R_patch_ = casadi.SX.sym("R", 9) | R_patch = casadi.reshape(R_patch_, 3, 3) | patch_bnds = casadi.SX.sym("p_bounds", 4)  # (posx, posy, negx, negy) | fp_p = casadi.SX.sym("fp_p", 3) | fp_R_ = casadi.SX.sym("fp_R", 9) | fp_R = casadi.reshape(fp_R_, 3, 3) | fp_bnds = casadi.SX.sym("fp_bnds", 4)      # (posx, posy, negx, negy) | W_ee_ = casadi.SX.sym("object_body_wrench", 6) | mu = casadi.SX.sym("mu", 1) | active = casadi.SX.sym("active", 1) | # pin.Force() convention is [f, m] | W_ee = cpin.Force(linear=W_ee_[:3], angular=W_ee_[3:]) | R_flip = casadi.SX.zeros(3, 3) | R_flip[0,0] = 1; R_flip[1,1] = -1; R_flip[2,2] = -1 | # Patch contact frame: origin at 0, orientation R_patch @ R_flip | patch_SE3 = cpin.SE3(R_patch @ R_flip, casadi.SX.zeros(3)) | # Target frame relative to the EE origin, with world rotation fp_R | patch_fp_SE3 = cpin.SE3(fp_R, fp_p - p_patch) | # Wrench in patch frame | W_patch = patch_SE3.inverse() * W_ee | fx_patch = W_patch.linear[0] | fy_patch = W_patch.linear[1] | fz_patch = W_patch.linear[2] | mx_patch = W_patch.angular[0] | my_patch = W_patch.angular[1] | mz_patch = W_patch.angular[2] | # Wrench in fp frame | W_fp = patch_fp_SE3.inverse() * W_ee | fx_fp = W_fp.linear[0] | fy_fp = W_fp.linear[1] | fz_fp = W_fp.linear[2] | mx_fp = W_fp.angular[0] | my_fp = W_fp.angular[1] | mz_fp = W_fp.angular[2] | # Decide which box/frame is active based on sum of extents | sum_patch = casadi.sum1(patch_bnds) | sum_fp    = casadi.sum1(fp_bnds) | fp_is_smaller = sum_fp <= sum_patch | # Select wrench components in the corresponding frame | fx = casadi.if_else(fp_is_smaller, fx_fp, fx_patch) | fy = casadi.if_else(fp_is_smaller, fy_fp, fy_patch) | fz = casadi.if_else(fp_is_smaller, fz_fp, fz_patch) | mx = casadi.if_else(fp_is_smaller, mx_fp, mx_patch) | my = casadi.if_else(fp_is_smaller, my_fp, my_patch) | mz = casadi.if_else(fp_is_smaller, mz_fp, mz_patch) | # Select bounds corresponding to chosen frame | # Flipping the source y/z axes swaps its positive/negative y bounds. | eff_bnds = casadi.if_else(fp_is_smaller, fp_bnds, patch_bnds[[0, 3, 2, 1]]) | bx_pos = eff_bnds[0] | by_pos = eff_bnds[1] | bx_neg = eff_bnds[2] | by_neg = eff_bnds[3] | # Sticking and sliding contacts share the friction and CoP bounds. | friction = active * linearized_friction_cone()(casadi.vertcat(fx, fy, fz), mu) | if use_simple_torsion: | # Simplified yaw bounds in the selected contact frame. | torsion = casadi.vertcat( | active * (mu * fz - mz), | active * (mu * fz + mz), | ) | else: | # Center and half-extents of the selected, possibly asymmetric rectangle. | cx = 0.5 * (bx_pos - bx_neg) | cy = 0.5 * (by_pos - by_neg) | X = 0.5 * (bx_pos + bx_neg) | Y = 0.5 * (by_pos + by_neg) | # Shift moments to the rectangle center: m_center = m_origin - c x f. | mx_c = mx - cy * fz | my_c = my + cx * fz | mz_c = mz - cx * fy + cy * fx | # Expand the full rectangular yaw bounds into eight affine inequalities. | yaw_ineqs = [] | for sx in (-1.0, 1.0): | for sy in (-1.0, 1.0): | yaw_ineqs.append( | active * ( | mu * (X + Y) * fz | - mz_c | - sx * (Y * fx + mu * mx_c) | - sy * (X * fy + mu * my_c) | ) | ) | yaw_ineqs.append( | active * ( | mu * (X + Y) * fz | + mz_c | - sx * (Y * fx - mu * mx_c) | - sy * (X * fy - mu * my_c) | ) | ) | torsion = casadi.vertcat(*yaw_ineqs) | ineqs = casadi.vertcat( | friction[:4], | torsion, | active * (my + fz * bx_pos),       # my ≥ -fz*bx_pos | active * (fz * bx_neg - my),       # my ≤  fz*bx_neg | active * (mx + fz * by_neg),       # mx ≥ -fz*by_neg | active * (fz * by_pos - mx),       # mx ≤  fz*by_pos | friction[4],                     # fz ≥ 0 | ) | return casadi.Function( | "ee_patch_env_force_constr", | [p_patch, R_patch_, patch_bnds, | fp_p, fp_R_, fp_bnds, | W_ee_, mu, active], | [ineqs], | ["p_patch", "R_patch_", "patch_bnds", | "fp_p", "fp_R_", "fp_bnds", | "W_ee_", "mu", "active"], | ["ineqs"], | )
+
+<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.
+Traceback (most recent call last):
+  File "<string>", line 2, in <module>
+  File "<frozen runpy>", line 287, in run_path
+  File "<frozen runpy>", line 98, in _run_module_code
+  File "<frozen runpy>", line 88, in _run_code
+  File "/action.py", line 18, in <module>
+    if hasattr(rcf.RobConstrFactory, fn_name):
+               ^^^^^^^^^^^^^^^^^^^^
+AttributeError: module 'faro.ocp.moto_contact.rob_constr_factory' has no attribute 'RobConstrFactory'. Did you mean: 'RobConstraintVars'?

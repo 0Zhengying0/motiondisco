@@ -1,0 +1,74 @@
+Weight scaling implementation def scale_weights(weights: Dict[str, Any], scale: Mapping[str, float]) -> Dict[str, Any]:
+    """Multiply named cost-weight entries in place and return *weights*.
+
+    A key may name a shared top-level entry (object / time weights) or a
+    per-robot entry under ``weights["robots"][robot_id]`` (e.g.
+    ``state_cost_W``); per-robot keys are scaled for every robot.
+    Unknown keys raise ``KeyError`` rather than silently doing nothing.
+    """
+    for key, factor in scale.items():
+        hit = False
+        if key in weights and key != "robots":
+            weights[key] = weights[key] * factor
+            hit = True
+        for robot_weights in weights.get("robots", {}).values():
+            if key in robot_weights:
+                robot_weights[key] = robot_weights[key] * factor
+                hit = True
+        if not hit:
+            raise KeyError(f"unknown TO cost weight {key!r}")
+    return weights
+
+Default weights {'robots': {'robot': {'state_cost_W': array([0.001, 0.001, 0.001, 0.1  , 0.1  , 0.001, 0.1  , 0.1  , 0.1  ,
+       0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  ,
+       0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  ,
+       0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.01 ,
+       0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 ,
+       0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 ,
+       0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 ,
+       0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.001, 0.001,
+       0.001, 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 ]), 'acc_cost_W': array([0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001,
+       0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001,
+       0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001,
+       0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001]), 'wrench': array([0.0001, 0.0001, 0.0001, 0.0001, 0.0001, 0.0001]), 'state_cost_We': array([1.e-03, 1.e-03, 1.e-03, 1.e-01, 1.e-01, 1.e-03, 1.e+01, 1.e+01,
+       1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01,
+       1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01,
+       1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01,
+       1.e+01, 1.e+01, 1.e+01, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00,
+       1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00,
+       1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00,
+       1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00,
+       1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e-01, 1.e-01,
+       1.e-01, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00])}}, 'time_scale_cost_W': array([10.]), 'object_state_cost_W': array([0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01,
+       0.01]), 'object_ctrl_cost_W': array([0.01  , 0.01  , 0.01  , 0.01  , 0.01  , 0.01  , 0.0001, 0.0001,
+       0.0001, 0.0001, 0.0001, 0.0001]), 'object_state_cost_We': array([0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 1.  , 1.  , 1.  , 1.  , 1.  ,
+       1.  ])}
+Selected scales {'time_scale_cost_W': 0.03, 'object_state_cost_W': 0.03, 'object_ctrl_cost_W': 0.03, 'object_state_cost_We': 0.03}
+Previous time axis (280,) [0.0821 0.0655 0.0604 0.0577 0.0559] [0.0457 0.0454 0.0468 0.0817 0.0968]
+Queued 0000.json
+Segment helpers [('_double_support', "(plan: 'Plan', k: 'int') -> 'bool'"), ('_unit_quat', "(x: 'np.ndarray', at: 'int' = 3) -> 'None'"), ('aggregate', "(outcomes: 'Sequence[SegmentOutcome]') -> 'Dict[str, Any]'"), ('cut_rank', "(plan: 'Plan', k: 'int') -> 'Optional[int]'"), ('greedy_cuts', "(plan: 'Plan', max_modes: 'int', min_modes: 'int' = 1, where: 'str' = 'before') -> 'List[int]'"), ('hold_results', "(robot_x: 'Any', obj_x: 'Mapping[str, Any]', patches: 'Sequence[str]', nv: 'int', num_nodes: 'int', dt: 'float', robot_id: 'str') -> 'Dict[str, Any]'"), ('inject_start', "(x0: 'Dict[str, Any]', start: 'SegmentStart', robot_id: 'str') -> 'None'"), ('jerk_cost', "(vdot_rob: 'Mapping[str, np.ndarray]', dt: 'float') -> 'float'"), ('manipulation_cuts', "(plan: 'Plan', where: 'str' = 'before') -> 'List[int]'"), ('pad_hold', "(results: 'Mapping[str, Any]', num_nodes: 'int', dt: 'float') -> 'Dict[str, Any]'"), ('polish_t_scale', "(step_ts: 'np.ndarray', dt_traj: 'np.ndarray', lo: 'float' = 0.5, hi: 'float' = 2.0) -> 'np.ndarray'"), ('shift_rows', "(rows: 'Sequence[Mapping[str, Any]]', node_offset: 'int') -> 'List[Dict[str, Any]]'"), ('slice_plan', "(plan: 'Plan', a: 'int', b: 'int') -> 'Plan'"), ('split_points', "(plan: 'Plan', max_modes: 'int', min_modes: 'int' = 4, allow_hand_cut: 'bool' = False, prefer: 'str' = 'balanced') -> 'List[int]'"), ('start_from_results', "(results: 'Mapping[str, Any]', robot_id: 'str', nq: 'int', q_min: 'Optional[np.ndarray]' = None, q_max: 'Optional[np.ndarray]' = None, clip_tol: 'float' = 1e-06) -> 'SegmentStart'"), ('stitch_results', "(parts: 'Sequence[Mapping[str, Any]]', junction_atol: 'float' = 0.01) -> 'Dict[str, Any]'"), ('tiled_guess', "(start: 'SegmentStart', rest_robot_x: 'Mapping[str, np.ndarray]', rest_obj_x: 'Mapping[str, np.ndarray]', num_nodes: 'int', nv: 'Mapping[str, int]', patches: 'Mapping[str, Sequence[str]]', robot_id: 'str') -> 'Tuple[Dict[str, Any], Dict[str, Any]]'"), ('to_cost', "(constraint_violation: 'float', jerk: 'float', num_nodes: 'int', num_modes: 'int') -> 'float'"), ('truncate_results', "(results: 'Mapping[str, Any]', num_intervals: 'int') -> 'Dict[str, Any]'"), ('warm_start_dicts', "(results: 'Mapping[str, Any]') -> 'Tuple[Dict[str, Any], Dict[str, Any]]'"), ('windows', "(bounds: 'Sequence[int]', lookahead: 'int' = 0) -> 'List[Tuple[int, int, int]]'"), ('with_end_state', "(results: 'Mapping[str, Any]', start: 'SegmentStart', robot_id: 'str') -> 'Dict[str, Any]'")]
+TO seed resampling def to_guess(prob, reference_data):
+    import to_segments
+
+    data, (dst, src) = reference_data
+    old_x, old_u = to_segments.warm_start_dicts(data)
+    old_n = len(old_u["t_scale"])
+    old_grid = old_n / src[-1]
+    times = np.interp(np.arange(prob.num_nodes+1) / prob.nodes_per_mode, dst, src) * old_grid
+    controls_at = np.minimum(old_n-1, np.floor(times[:-1]).astype(int))
+    def controls(value):
+        if isinstance(value, dict):
+            return {k: controls(v) for k,v in value.items()}
+        return np.asarray(value)[controls_at].copy()
+    guessed = {}
+    for group, bodies in old_x.items():
+        initial = prob.task.resolved_state
+        owners = initial.robots if group == "robots" else initial.env_objects
+        guessed[group] = {}
+        for name, xs in bodies.items():
+            qs = interp_states(xs, times)
+            qs[0] = owners[name].x
+            guessed[group][name] = qs
+    return guessed, controls(old_u)
+
+Available TO modules ['to_eval.py', 'to_static.py', 'to_solve.py', 'to_segments.py', 'to_warm_start.py', 'to_contact_projection.py']

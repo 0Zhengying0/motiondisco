@@ -1,0 +1,604 @@
+=== ENV.PY ===
+"""
+Adapter from the active loco_manipulation task's faro scene
+to the dict-of-dicts representation that ``evaluate.py``'s structural
+validators consume.
+
+Nothing in this file is hardcoded per scene. ``DEFAULT_SCENE``, the
+per-object surface dicts, and ``get_initial_mode()`` are all derived
+at module load time from the scene returned by
+``_task_loader.load_task()``.
+
+Task selection flows through three env vars (set by ``evaluate.main``
+from Hydra kwargs, or by ``run_evo.py`` from its yaml ``task:`` block):
+
+    SHINKA_LOCOMANIP_SCENE             scene registry name
+    SHINKA_LOCOMANIP_IC                initial-condition name
+    SHINKA_LOCOMANIP_DESCRIPTION       LLM prose (prompt-only)
+
+Scene + IC are resolved against the faro registry
+(``scenes/<scene>/{initial_conditions,scene}.py``); discrete and
+continuous goals are auto-discovered from ``scenes/<scene>/goals.py``.
+Unset vars fall back to defaults; see ``_task_loader.load_task``.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+from typing import Any, Dict, List, Optional, Set, Tuple
+
+# Make sibling modules importable regardless of caller cwd.
+_THIS_DIR = os.path.dirname(os.path.abspath(__file__))
+if _THIS_DIR not in sys.path:
+    sys.path.insert(0, _THIS_DIR)
+
+from _task_loader import flat_contact_mode, load_task, scene_faces  # noqa: E402
+
+SceneObject = Dict[str, Any]
+
+
+# ---------------------------------------------------------------------------
+# Scene introspection (rebuilds DEFAULT_SCENE from the live faro scene)
+# ---------------------------------------------------------------------------
+
+def _build_scene_object(label: str, faces: List[Tuple[int, int, str]],
+                        is_movable: bool, obj_id: int) -> SceneObject:
+    """One entry in the dict-style ``DEFAULT_SCENE`` list."""
+    self_features = {f"feat_{self_id}": self_id for _, self_id, _ in faces}
+    env_features = {f"feat_{self_id}": env_id for env_id, self_id, _ in faces}
+    return {
+        "id": obj_id,
+        "label": label,
+        "is_movable": is_movable,
+        "self_features": self_features,
+        "env_features": env_features,
+    }
+
+
+def _build_default_scene_from_task() -> List[SceneObject]:
+    task = load_task()
+    scene = task.scene
+    grouped = scene_faces(scene)
+
+    movable_labels = set(scene.env_objects.keys())
+    objs: List[SceneObject] = []
+    for next_id, (label, faces) in enumerate(grouped.items(), start=1):
+        objs.append(
+            _build_scene_object(
+                label,
+                faces,
+                is_movable=label in movable_labels,
+                obj_id=next_id,
+            )
+        )
+    return objs
+
+
+# Lazy: env vars (SHINKA_LOCOMANIP_SCENE etc.) are set by
+# evaluate.main()'s _export_task_env *after* this module is imported, so
+# eager resolution at import time would freeze DEFAULT_SCENE to the
+# defaults (example_scene) before the active scene is known. Build on
+# first call instead.
+_default_scene_cache: Optional[List[SceneObject]] = None
+
+
+def get_default_scene() -> List[SceneObject]:
+    """Return the active scene's SceneObject list, building once per process."""
+    global _default_scene_cache
+    if _default_scene_cache is None:
+        _default_scene_cache = _build_default_scene_from_task()
+    return _default_scene_cache
+
+
+# ---------------------------------------------------------------------------
+# Public helpers (signatures preserved for evaluate.py)
+# ---------------------------------------------------------------------------
+
+def all_surface_ids(scene: List[SceneObject]) -> Set[int]:
+    """Every global env_id that may appear as the env_id of a tuple."""
+    out: Set[int] = set()
+    for obj in scene:
+        out.update(obj.get("env_features", {}).values())
+    return out
+
+
+def object_surface_ids(scene: List[SceneObject]) -> Dict[str, Set[int]]:
+    """Per-object self_id sets — only the movable objects matter."""
+    return {
+        obj["label"]: set(obj.get("self_features", {}).values())
+        for obj in scene
+    }
+
+
+def movable_object_labels(scene: List[SceneObject]) -> List[str]:
+    """Labels that need their own channel in contact_mode_seq."""
+    return [obj["label"] for obj in scene if obj.get("is_movable")]
+
+
+def get_initial_mode() -> Dict[str, List[Tuple]]:
+    """
+    Return the active scene's initial contact mode as a length-1
+    contact_mode_seq dict: each channel maps to a single-entry list so
+    the result can be extended by appending further modes.
+
+    Thin wrapper around ``resolved_state.contact_mode``, re-keyed from
+    faro's ``("ee", robot, patch)`` / ``("obj", name)`` keys to flat
+    channel names; here for convenience so initial.py can
+    ``from env import get_initial_mode`` without touching the task
+    loader directly.
+    """
+    cm = flat_contact_mode(load_task().resolved_state.contact_mode)
+    return {ch: [entry] for ch, entry in cm.items()}
+
+
+def append_mode(plan: Dict[str, List[Tuple]], **channel_updates) -> None:
+    """
+    Append exactly one new mode to ``plan``. Any channel not mentioned
+    in ``channel_updates`` keeps its previous value (inheritance), so
+    grasps and object-carry states persist automatically.
+
+    Mutates ``plan`` in place. ``plan`` must already contain at least
+    one mode (start from ``get_initial_mode()``). Updates that name a
+    channel not present in ``plan`` raise ``ValueError``.
+    """
+    if not plan or not next(iter(plan.values()), None):
+        raise ValueError(
+            "plan must contain the initial mode before append_mode "
+            "(seed it with get_initial_mode())"
+        )
+    unknown = set(channel_updates) - set(plan)
+    if unknown:
+        raise ValueError(
+            f"append_mode got unknown channel(s): {sorted(unknown)}; "
+            f"known channels: {sorted(plan)}"
+        )
+    for ch, seq in plan.items():
+        seq.append(channel_updates.get(ch, seq[-1]))
+
+
+def walk(plan: Dict[str, List[Tuple]], n_steps: int) -> None:
+    """
+    Append a standard alternating-foot walking pattern of ``n_steps``
+    steps to ``plan``, ending in double support. Mutates ``plan`` in
+    place.
+
+    Pattern (n_steps = 4 example, soles only; non-sole channels
+    inherit, so an active grasp / carried object persist through
+    walking)::
+
+        left_sole:  (1,1), (),    (1,1), (),    (1,1)
+        right_sole: (),    (1,1), (),    (1,1), (1,1)
+
+    The right foot lifts first; the two soles alternate single-support
+    with no intermediate double-support modes; the final appended mode
+    is double support on the same support env_ids the feet had before
+    walk was called. ``n_steps`` steps appends ``n_steps + 1`` modes.
+    Calling with ``n_steps <= 0`` is a no-op.
+
+    The feet stay on the support surfaces they were already on — IK
+    and TO decide the actual xy displacement. To change support
+    surfaces (step up onto a box, step down to the floor), use
+    ``append_mode`` directly.
+    """
+    if n_steps <= 0:
+        return
+    if "left_sole" not in plan or "right_sole" not in plan:
+        raise ValueError(
+            "walk requires 'left_sole' and 'right_sole' channels in plan"
+        )
+    last_left = plan["left_sole"][-1]
+    last_right = plan["right_sole"][-1]
+    for i in range(n_steps):
+        if i % 2 == 0:
+            append_mode(plan, left_sole=last_left, right_sole=())
+        else:
+            append_mode(plan, left_sole=(), right_sole=last_right)
+    append_mode(plan, left_sole=last_left, right_sole=last_right)
+
+=== IK_EVAL.PY (first 120 lines) ===
+"""
+Wrapper around faro's KSO (kinematic sequence optimization,
+formerly "seqik") evaluator.
+
+Keeps up to three lazy KSO solver pools per process, keyed by how the
+terminal goal is treated: ``hard`` (as authored), ``soft`` (a copy with
+``kso="soft"``) and ``none`` (no goal at all; the same pool as ``soft``
+when the task has no KSO goal). A pool holds one acados solver per
+horizon length, built (or loaded from the codegen cache) the first time
+a plan of that length needs it. Lengths are capped at MAX_NUM_NODES. The
+pools mirror ``faro.evaluators.kso.create_kso_func`` (same solver
+settings and feasibility rule) but are built here so the per-horizon
+``KsoTask``s stay reachable for ``get_results()`` and
+``get_performance_metrics()``.
+
+Public entrypoint
+    evaluate_ik(plan, terminal_goal=None)
+        -> (cost, results, diagnosis, ik_mode, ik_hard_failed)
+
+``plan`` uses flat channel names (``left_ee``, ``white_box``, ...); it
+is converted to faro interface keys here.
+
+Feasibility is decided by solving the FULL plan, like faro's own
+``create_kso_func``. A KSO solve is not deterministic: it stops just under
+the 1e-2 violation cutoff, and identical inputs pass or fail from run to
+run (measured ~80-100% per solve on feasible truck_unload_stack carries).
+So each full-plan solve gets up to KSO_ATTEMPTS tries (default 3,
+``SHINKA_KSO_ATTEMPTS``), each retry on a freshly built solver.
+
+Verdict, selected by ``terminal_goal.kso``:
+
+  - "hard": hard KSO on the full plan (with retries) -> ik_mode="hard";
+    otherwise soft KSO on the full plan -> ik_mode="soft",
+    ik_hard_failed=True.
+  - "soft", "off", or terminal_goal=None: soft KSO on the full plan.
+
+Diagnosis, only for plans that failed every attempt (all on the ``none``
+pool, so prefixes are not pulled toward the goal):
+
+  1. Goal miss: if the task has a KSO goal and the full plan solves
+     without it (GOAL_CHECK_ATTEMPTS tries), the contacts are fine and
+     only the target is missed -> ``kind="goal_missed"`` with per-target
+     final position, distance and tolerance.
+  2. Prefix walk: bisection over prefix lengths (2..n), PREFIX_ATTEMPTS
+     tries each (``SHINKA_KSO_PREFIX_ATTEMPTS``, default 4; feasible
+     prefixes usually pass on the first try), locating the first
+     infeasible prefix -> ``kind="prefix"`` with that prefix's own pooled
+     violations and the transition it ends with (``break_event``).
+     ``SHINKA_KSO_WALK=linear`` keeps the old 2..n walk.
+  3. Repair probe (``SHINKA_KSO_PROBES``, default 2, 0 disables): insert
+     two walking steps before the breaking mode, then before the first
+     grasp, and re-solve the edited plan once on the plan's own goal
+     path; the first edit that works is reported (``repair_probe.py``).
+
+Everything diagnostic stops when the evaluation time budget
+(``SHINKA_EVAL_BUDGET_S``, default 1500 s) is spent: the goal-miss check
+is skipped, the prefix walk returns the bracket it has (``timed_out``),
+the probe is skipped. ``evaluate_ik(on_full_failure=fn)`` calls ``fn`` with
+a provisional diagnosis (``kind="pending"``, the full-plan attempts'
+violations) after the full-plan solves failed and before the diagnosis,
+so the caller can persist a record before the slow part.
+
+Horizon buckets: an acados solver is compiled for one horizon length, so
+a plan is padded (``SHINKA_KSO_PAD``: its first mode repeated before it,
+the default, or its last mode after it; no contact changes either way, so
+the padded nodes hold a state and feasibility is unchanged, and the goal
+still applies at the end) to the next multiple of ``SHINKA_KSO_BUCKET``
+modes (default 10, 0 = exact lengths) and solved on that bucket's solver;
+results and violations are mapped back to the plan's own states.
+Without buckets a 4-box search compiled 4-7 solvers per plan (3-14 min
+each); with them every plan of the run shares at most
+``3 * ceil(MAX_NUM_NODES / bucket)`` compiles. Concurrent evaluators take
+a file lock per solver name while compiling.
+
+Returns:
+    cost          : False on infeasibility, otherwise float outcome-scorer
+                    cost (0.0 when the scene has no scorer).
+    results       : KsoTask.get_results() of the accepted solve; for a goal
+                    miss, of the goal-free solve (so the motion can still
+                    be replayed); otherwise None.
+    diagnosis     : None when feasible, else a dict with ``kind``
+                    (prefix | goal_missed | unknown), last_feasible_modes,
+                    first_infeasible_modes, total_modes, solver_error,
+                    kso_attempts, best_max_violation, violation_details,
+                    prefix_attempts, prefix_trials, prefix_violation_details,
+                    break_event, probe, goal_residuals, [ik_hard_failed].
+    ik_mode       : "hard" or "soft" — which path produced the verdict.
+    ik_hard_failed: True iff hard KSO was attempted and did not converge
+                    on the full plan (independent of whether soft rescued).
+
+The active scene comes from the SHINKA_LOCOMANIP_{SCENE,IC} env vars
+(see _task_loader.load_task); the terminal goal and outcome scorer are
+auto-discovered from the scene's goals.py (if any).
+
+Building a pool triggers acados / pinocchio / casadi codegen (about two
+minutes per new horizon length). Make sure ACADOS_SOURCE_DIR and
+LD_LIBRARY_PATH are set in the worker environment. Codegen caches land
+in the launch cwd under ``solvers/``.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import copy
+import fcntl
+import os
+import sys
+import time
+from dataclasses import is_dataclass, replace
+from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
+
+# Make sibling modules importable regardless of caller cwd.
+_THIS_DIR = os.path.dirname(os.path.abspath(__file__))
+if _THIS_DIR not in sys.path:
+    sys.path.insert(0, _THIS_DIR)
+
+from shinka.performance import event, observation, phase, timed
+
+import kso_warm_start  # noqa: E402
+from solver_device import configure_geometry, linear_solves, prepare_linear_solver  # noqa: E402
+=== TO_EVAL.PY (first 120 lines) ===
+"""
+Single TO (trajectory optimization) solve for a loco_manipulation plan.
+
+Shared by ``evaluate.py``, ``run_to_all.py`` and ``recompute_to_costs.py``
+so the three agree on solver settings and the cost formula:
+
+    to_cost = 1e2 * sum_constraint_violations / num_nodes
+            + 1e-2 * finite_diff_jerk_cost / num_modes
+
+This mirrors ``faro.evaluators.to.create_to_func`` except for
+``nodes_per_mode`` (20 here, 10 there) and the zero-cost fallback,
+which ``evaluate.py`` handles itself (``to_cost == 0`` scores 0).
+
+The terminal goal's own ``to=`` mode ("soft" / "hard" / "off") decides
+how ToTask treats its targets.
+
+``solve_to`` takes optional overrides (timing, cost-weight scaling) used
+by the level-2 variant sweep (``sweep_to_variants.py``); the defaults
+reproduce the evaluator's solve exactly. Start-state and terminal-goal
+variants are passed in through ``task`` (a ``TaskContext`` copy with a
+different ``resolved_state`` / ``terminal_goal``).
+
+Callers redirect solver output themselves; nothing here touches stdout
+beyond what faro / moto print.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+from dataclasses import dataclass, field
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+
+import numpy as np
+
+from shinka.performance import event, timed
+
+_THIS_DIR = os.path.dirname(os.path.abspath(__file__))
+if _THIS_DIR not in sys.path:
+    sys.path.insert(0, _THIS_DIR)
+
+import segment_cache  # noqa: E402
+from solver_device import configure_geometry, linear_solves, prepare_linear_solver, solver_device, uses_cuda  # noqa: E402
+from _task_loader import TaskContext, to_faro_plan  # noqa: E402
+
+NODES_PER_MODE = 20
+TIME_PER_MODE = 1.0
+# One Moto worker per candidate when several candidates share a GPU.
+TO_N_JOB = int(os.environ.get("SHINKA_TO_N_JOB", "1"))
+# Seed TO from the KSO solution when one is passed to solve_to
+# (to_warm_start.py): "1" poses, velocities and contact forces, "pose"
+# poses and contact forces with zero velocities; "0" keeps faro's guess
+# (initial pose everywhere).
+# Off by default: on truck_unload_stack both variants made TO worse than
+# faro's own guess (max violation 20-23 vs 1.1 after 100 iterations).
+TO_WARM_START = os.environ.get("SHINKA_TO_WARM_START", "0").strip().lower()
+# Collision-free presolve iterations (faro default 50). With a KSO seed the
+# presolve may drag the motion through obstacles before collisions apply.
+TO_PRESOLVE = os.environ.get("SHINKA_TO_PRESOLVE")
+# Outer TO iterations. 100 stopped the best truck_unload_stack plan at
+# max violation 1.09; it converged after 188 (16.5 min, one thread).
+TO_MAX_NLP_ITERS = int(os.environ.get("SHINKA_TO_MAX_ITERS", "300"))
+# Primal residual below which a TO solve (or segment) counts as converged;
+# faro's default is 0.05.
+TO_FEASIBILITY_TOL = float(os.environ.get("SHINKA_TO_FEASIBILITY_TOL", "0.05"))
+# Iterations given to moto's restoration phase when an update had no budget
+# left for it (to_solve.py); faro's own loop aborts there with status 2.
+# 0 aborts at that point like faro's ToTask.solve (to_solve still records
+# the failure reason and the best iterate). SHINKA_TO_MAX_RESCUES caps how
+# often per solve.
+TO_RESCUE_ITERS = int(os.environ.get("SHINKA_TO_RESCUE", "10"))
+TO_MAX_RESCUES = int(os.environ.get("SHINKA_TO_MAX_RESCUES", "20"))
+# Cold-start the interior point after a rescue (barrier back to mu0, slacks
+# and multipliers re-initialised) instead of continuing from restoration's
+# exit state, which drifted (banana_real gen_31: best residual 2.76 with
+# faro's loop, 11-14 after a warm rescue, 0.69 with the reset).
+# Judge non-converged trajectories physically (trajectory_check.py):
+# "0" disables; then only TO convergence counts.
+TO_PHYSICAL_CHECK = os.environ.get("SHINKA_TO_PHYSICAL_CHECK", "1").strip().lower() not in ("0", "false", "no", "off")
+TO_RESET_AFTER_RESCUE = os.environ.get("SHINKA_TO_RESET_AFTER_RESCUE", "1").strip().lower() in ("1", "true", "yes", "on")
+# Segmented TO (to_segments.py): plans longer than SHINKA_TO_SEGMENT_MODES
+# modes are solved as consecutive segments of at most that many modes, each
+# starting from the previous segment's final state, and stitched. 0 = off.
+TO_SEGMENT_MODES = int(os.environ.get("SHINKA_TO_SEGMENT_MODES", "0"))
+TO_SEGMENT_MIN_MODES = int(os.environ.get("SHINKA_TO_SEGMENT_MIN_MODES", "4"))
+# Lookahead: an intermediate segment is solved this many modes past its cut
+# and only the part up to the cut is kept, so its end state is planned for
+# what follows instead of being left free (to_segments.windows). 0 = none.
+TO_SEGMENT_LOOKAHEAD = int(os.environ.get("SHINKA_TO_SEGMENT_LOOKAHEAD", "0"))
+# Where to cut: "balanced" (fewest, most even segments) or "manip" (at the
+# last step landing before each grasp / release / placement, so a segment
+# starts with the robot at the object; to_segments.manipulation_cuts).
+TO_SEGMENT_CUTS = os.environ.get("SHINKA_TO_SEGMENT_CUTS", "balanced").strip().lower()
+# "kso": intermediate segments end on hard base / object position targets
+# taken from the KSO solution at the cut (tolerance SHINKA_TO_SEGMENT_GOAL_TOL
+# metres), against greedy drift between segments; "off": no target.
+TO_SEGMENT_GOAL = os.environ.get("SHINKA_TO_SEGMENT_GOAL", "off").strip().lower()
+TO_SEGMENT_GOAL_TOL = float(os.environ.get("SHINKA_TO_SEGMENT_GOAL_TOL", "0.1"))
+# State-cost reference of later segments: "segment" (faro's semantics: the
+# segment's own start pose at rest) or "initial" (the task's start state, as
+# in the full problem).
+TO_SEGMENT_REF = os.environ.get("SHINKA_TO_SEGMENT_REF", "segment").strip().lower()
+# Polish: one full-horizon solve warm-started from the stitched trajectory
+# (kept when it converges, or is physically valid with a lower violation).
+TO_SEGMENT_POLISH = os.environ.get("SHINKA_TO_SEGMENT_POLISH", "0").strip().lower() in ("1", "true", "yes", "on")
+TO_SEGMENT_POLISH_ITERS = int(os.environ.get("SHINKA_TO_SEGMENT_POLISH_ITERS", "50"))
+# The collision-free presolve would pull a good seed through obstacles.
+TO_SEGMENT_POLISH_PRESOLVE = int(os.environ.get("SHINKA_TO_SEGMENT_POLISH_PRESOLVE", "0"))
+# Junctions between segments: "chain" (each segment starts where the
+# previous one ended), "static" (to_static.py: statically stable poses at
+# the cuts, segments independent from rest to rest and solved in parallel by
+# SHINKA_TO_SEGMENT_WORKERS forked processes; the polish then always runs
+# when SHINKA_TO_SEGMENT_POLISH is on) or "parallel" (to_static.solve_parallel:
+# the chained windows solved in parallel from the static poses, then only
+# the windows whose start no longer matches the previous end re-solved,
+# round by round, until the junctions match).
+TO_SEGMENT_JUNCTION = os.environ.get("SHINKA_TO_SEGMENT_JUNCTION", "chain").strip().lower()
+TO_SEGMENT_WORKERS = int(os.environ.get("SHINKA_TO_SEGMENT_WORKERS", "1"))
+# Stop a chained segmented solve at the first segment that neither converges
+# nor passes the physical check; the rest of the plan is held in place
+=== SCENE DETAILS ===
+collision_rules: CollisionRules(enable_self_coll=True, enable_robot_robot=True, enable_mv_box_mv_box=True, enable_mv_box_st_box=True, enable_robot_mv_box=True, enable_robot_st_box=True, enable_robot_plane=True, enable_mv_box_plane=True, ignore_pairs=None)
+contact_mode: <bound method Scene.contact_mode of Scene(name='motiondisco.banana_real', robots=mappingproxy({'robot': RobotConfig(name='g1', pin_model=Nb joints = 31 (nq=36,nv=35)
+  Joint 0 universe: parent=0
+  Joint 1 floating_base_joint: parent=0
+  Joint 2 left_hip_pitch_joint: parent=1
+  Joint 3 left_hip_roll_joint: parent=2
+  Joint 4 left_hip_yaw_joint: parent=3
+  Joint 5 left_knee_joint: parent=4
+  Joint 6 left_ankle_pitch_joint: parent=5
+  Joint 7 left_ankle_roll_joint: parent=6
+  Joint 8 right_hip_pitch_joint: parent=1
+  Joint 9 right_hip_roll_joint: parent=8
+  Joint 10 right_hip_yaw_joint: parent=9
+  Joint 11 right_knee_joint: parent=10
+  Joint 12 right_ankle_pitch_joint: parent=11
+  Joint 13 right_ankle_roll_joint: parent=12
+  Joint 14 waist_yaw_joint: parent=1
+  Joint 15 waist_roll_joint: parent=14
+  Joint 16 waist_pitch_joint: parent=15
+  Joint 17 left_shoulder_pitch_joint: parent=16
+  Joint 18 left_shoulder_roll_joint: parent=17
+  Joint 19 left_shoulder_yaw_joint: parent=18
+  Joint 20 left_elbow_joint: parent=19
+  Joint 21 left_wrist_roll_joint: parent=20
+  Joint 22 left_wrist_pitch_joint: parent=21
+  Joint 23 left_wrist_yaw_joint: parent=22
+  Joint 24 right_shoulder_pitch_joint: parent=16
+  Joint 25 right_shoulder_roll_joint: parent=24
+  Joint 26 right_shoulder_yaw_joint: parent=25
+  Joint 27 right_elbow_joint: parent=26
+  Joint 28 right_wrist_roll_joint: parent=27
+  Joint 29 right_wrist_pitch_joint: parent=28
+  Joint 30 right_wrist_yaw_joint: parent=29
+, mj_spec=<mujoco._specs.MjSpec object at 0x7ff2493d0db0>, actuator_limits={'left_hip_pitch_joint': ActuatorLimits(torque=88, velocity=32), 'left_hip_roll_joint': ActuatorLimits(torque=139, velocity=20), 'left_hip_yaw_joint': ActuatorLimits(torque=88, velocity=32), 'left_knee_joint': ActuatorLimits(torque=139, velocity=20), 'left_ankle_pitch_joint': ActuatorLimits(torque=50, velocity=30), 'left_ankle_roll_joint': ActuatorLimits(torque=50, velocity=30), 'right_hip_pitch_joint': ActuatorLimits(torque=88, velocity=32), 'right_hip_roll_joint': ActuatorLimits(torque=139, velocity=20), 'right_hip_yaw_joint': ActuatorLimits(torque=88, velocity=32), 'right_knee_joint': ActuatorLimits(torque=139, velocity=20), 'right_ankle_pitch_joint': ActuatorLimits(torque=50, velocity=30), 'right_ankle_roll_joint': ActuatorLimits(torque=50, velocity=30), 'waist_yaw_joint': ActuatorLimits(torque=88, velocity=32), 'waist_roll_joint': ActuatorLimits(torque=50, velocity=30), 'waist_pitch_joint': ActuatorLimits(torque=50, velocity=30), 'left_shoulder_pitch_joint': ActuatorLimits(torque=25, velocity=37), 'left_shoulder_roll_joint': ActuatorLimits(torque=25, velocity=37), 'left_shoulder_yaw_joint': ActuatorLimits(torque=25, velocity=37), 'left_elbow_joint': ActuatorLimits(torque=25, velocity=37), 'left_wrist_roll_joint': ActuatorLimits(torque=25, velocity=37), 'left_wrist_pitch_joint': ActuatorLimits(torque=5, velocity=22), 'left_wrist_yaw_joint': ActuatorLimits(torque=5, velocity=22), 'right_shoulder_pitch_joint': ActuatorLimits(torque=25, velocity=37), 'right_shoulder_roll_joint': ActuatorLimits(torque=25, velocity=37), 'right_shoulder_yaw_joint': ActuatorLimits(torque=25, velocity=37), 'right_elbow_joint': ActuatorLimits(torque=25, velocity=37), 'right_wrist_roll_joint': ActuatorLimits(torque=25, velocity=37), 'right_wrist_pitch_joint': ActuatorLimits(torque=5, velocity=22), 'right_wrist_yaw_joint': ActuatorLimits(torque=5, velocity=22)}, collision_model=RobotCollisionModel(capsules={'waist': CapsuleSpec(frame='floating_base_cap', parent_frame='floating_base_joint', axis=array([0., 0., 1.]), length=0.075, radius=0.075), 'torso': CapsuleSpec(frame='waist_pitch_cap', parent_frame='waist_pitch_joint', axis=array([0., 0., 1.]), length=0.3, radius=0.1), 'l_upper_arm': CapsuleSpec(frame='left_shoulder_roll_cap', parent_frame='left_shoulder_roll_joint', axis=array([ 0.,  0., -1.]), length=0.185, radius=0.035), 'l_forearm': CapsuleSpec(frame='left_elbow_cap', parent_frame='left_elbow_joint', axis=array([1., 0., 0.]), length=0.15, radius=0.035), 'l_wrist': CapsuleSpec(frame='left_wrist_cap', parent_frame='left_wrist_yaw_joint', axis=array([1., 0., 0.]), length=0.01, radius=0.035), 'r_upper_arm': CapsuleSpec(frame='right_shoulder_roll_cap', parent_frame='right_shoulder_roll_joint', axis=array([ 0.,  0., -1.]), length=0.185, radius=0.035), 'r_forearm': CapsuleSpec(frame='right_elbow_cap', parent_frame='right_elbow_joint', axis=array([1., 0., 0.]), length=0.15, radius=0.035), 'r_wrist': CapsuleSpec(frame='right_wrist_cap', parent_frame='right_wrist_yaw_joint', axis=array([1., 0., 0.]), length=0.01, radius=0.035), 'l_thigh': CapsuleSpec(frame='left_hip_roll_cap', parent_frame='left_hip_roll_joint', axis=array([ 0.,  0., -1.]), length=0.25, radius=0.05), 'l_shin': CapsuleSpec(frame='left_knee_cap', parent_frame='left_knee_joint', axis=array([ 0.,  0., -1.]), length=0.25, radius=0.05), 'l_foot': CapsuleSpec(frame='left_foot_cap', parent_frame='left_ankle_roll_joint', axis=array([1., 0., 0.]), length=0.15, radius=0.03), 'r_thigh': CapsuleSpec(frame='right_hip_roll_cap', parent_frame='right_hip_roll_joint', axis=array([ 0.,  0., -1.]), length=0.25, radius=0.05), 'r_shin': CapsuleSpec(frame='right_knee_cap', parent_frame='right_knee_joint', axis=array([ 0.,  0., -1.]), length=0.25, radius=0.05), 'r_foot': CapsuleSpec(frame='right_foot_cap', parent_frame='right_ankle_roll_joint', axis=array([1., 0., 0.]), length=0.15, radius=0.03)}, self_collision_pairs=[('l_foot', 'r_foot'), ('l_foot', 'r_shin'), ('l_foot', 'r_thigh'), ('l_forearm', 'l_shin'), ('l_forearm', 'l_thigh'), ('l_forearm', 'r_thigh'), ('l_forearm', 'torso'), ('l_shin', 'r_foot'), ('l_shin', 'r_shin'), ('l_shin', 'r_thigh'), ('l_thigh', 'l_wrist'), ('l_thigh', 'r_foot'), ('l_thigh', 'r_forearm'), ('l_thigh', 'r_shin'), ('l_thigh', 'r_wrist'), ('l_thigh', 'torso'), ('l_upper_arm', 'torso'), ('l_wrist', 'r_shin'), ('l_wrist', 'r_thigh'), ('r_foot', 'r_wrist'), ('r_forearm', 'r_shin'), ('r_forearm', 'r_thigh'), ('r_forearm', 'torso'), ('r_shin', 'r_wrist'), ('r_thigh', 'r_wrist'), ('r_thigh', 'torso'), ('r_upper_arm', 'torso')]), patch_ees={'left_sole': array([0.05 , 0.026, 0.13 , 0.026]), 'right_sole': array([0.05 , 0.026, 0.13 , 0.026]), 'left_ee': array([0.0175, 0.0175, 0.0175, 0.0175]), 'right_ee': array([0.0175, 0.0175, 0.0175, 0.0175])}, default_qj=[-0.15, 0.0, 0.0, 0.45, -0.3, 0.0, -0.15, 0.0, 0.0, 0.45, -0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], standing_contacts=('left_sole', 'right_sole'), default_standing_height=0.7746849933798136, switch_contacts=('left_ee', 'right_ee'), plane_contact_exemptions={'l_foot': 'left_sole', 'r_foot': 'right_sole'}, contact_capsules={'left_sole': ('l_foot',), 'right_sole': ('r_foot',), 'left_ee': ('l_wrist',), 'right_ee': ('r_wrist',)}, joint_names=('left_hip_pitch_joint', 'left_hip_roll_joint', 'left_hip_yaw_joint', 'left_knee_joint', 'left_ankle_pitch_joint', 'left_ankle_roll_joint', 'right_hip_pitch_joint', 'right_hip_roll_joint', 'right_hip_yaw_joint', 'right_knee_joint', 'right_ankle_pitch_joint', 'right_ankle_roll_joint', 'waist_yaw_joint', 'waist_roll_joint', 'waist_pitch_joint', 'left_shoulder_pitch_joint', 'left_shoulder_roll_joint', 'left_shoulder_yaw_joint', 'left_elbow_joint', 'left_wrist_roll_joint', 'left_wrist_pitch_joint', 'left_wrist_yaw_joint', 'right_shoulder_pitch_joint', 'right_shoulder_roll_joint', 'right_shoulder_yaw_joint', 'right_elbow_joint', 'right_wrist_roll_joint', 'right_wrist_pitch_joint', 'right_wrist_yaw_joint'))}), objects=mappingproxy({'floor': Plane(half_extents=(5.0, 3.5), color=(0.8, 0.8, 0.8, 1.0), contact_types=(1, 2), face_contact_types=mappingproxy({})), 'table_short': FixedBox(half_extents=(0.35, 0.7, 0.365), color=(0.5, 0.5, 0.5, 1.0), contact_types=(1, 2), face_contact_types=mappingproxy({})), 'banana': FixedBox(half_extents=(0.03, 0.03, 0.075), color=(1.0, 1.0, 0.0, 1.0), contact_types=(1, 2), face_contact_types=mappingproxy({})), 'crate': MovableBox(half_extents=(0.15, 0.2, 0.15), color=(0.58, 0.29, 0.0, 1.0), contact_types=(1, 2), face_contact_types=mappingproxy({}), mass=2.078)}), include_robot_ees=False, collision_rules=CollisionRules(enable_self_coll=True, enable_robot_robot=True, enable_mv_box_mv_box=True, enable_mv_box_st_box=True, enable_robot_mv_box=True, enable_robot_st_box=True, enable_robot_plane=True, enable_mv_box_plane=True, ignore_pairs=None))>
+obj floor: type=Plane, pos=None, half_extents=(5.0, 3.5)
+obj table_short: type=FixedBox, pos=None, half_extents=(0.35, 0.7, 0.365)
+obj banana: type=FixedBox, pos=None, half_extents=(0.03, 0.03, 0.075)
+obj crate: type=MovableBox, pos=None, half_extents=(0.15, 0.2, 0.15)
+
+=== ROBOT FRAMES & JOINTS ===
+joint  0 universe                     q0=[] bounds=([], [])
+joint  1 floating_base_joint          q0=[0.    0.    0.775 0.    0.    0.    1.   ] bounds=([-1.00e+10 -1.00e+10 -1.00e+10 -1.01e+00 -1.01e+00 -1.01e+00 -1.01e+00], [1.00e+10 1.00e+10 1.00e+10 1.01e+00 1.01e+00 1.01e+00 1.01e+00])
+joint  2 left_hip_pitch_joint         q0=[-0.15] bounds=([-2.531], [2.88])
+joint  3 left_hip_roll_joint          q0=[0.] bounds=([-0.524], [2.967])
+joint  4 left_hip_yaw_joint           q0=[0.] bounds=([-2.758], [2.758])
+joint  5 left_knee_joint              q0=[0.45] bounds=([-0.087], [2.88])
+joint  6 left_ankle_pitch_joint       q0=[-0.3] bounds=([-0.873], [0.524])
+joint  7 left_ankle_roll_joint        q0=[0.] bounds=([-0.262], [0.262])
+joint  8 right_hip_pitch_joint        q0=[-0.15] bounds=([-2.531], [2.88])
+joint  9 right_hip_roll_joint         q0=[0.] bounds=([-2.967], [0.524])
+joint 10 right_hip_yaw_joint          q0=[0.] bounds=([-2.758], [2.758])
+joint 11 right_knee_joint             q0=[0.45] bounds=([-0.087], [2.88])
+joint 12 right_ankle_pitch_joint      q0=[-0.3] bounds=([-0.873], [0.524])
+joint 13 right_ankle_roll_joint       q0=[0.] bounds=([-0.262], [0.262])
+joint 14 waist_yaw_joint              q0=[0.] bounds=([-2.618], [2.618])
+joint 15 waist_roll_joint             q0=[0.] bounds=([-0.52], [0.52])
+joint 16 waist_pitch_joint            q0=[0.] bounds=([-0.52], [0.52])
+joint 17 left_shoulder_pitch_joint    q0=[0.] bounds=([-3.089], [2.67])
+joint 18 left_shoulder_roll_joint     q0=[0.] bounds=([-1.588], [2.252])
+joint 19 left_shoulder_yaw_joint      q0=[0.] bounds=([-2.618], [2.618])
+joint 20 left_elbow_joint             q0=[0.] bounds=([-1.047], [2.094])
+joint 21 left_wrist_roll_joint        q0=[0.] bounds=([-1.972], [1.972])
+joint 22 left_wrist_pitch_joint       q0=[0.] bounds=([-1.614], [1.614])
+joint 23 left_wrist_yaw_joint         q0=[0.] bounds=([-1.614], [1.614])
+joint 24 right_shoulder_pitch_joint   q0=[0.] bounds=([-3.089], [2.67])
+joint 25 right_shoulder_roll_joint    q0=[0.] bounds=([-2.252], [1.588])
+joint 26 right_shoulder_yaw_joint     q0=[0.] bounds=([-2.618], [2.618])
+joint 27 right_elbow_joint            q0=[0.] bounds=([-1.047], [2.094])
+joint 28 right_wrist_roll_joint       q0=[0.] bounds=([-1.972], [1.972])
+joint 29 right_wrist_pitch_joint      q0=[0.] bounds=([-1.614], [1.614])
+joint 30 right_wrist_yaw_joint        q0=[0.] bounds=([-1.614], [1.614])
+
+Frame positions at q0:
+  pelvis                        : [0.     0.     0.7747]
+  imu_in_pelvis                 : [0.0452 0.     0.6913]
+  left_knee_joint               : [0.0503 0.1186 0.3392]
+  left_knee_link                : [0.0503 0.1186 0.3392]
+  left_knee_fixed               : [0.0503 0.1186 0.3392]
+  left_knee                     : [0.0503 0.1186 0.3392]
+  left_knee_cap                 : [0.0134 0.1186 0.2198]
+  left_ankle_pitch_joint        : [-0.0384  0.1185  0.0526]
+  left_ankle_pitch_link         : [-0.0384  0.1185  0.0526]
+  left_ankle_roll_joint         : [-0.0384  0.1185  0.035 ]
+  left_ankle_roll_link          : [-0.0384  0.1185  0.035 ]
+  left_foot_fixed               : [-0.0384  0.1185  0.035 ]
+  left_foot                     : [-0.0384  0.1185  0.035 ]
+  left_sole                     : [-0.0384  0.1185 -0.    ]
+  left_foot_cap                 : [-0.0009  0.1185  0.035 ]
+  right_knee_joint              : [ 0.0503 -0.1186  0.3392]
+  right_knee_link               : [ 0.0503 -0.1186  0.3392]
+  right_knee_fixed              : [ 0.0503 -0.1186  0.3392]
+  right_knee                    : [ 0.0503 -0.1186  0.3392]
+  right_knee_cap                : [ 0.0134 -0.1186  0.2198]
+  right_ankle_pitch_joint       : [-0.0384 -0.1185  0.0526]
+  right_ankle_pitch_link        : [-0.0384 -0.1185  0.0526]
+  right_ankle_roll_joint        : [-0.0384 -0.1185  0.035 ]
+  right_ankle_roll_link         : [-0.0384 -0.1185  0.035 ]
+  right_foot_fixed              : [-0.0384 -0.1185  0.035 ]
+  right_foot                    : [-0.0384 -0.1185  0.035 ]
+  right_sole                    : [-0.0384 -0.1185 -0.    ]
+  right_foot_cap                : [-0.0009 -0.1185  0.035 ]
+  torso_link                    : [-0.004   0.      0.8187]
+  imu_in_torso                  : [-0.0436 -0.0022  0.9666]
+  left_wrist_roll_joint         : [0.1158 0.1487 0.8699]
+  left_wrist_roll_link          : [0.1158 0.1487 0.8699]
+  left_wrist_pitch_joint        : [0.1538 0.1487 0.8699]
+  left_wrist_pitch_link         : [0.1538 0.1487 0.8699]
+  left_wrist_yaw_joint          : [0.1998 0.1487 0.8699]
+  left_wrist_yaw_link           : [0.1998 0.1487 0.8699]
+  left_wrist_fixed              : [0.1998 0.1487 0.8699]
+  left_wrist                    : [0.1998 0.1487 0.8699]
+  left_wrist_cap                : [0.1998 0.1487 0.8699]
+  left_hand_fixed               : [0.1998 0.1487 0.8699]
+  left_hand                     : [0.1998 0.1487 0.8699]
+  left_ee                       : [0.2412 0.1487 0.8699]
+  right_wrist_roll_joint        : [ 0.1158 -0.1487  0.8699]
+  right_wrist_roll_link         : [ 0.1158 -0.1487  0.8699]
+  right_wrist_pitch_joint       : [ 0.1538 -0.1487  0.8699]
+  right_wrist_pitch_link        : [ 0.1538 -0.1487  0.8699]
+  right_wrist_yaw_joint         : [ 0.1998 -0.1487  0.8699]
+  right_wrist_yaw_link          : [ 0.1998 -0.1487  0.8699]
+  right_wrist_fixed             : [ 0.1998 -0.1487  0.8699]
+  right_wrist                   : [ 0.1998 -0.1487  0.8699]
+  right_wrist_cap               : [ 0.1998 -0.1487  0.8699]
+  right_hand_fixed              : [ 0.1998 -0.1487  0.8699]
+  right_hand                    : [ 0.1998 -0.1487  0.8699]
+  right_ee                      : [ 0.2412 -0.1486  0.8699]
+Frame z at q_straight (pelvis z=0.7747):
+  left_foot_fixed               : [-0.      0.1185  0.0178]
+  left_foot                     : [-0.      0.1185  0.0178]
+  left_sole                     : [-0.      0.1185 -0.0172]
+  left_foot_cap                 : [0.0375 0.1185 0.0178]
+  right_foot_fixed              : [-0.     -0.1185  0.0178]
+  right_foot                    : [-0.     -0.1185  0.0178]
+  right_sole                    : [-0.     -0.1185 -0.0172]
+  right_foot_cap                : [ 0.0375 -0.1185  0.0178]
+  left_knee_joint               : [-0.      0.1186  0.3354]
+  left_knee_link                : [-0.      0.1186  0.3354]
+  left_knee_fixed               : [-0.      0.1186  0.3354]
+  left_knee                     : [-0.      0.1186  0.3354]
+  left_knee_cap                 : [-0.      0.1186  0.2104]
+  right_knee_joint              : [-0.     -0.1186  0.3354]
+  right_knee_link               : [-0.     -0.1186  0.3354]
+  right_knee_fixed              : [-0.     -0.1186  0.3354]
+  right_knee                    : [-0.     -0.1186  0.3354]
+  right_knee_cap                : [-0.     -0.1186  0.2104]
+  left_hand_fixed               : [0.1998 0.1487 0.8699]
+  left_hand                     : [0.1998 0.1487 0.8699]
+  left_ee                       : [0.2412 0.1487 0.8699]
+  right_hand_fixed              : [ 0.1998 -0.1487  0.8699]
+  right_hand                    : [ 0.1998 -0.1487  0.8699]
+  right_ee                      : [ 0.2412 -0.1486  0.8699]
+
+=== QUICK KSO PROBES ===
+[AcadosBuildConfig] Missing build artifacts for 'n_6b736f_6d6f74696f6e646973636f2e62616e616e615f7265616c_35_6e6f6e65_4d37566c4defb893' while force_recompile=False. Enabling recompilation.
+PROBE [direct_floor_to_table]: ok=False, max_viol=0.65621, n_modes=5
+  final robot xyz=[0.6417 0.1939 1.4902], crate xyz=[-0.2575 -0.      0.15  ]
+[AcadosBuildConfig] Missing build artifacts for 'n_6b736f_6d6f74696f6e646973636f2e62616e616e615f7265616c_39_6e6f6e65_9af2523d16925aa0' while force_recompile=False. Enabling recompilation.
+PROBE [floor_crate_table]: ok=True, max_viol=0.00387, n_modes=9
+  final robot xyz=[ 0.6608 -0.0261  1.4897], crate xyz=[4.001e-01 1.000e-04 1.499e-01]
+[AcadosBuildConfig] Missing build artifacts for 'n_6b736f_6d6f74696f6e646973636f2e62616e616e615f7265616c_3132_6e6f6e65_613a704ad483adcf' while force_recompile=False. Enabling recompilation.
+PROBE [crate_step_then_lift_crate_to_table]: ok=True, max_viol=0.00870, n_modes=12
+  final robot xyz=[0.7164 0.1461 1.2281], crate xyz=[ 0.9059 -0.0426  0.8802]

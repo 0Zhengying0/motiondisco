@@ -1,0 +1,83 @@
+Python exit 0 after 0.6s (124=timeout)
+def append_mode(plan: Dict[str, List[Tuple]], **channel_updates) -> None:
+    """
+    Append exactly one new mode to ``plan``. Any channel not mentioned
+    in ``channel_updates`` keeps its previous value (inheritance), so
+    grasps and object-carry states persist automatically.
+
+    Mutates ``plan`` in place. ``plan`` must already contain at least
+    one mode (start from ``get_initial_mode()``). Updates that name a
+    channel not present in ``plan`` raise ``ValueError``.
+    """
+    if not plan or not next(iter(plan.values()), None):
+        raise ValueError(
+            "plan must contain the initial mode before append_mode "
+            "(seed it with get_initial_mode())"
+        )
+    unknown = set(channel_updates) - set(plan)
+    if unknown:
+        raise ValueError(
+            f"append_mode got unknown channel(s): {sorted(unknown)}; "
+            f"known channels: {sorted(plan)}"
+        )
+    for ch, seq in plan.items():
+        seq.append(channel_updates.get(ch, seq[-1]))
+
+def submit(plan, *, kso=None, to=None, warm="pose", seconds=1., presolve=None,
+           iterations=300, hard_to=True, weights=None):
+    """Queue for independent solution & certification after this action.
+    kso/to are optional FARO get_results() dicts for initialisation only.
+    """
+    folder = Path(os.environ["ASTRA_OUTBOX"])
+    path = folder / f"{len(list(folder.glob('*.json'))):04d}.json"
+    # Keep only numeric state/control blocks, excluding solver-specific keys.
+    states = ("robot_xs", "obj_xs")
+    controls = ("vdot_rob", "rob_Ws", "obj_Vdots", "obj_Ws", "t_scale")
+    if kso is not None:
+        kso = {key: kso.get(key, {}) for key in states}
+    if to is not None:
+        to = {key: to.get(key, {}) for key in states+controls}
+    req = dict(plan=plan, kso=kso, to=to, warm=warm, seconds=seconds,
+               presolve=presolve, iterations=iterations, hard_to=hard_to, weights=weights)
+    path.write_text(json.dumps(req, default=encode, allow_nan=False))
+    print("Queued", path.name, flush=True)
+
+Queued 0000.json
+Queued 0001.json
+<class '_task_loader.TaskContext'> TaskContext(scene=Scene(name='motiondisco.box_stacking', robots=mappingproxy({'robot': RobotConfig(name='g1', pin_model=Nb joints = 31 (nq=36,nv=35)
+  Joint 0 universe: parent=0
+  Joint 1 floating_base_joint: parent=0
+  Joint 2 left_hip_pitch_joint: parent=1
+  Joint 3 left_hip_roll_joint: parent=2
+  Joint 4 left_hip_yaw_joint: parent=3
+  Joint 5 left_knee_joint: parent=4
+  Joint 6 left_ankle_pitch_joint: parent=5
+  Joint 7 left_ankle_roll_joint: parent=6
+  Joint 8 right_hip_pitch_joint: parent=1
+  Joint 9 right_hip_roll_joint: parent=8
+  Joint 10 right_hip_yaw_joint: parent=9
+  Joint 11 right_knee_joint: parent=10
+  Joint 12 right_ankle_pitch_joint: parent=11
+  Joint 13 right_ankle_roll_joint: parent=12
+  Joint 14 waist_yaw_joint: parent=1
+  Joint 15 waist_roll_joint: parent=14
+  Joint 16 waist_pitch_joint: parent=15
+  Joint 17 left_shoulder_pitch_joint: parent=16
+  Joint 18 left_shoulder_roll_joint: parent=17
+  Joint 19 left_shoulder_yaw_joint: parent=18
+  Joint 20 left_elbow_joint: parent=19
+  Joint 21 left_wrist_roll_joint: parent=20
+  Joint 22 left_wrist_pitch_joint: parent=21
+  Joint 23 left_wrist_yaw_joint: parent=22
+  Joint 24 right_shoulder_pitch_joint: parent=16
+  Joint 25 right_shoulder_roll_joint: parent=24
+  Joint 26 right_shoulder_yaw_joint: parent=25
+  Joint 27 right_elbow_joint: parent=26
+  Joint 28 right_wrist_roll_joint: parent=27
+  Joint 29 right_wrist_pitch_joint: parent=28
+  Joint 30 right_wrist_yaw_joint: parent=29
+, mj_spec=<mujoco._specs.MjSpec object at 0x7f759ff996f0>, actuator_limits={'left_hip_pitch_joint': ActuatorLimits(torque=88, velocity=32), 'left_hip_roll_joint': ActuatorLimits(torque=139, velocity=20), 'left_hip_yaw_joint': ActuatorLimits(torque=88, velocity=32), 'left_knee_joint': ActuatorLimits(torque=139, velocity=20), 'left_ankle_pitch_joint': ActuatorLimits(torque=50, velocity=30), 'left_ankle_roll_joint': ActuatorLimits(torque=50, velocity=30), 'right_hip_pitch_joint': ActuatorLimits(torque=88, velocity=32), 'right_hip_roll_joint': ActuatorLimits(torque=139, velocity=20), 'right_hip_yaw_joint': ActuatorLimits(torque=88, velocity=32), 'right_knee_joint': ActuatorLimits(torque=139, velocity=20), 'right_ankle_pitch_joint': ActuatorLimits(torque=50, velocity=30), 'right_ankle_roll_joint': ActuatorLimits(torque=50, velocity=30), 'waist_yaw_joint': ActuatorLimits(torque=88, velocity=32), 'waist_roll_joint': ActuatorLimits(torque=50, velocity=30), 'waist_pitch_joint': ActuatorLimits(torque=50, velocity=30), 'left_shoulder_p
+
+
+Candidate 0000: {"accepted": false, "scene": "motiondisco.box_stacking", "stage": "KSO", "start_unix": 1797909044.2831883, "modes": 5, "discrete": true, "kso": {"passed": false, "max_violation": 0.027385274754353695, "seconds": 75.32659278700157, "violations": [{"solver": "kso", "mode": 1, "subject": "right forearm", "family": "collision", "value": 0.027385274754353695, "unit": "m", "sign": 1.0, "other": "torso", "raw": "k=1:path:n_585b757ab34c2bdcdb262830c90caf56f154c45691cee687ee4cbc687136d1fc_distance[0]", "attempts": 1}]}, "end_unix": 1797909119.6518147, "stderr": "/scratch/slurm/54356641/free-faro.FGInkq/acados/interfaces/acados_template/acados_template/acados_ocp_qp.py:28: SyntaxWarning: invalid escape sequence '\\s'\n  min \\sum_{i=0}^{N} (1/2) [u_i; x_i]^\\top [R_i, S_i; S_i^\\top, Q_i] [u_i; x_i] + [r_i; q_i]^\\top [u_i; x_i] \\\n<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}
+Candidate 0001: {"accepted": false, "scene": "motiondisco.box_stacking", "stage": "TO", "start_unix": 1797909120.7544746, "modes": 5, "discrete": true, "kso": {"passed": true, "max_violation": 0.006604448502243715, "seconds": 5.6863476620055735, "violations": []}, "to": {"status": 1, "fail_reason": "", "outer_iters": 300, "rescues": 3, "best_prim": 0.6353213833897229, "max_violation": 1.9188850672427158, "total_violation": 887.6839112897517, "cost": 973.3989247639863, "build_s": 2707.695092201233, "solve_s": 596.8224589824677, "seconds": 3304.963716050006, "violations": [{"solver": "to", "mode": 1, "subject": "left_ee", "family": "friction", "value": 1.9188850672427158, "unit": "N", "sign": 1.0, "other": "green_box right", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 3, "subject": "right_sole", "family": "friction", "value": 1.5395330214742842, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 3, "subject": "right_sole", "family": "friction", "value": 1.5322527775580141, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 3, "subject": "right_sole", "family": "friction", "value": 1.5285621330374681, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 3, "subject": "right_sole", "family": "friction", "value": 1.5091900427523797, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 1, "subject": "left_ee", "family": "friction", "value": 1.5044071810997974, "unit": "N", "sign": 1.0, "other": "green_box right", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 3, "subject": "right_sole", "family": "friction", "value": 1.502505680338487, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 3, "subject": "right_sole", "family": "friction", "value": 1.4921693173704398, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 3, "subject": "left_ee", "family": "friction", "value": 1.4919161802809597, "unit": "N", "sign": 1.0, "other": "green_box right", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 3, "subject": "right_sole", "family": "friction", "value": 1.4468706647021605, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 3, "subject": "robot", "family": "torque", "value": 1.4400672861725994, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 3, "subject": "right_sole", "family": "friction", "value": 1.355663377030453, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}], "passed": false}, "end_unix": 1797912431.6509438, "stderr": "<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}

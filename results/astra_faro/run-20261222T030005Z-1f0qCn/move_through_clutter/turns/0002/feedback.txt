@@ -1,0 +1,55 @@
+Python exit 0 after 0.8s (124=timeout)
+robot_xs robot (20, 36)
+base xyz [[ 0.    0.    0.77]
+ [-0.02 -0.    0.78]
+ [ 0.02 -0.01  0.77]
+ [ 0.18  0.02  0.77]
+ [ 0.21  0.06  0.77]
+ [ 0.39  0.05  0.64]
+ [ 1.16  0.2   0.38]
+ [ 1.18  0.21  0.8 ]
+ [ 1.29  0.16  0.77]
+ [ 1.51  0.2   0.69]
+ [ 1.68  0.    0.73]
+ [ 2.    0.    0.77]]
+obj_xs white_box (20, 7)
+obj_xs yellow_box (20, 7)
+Queued 0000.json
+def reference(data, n, terminal):
+    if data is None:
+        return None
+    size = len(data["robot_xs"][task.robot_id])
+    return ((data, ([0, n - 1 + int(terminal)], [0, size - 1])), n)
+
+def optimize(plan, kin, *, to=None, warm="pose", seconds=1., presolve=None,
+             iterations=300, hard_to=True, weights=None):
+    """Full FARO TO. Optional initial trajectories are resampled with the original start pinned."""
+    import to_eval
+    import route_reuse
+    event("optimize_start", plan=json.loads(json.dumps(plan, default=encode)), warm=warm,
+          to_guess=to is not None, hard_to=hard_to, mode_seconds=seconds, iterations=iterations)
+    if warm not in ("pose", "contacts", "velocities", "cold"):
+        raise ValueError("warm must be pose, contacts, velocities or cold")
+    if presolve is None and (to is not None or warm != "cold"):
+        presolve = 0
+    prob = to_eval._build_problem(hard if hard_to else task, plan, nodes_per_mode=20,
+                                  time_per_mode=float(seconds), presolve=presolve, weight_scale=weights)
+    guess = None
+    if to is not None:
+        n = prob.num_modes
+        guess = route_reuse.to_guess(prob, (to, ([0, n], [0, n])))
+    original = to_eval.TO_WARM_START
+    try:
+        to_eval.TO_WARM_START = warm
+        solved = to_eval._solve_problem(prob, guess=guess, max_iters=int(iterations),
+                                        kso_results=None if warm == "cold" else kin, force_seed=True)
+        event("optimize_result", status=solved.status, max_violation=solved.max_violation,
+              iterations=solved.outer_iters)
+        return to_eval._finalize(prob, solved), solved, prob
+    finally:
+        to_eval.TO_WARM_START = original
+
+lab files ['/lab/moto_gen']
+
+
+Candidate 0000: {"accepted": false, "scene": "motiondisco.move_through_clutter", "stage": "TO", "start_unix": 1797937438.602662, "modes": 11, "discrete": true, "kso": {"passed": true, "max_violation": 0.0017002777416431625, "seconds": 44.38793444499606, "violations": []}, "to": {"status": 1, "fail_reason": "", "outer_iters": 400, "rescues": 2, "best_prim": 0.08238023110686754, "max_violation": 0.08186323467796797, "total_violation": 8.702496705270457, "cost": 55.10370177932348, "build_s": 8.064730167388916, "solve_s": 866.2017502784729, "seconds": 874.6304650940001, "violations": [{"solver": "to", "mode": 6, "subject": "right_sole", "family": "friction", "value": 0.08186323467796797, "unit": "N", "sign": 1.0, "other": "yellow_box top", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 6, "subject": "yellow_box", "family": "object_balance", "value": 0.0807546595146249, "unit": "N", "sign": 1.0, "other": "", "raw": "yellow_box_obj_f_eq_ma", "attempts": 1}, {"solver": "to", "mode": 6, "subject": "robot", "family": "torque", "value": 0.06423663785760425, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 6, "subject": "robot", "family": "torque", "value": 0.06419343304565928, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 7, "subject": "left_sole", "family": "friction", "value": 0.05879167855783862, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 6, "subject": "right_sole", "family": "friction", "value": 0.05802512999400733, "unit": "N", "sign": 1.0, "other": "yellow_box top", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 6, "subject": "right_sole", "family": "friction", "value": 0.05524913865366443, "unit": "N", "sign": 1.0, "other": "yellow_box top", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 6, "subject": "yellow_box", "family": "object_balance", "value": 0.04845767029514292, "unit": "N", "sign": 1.0, "other": "", "raw": "yellow_box_obj_f_eq_ma", "attempts": 1}, {"solver": "to", "mode": 6, "subject": "yellow_box", "family": "object_balance", "value": 0.04166577115382708, "unit": "N", "sign": 1.0, "other": "", "raw": "yellow_box_obj_f_eq_ma", "attempts": 1}, {"solver": "to", "mode": 6, "subject": "yellow_box", "family": "object_balance", "value": 0.036212897833220126, "unit": "N", "sign": 1.0, "other": "", "raw": "yellow_box_obj_f_eq_ma", "attempts": 1}, {"solver": "to", "mode": 6, "subject": "yellow_box", "family": "object_balance", "value": 0.029596836379853997, "unit": "N", "sign": 1.0, "other": "", "raw": "yellow_box_obj_f_eq_ma", "attempts": 1}, {"solver": "to", "mode": 5, "subject": "white_box", "family": "object_balance", "value": 0.025491011215088122, "unit": "N", "sign": 1.0, "other": "", "raw": "white_box_obj_f_eq_ma", "attempts": 1}], "passed": false}, "end_unix": 1797938358.0542912, "stderr": "<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}

@@ -1,0 +1,252 @@
+Python exit 0 after 0.6s (124=timeout)
+n_mgr.resolve_all()
+147: 
+148:         self._update_collision_params()
+149: 
+150:     def set_initial_coll_params(self):
+151:         self.collision_mgr.set_robot_trajectories({
+152:             rid: np.tile(state.q, (self.N + 1, 1))
+153:             for rid, state in self.resolved.robots.items()
+154:         })
+155: 
+156:         self.collision_mgr.set_movable_poses(
+157:             {name: np.tile(self.resolved.env_objects[name].q, (self.N+1, 1))
+158:                 for name in self.env_objs}
+159:         )
+160: 
+161:         self.collision_mgr.resolve_all()
+162: 
+163:         self._update_collision_params()
+164: 
+165:     def reset_initial_state(self):
+166:         """Initialize physical robot/object states, including their velocities."""
+167:         x0_dict = {
+168:             "robots": {rid: np.tile(state.x, (self.N + 1, 1))
+169:                        for rid, state in self.resolved.robots.items()},
+170:             "objects": {name: np.tile(state.x, (self.N + 1, 1))
+171:                         for name, state in self.resolved.env_objects.items()},
+172:         }
+173:         u0_dict = {
+174:             "robots": {rid: {
+175:                 "acceleration": np.zeros((self.N, robot.nv)),
+176:                 "wrenches": {patch: np.zeros((self.N, 6)) for patch in robot.cfg.patch_ees},
+177:             } for rid, robot in self.formulation.robots.items()},
+178:             "objects": {name: np.zeros((self.N, 12)) for name in self.env_objs},
+179:             "t_scale": np.ones(self.N),
+180:         }
+181: 
+182:         if self.sqp is not None:
+183:             self.moto_wrap.set_warm_start(self.sqp, x0_dict, u0_dict)
+184:         self.moto_wrap.set_warm_start(self.sqp_coll, x0_dict, u0_dict)
+185: 
+186:     def initialize_solver(self, interface_tups):
+187:         self.sqp = (
+188:             self.moto_wrap.build_sqp(interface_tups)
+189:             if self.moto_wrap.build_cfg.presolve_max_iters > 0 else None
+190:         )
+191:         self.sqp_coll = self.moto_wrap.build_sqp(interface_tups, coll=True)
+192:         self._compiled_contact_types = {
+193:             key: tuple(value[-1] if value else 0 for value in values)
+194:             for key, values in interface_tups.items()}
+195:         self.reset_initial_state()
+196:         self.set_initial_coll_params()
+197: 
+198:     def _has_nonfinite_result_component(self, value):
+199:         if isinstance(value, Mapping):
+200:             return any(self._has_nonfinite_result_component(v) for v in value.values())
+201:         if isinstance(value, (list, tuple)):
+202:             return any(self._has_nonfinite_result_component(v) for v in value)
+203:         if isinstance(value, np.ndarray):
+204:             if value.dtype == object:
+205:                 return any(self._has_nonfinite_result_component(v) for v in value.flat)
+206:             return np.issubdtype(value.dtype, np.number) and not np.isfinite(value).all()
+207:         if np.isscalar(value):
+208:             try:
+209:                 return not np.isfinite(value)
+210:             except TypeError:
+211:                 return False
+212:         return False
+213: 
+214:     def _has_nonfinite_results(self, results):
+215:         return self._has_nonfinite_result_component(results)
+216: 
+217:     def _sqp_update_failed(self, res):
+218:         if res is None:
+219:             return True
+220: 
+... (317 more lines in /lab/turn3_faro.txt)
+
+=== EXCERPT cost/state_ctrl_cost.py ===
+  1: """Default cost weights sized for the configured robot."""
+  2: import numpy as np
+  3: 
+  4: 
+  5: def _robot_and_shared_weights(robot):
+  6:     # Robot Cost
+  7:     W_base_pos = np.array([1e-3, 1e-3, 1e-3, 1e-1, 1e-1, 1e-3])
+  8:     W_joint_pos = 1e-1 * np.ones(robot.nj)
+  9: 
+ 10:     W_base_vel = 1e-2 * np.ones(6)
+ 11:     W_joint_vel = 1e-2 * np.ones(robot.nj)
+ 12: 
+ 13:     W_com   = 1e-3 * np.ones(3)                  # Linear
+ 14:     W_mom   = 1e-2 * np.ones(6)         # Linear, Angular
+ 15:     W_base_acc  = 1e-3 * np.ones(6)
+ 16:     W_joint_acc = 1e-3 * np.ones(robot.nj)
+ 17: 
+ 18:     W_robot_wrench = np.array([1e-4]*6)
+ 19:     Time_scale = np.array([1e1])
+ 20: 
+ 21:     # Object Cost
+ 22:     W_obj_base_pos   = 1e-2 * np.ones(6)
+ 23:     W_obj_base_vel   = 1e-2 * np.ones(6)
+ 24: 
+ 25:     # Control Costs
+ 26:     W_obj_base_acc    = 1e-2 * np.ones(6) # linear, angular
+ 27:     W_obj_body_wrench = 1e-4 * np.ones(6) # tau, f
+ 28: 
+ 29:     W_robot_state = np.hstack((W_base_pos, W_joint_pos, W_base_vel,
+ 30:                                W_joint_vel, W_com, W_mom))
+ 31: 
+ 32:     W_robot_acc = np.hstack((W_base_acc, W_joint_acc))
+ 33: 
+ 34:     W_object_state = np.hstack((W_obj_base_pos, W_obj_base_vel))
+ 35:     W_object_ctrl = np.hstack((W_obj_base_acc, W_obj_body_wrench))
+ 36: 
+ 37:     return {
+ 38:         "rob_state_cost_W":     W_robot_state,
+ 39:         "rob_acc_cost_W":       W_robot_acc,
+ 40:         "rob_wrench":           W_robot_wrench,
+ 41:         "time_scale_cost_W":    Time_scale,
+ 42:         "object_state_cost_W":  W_object_state,
+ 43:         "object_ctrl_cost_W":   W_object_ctrl,
+ 44:         "rob_state_cost_We":    1e2 * np.hstack((W_base_pos*0.01, W_joint_pos, W_base_vel,
+ 45:                                            W_joint_vel, W_com, W_mom)),
+ 46:         "object_state_cost_We": 1e2 * np.hstack((W_obj_base_pos*0.01, W_obj_base_vel))
+ 47:     }
+ 48: 
+ 49: 
+ 50: def make_ocp_weights(robots):
+ 51:     """Robot-owned costs plus one shared set of object and time weights."""
+ 52:     result = {"robots": {}}
+ 53:     fields = {"rob_state_cost_W": "state_cost_W", "rob_state_cost_We": "state_cost_We",
+ 54:               "rob_acc_cost_W": "acc_cost_W", "rob_wrench": "wrench"}
+ 55:     for rid, robot in robots.items():
+ 56:         result["robots"][rid] = {}
+ 57:         for name, value in _robot_and_shared_weights(robot).items():
+ 58:             if name in fields:
+ 59:                 result["robots"][rid][fields[name]] = value
+ 60:             elif name not in result:
+ 61:                 result[name] = value
+ 62:     return result
+
+=== EXCERPT evaluators/to.py ===
+  1: from dataclasses import dataclass
+  2: from typing import Any, Callable
+  3: 
+  4: import numpy as np
+  5: 
+  6: from faro.tasks.to_task import ToTask
+  7: from faro.solvers.moto import MotoBuildConfig
+  8: from faro.search.evaluation import ContactModeSeq, num_modes_cms
+  9: from faro.cost.state_ctrl_cost import make_ocp_weights
+ 10: from faro.configs.scene import ResolvedSceneState
+ 11: from faro.search.goal import TerminalGoal
+ 12: 
+ 13: 
+ 14: @dataclass(frozen=True)
+ 15: class ToEvaluationDetails:
+ 16:     feasible: bool
+ 17:     cost: float
+ 18:     max_constraint_violation: float
+ 19:     solver_status: int
+ 20:     results: dict[str, Any]
+ 21:     time: np.ndarray
+ 22:     num_modes: int
+ 23:     nodes_per_mode: int
+ 24:     solve_time: float | None = None
+ 25: 
+ 26: 
+ 27: ToEvaluationReturn = tuple[bool, float] | ToEvaluationDetails
+ 28: 
+ 29: 
+ 30: def create_to_func(
+ 31:     scene: Any,
+ 32:     resolved_state: ResolvedSceneState,
+ 33:     terminal_goal: TerminalGoal | None = None,
+ 34:     return_details: bool = False,
+ 35:     *,
+ 36:     n_job: int = 1,
+ 37:     presolve_max_iters: int = 10,
+ 38: ) -> Callable[[ContactModeSeq], ToEvaluationReturn]:
+ 39:     """Create a TO evaluator with configurable workers and optional presolve.
+ 40: 
+ 41:     ``n_job`` controls both Moto solvers and defaults to one worker for
+ 42:     consistent TO throughput with and without preceding acados calls.
+ 43:     Set ``presolve_max_iters=0`` to
+ 44:     start directly with the collision-aware solve.
+ 45:     """
+ 46:     if terminal_goal is not None:
+ 47:         terminal_goal.validate(scene)
+ 48: 
+ 49:     def evaluate(cms: ContactModeSeq) -> ToEvaluationReturn:
+ 50:         num_modes = num_modes_cms(cms)
+ 51: 
+ 52:         task = ToTask(scene=scene, resolved_state=resolved_state,
+ 53:                       terminal_goal=terminal_goal)
+ 54: 
+ 55:         nodes_per_mode = 10
+ 56:         time_per_mode = 1.0
+ 57:         num_nodes = num_modes * nodes_per_mode
+ 58: 
+ 59:         task.build_solver(
+ 60:             cfg=MotoBuildConfig(
+ 61:                 num_modes=num_modes,
+ 62:                 nodes_per_mode=nodes_per_mode,
+ 63:                 time_per_mode=time_per_mode,
+ 64:                 tol=1e-2,
+ 65:                 n_job=n_job,
+ 66:                 presolve_max_iters=presolve_max_iters,
+ 67:             ),
+ 68:         )
+ 69: 
+ 70:         task.initialize_solver(cms)
+ 71: 
+ 72:         task.update_mode_oh_via_tup(cms)
+ 73: 
+ 74:         task.set_fixed_params(
+ 75:             n_nodes=num_modes * nodes_per_mode,
+ 76:             weights=make_ocp_weights(scene.robots),
+ 77:         )
+ 78: 
+ 79:         status = task.solve(max_nlp_iters=100)
+ 80:         results = task.get_results(include_torque=True, coll=True)
+ 81:         constr_vio = task.sum_constraint_violations()
+ 82:         max_constr_vio = task.max_constraint_violation()
+ 83:         ctrl_margin = task.get_finite_diff_jerk_cost(results["vdot_rob"])
+ 84: 
+ 85:         cost = 1e2 * constr_vio / num_nodes + 1e-2 * ctrl_margin / num_modes
+ 86: 
+ 87:         if status == 2 and cost == 0:
+ 88:             cost = 1e4
+ 89: 
+ 90:         feasible = status == 0
+ 91:         if status not in (0, 1, 2):
+ 92:             raise ValueError(f"TO solver returned unsupported status {status}.")
+ 93: 
+ 94:         if return_details:
+ 95:             return ToEvaluationDetails(
+ 96:                 feasible=feasible,
+ 97:                 cost=float(cost),
+ 98:                 max_constraint_violation=float(max_constr_vio),
+ 99:                 solver_status=status,
+100:                 results=results,
+101:                 time=task.get_ts(results),
+102:                 num_modes=num_modes,
+103:                 nodes_per_mode=nodes_per_mode,
+104:                 solve_time=task.get_solve_time(),
+105:             )
+106:         return feasible, cost
+107: 
+108:     return evaluate
+

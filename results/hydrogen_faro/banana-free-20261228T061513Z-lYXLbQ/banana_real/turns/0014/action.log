@@ -1,0 +1,302 @@
+=== 1. LAB.PY (1..105) ===
+lab:  1: """Astra's optional FARO helpers. No search policy or program templates."""
+lab:  2: from dataclasses import replace
+lab:  3: import json
+lab:  4: import os
+lab:  5: from pathlib import Path
+lab:  6: import numpy as np
+lab:  7: from _task_loader import load_task, scene_faces, to_faro_plan
+lab:  8: from env import append_mode, walk, get_initial_mode
+lab:  9: from shinka.performance import event
+lab: 10: 
+lab: 11: task = load_task()
+lab: 12: goal = task.terminal_goal
+lab: 13: hard = replace(task, terminal_goal=replace(goal, to="hard")) if goal else task
+lab: 14: 
+lab: 15: 
+lab: 16: def brief():
+lab: 17:     bodies = {}
+lab: 18:     for states in (task.resolved_state.fixed_env_objects, task.resolved_state.env_objects):
+lab: 19:         for name, state in states.items():
+lab: 20:             body = task.scene.objects[name]
+lab: 21:             bodies[name] = dict(xyz_quat=np.round(state.q, 6).tolist(),
+lab: 22:                                 movable=name in task.scene.env_objects,
+lab: 23:                                 half_extents=getattr(body, "half_extents", None),
+lab: 24:                                 mass=getattr(body, "mass", None))
+lab: 25:     targets = {}
+lab: 26:     if goal:
+lab: 27:         for name, target in {**(goal.robots or {}), **(goal.objects or {})}.items():
+lab: 28:             targets[name] = dict(xyz=target.xyz, tolerance=target.tolerance("to"))
+lab: 29:     return dict(scene=task.scene.name, task=task.description, bodies=bodies,
+lab: 30:                 faces=scene_faces(task.scene), initial=get_initial_mode(),
+lab: 31:                 robot_initial_q=task.resolved_state.robots[task.robot_id].q,
+lab: 32:                 discrete_goal=task.discrete_goal, final_targets=targets,
+lab: 33:                 native_kso=getattr(goal, "kso", None), native_to=getattr(goal, "to", None))
+lab: 34: 
+lab: 35: 
+lab: 36: def encode(a):
+lab: 37:     if isinstance(a, (np.ndarray, np.generic)):
+lab: 38:         return a.tolist()
+lab: 39:     raise TypeError(type(a).__name__)
+lab: 40: 
+lab: 41: 
+lab: 42: def submit(plan, *, kso=None, to=None, warm="pose", seconds=1., presolve=None,
+lab: 43:            iterations=300, hard_to=True, weights=None):
+lab: 44:     """Queue for independent solution & certification after this action.
+lab: 45:     kso/to are optional FARO get_results() dicts for initialisation only.
+lab: 46:     """
+lab: 47:     folder = Path(os.environ["ASTRA_OUTBOX"])
+lab: 48:     path = folder / f"{len(list(folder.glob('*.json'))):04d}.json"
+lab: 49:     # Keep only numeric state/control blocks, excluding solver-specific keys.
+lab: 50:     states = ("robot_xs", "obj_xs")
+lab: 51:     controls = ("vdot_rob", "rob_Ws", "obj_Vdots", "obj_Ws", "t_scale")
+lab: 52:     if kso is not None:
+lab: 53:         kso = {key: kso.get(key, {}) for key in states}
+lab: 54:     if to is not None:
+lab: 55:         to = {key: to.get(key, {}) for key in states+controls}
+lab: 56:     req = dict(plan=plan, kso=kso, to=to, warm=warm, seconds=seconds,
+lab: 57:                presolve=presolve, iterations=iterations, hard_to=hard_to, weights=weights)
+lab: 58:     path.write_text(json.dumps(req, default=encode, allow_nan=False))
+lab: 59:     print("Queued", path.name, flush=True)
+lab: 60: 
+lab: 61: 
+lab: 62: def previous(turn, candidate=0, stage="ik"):
+lab: 63:     """Read trusted solver results, including unsuccessful attempts, in the lab."""
+lab: 64:     import pickle
+lab: 65:     path = Path("/history") / f"{turn:04d}" / f"{candidate:04d}" / (stage + "_run.pkl")
+lab: 66:     with path.open("rb") as f:
+lab: 67:         return pickle.load(f)["results"]
+lab: 68: 
+lab: 69: 
+lab: 70: def reference(data, n, terminal):
+lab: 71:     if data is None:
+lab: 72:         return None
+lab: 73:     size = len(data["robot_xs"][task.robot_id])
+lab: 74:     return ((data, ([0, n - 1 + int(terminal)], [0, size - 1])), n)
+lab: 75: 
+lab: 76: 
+lab: 77: def probe(plan, kso=None, terminal=True, solver=None):
+lab: 78:     """Run full-length FARO KSO. Returns ok, results, metrics, solver. Can reuse solver at same horizon."""
+lab: 79:     import ik_eval
+lab: 80:     n = len(next(iter(plan.values())))
+lab: 81:     event("probe_start", plan=json.loads(json.dumps(plan, default=encode)), seed=kso is not None,
+lab: 82:           terminal=terminal, reuse=solver is not None)
+lab: 83:     target = goal if terminal else None
+lab: 84:     solver = solver or ik_eval._make_kso_task(task, target, n)
+lab: 85:     ref = reference(kso, n, solver.has_terminal_goal)
+lab: 86:     cost = ik_eval._solve_kso(solver, to_faro_plan(task.scene, plan), None, reference=ref)
+lab: 87:     metrics = solver.get_performance_metrics()
+lab: 88:     event("probe_result", max_violation=float(metrics["max_violation"]))
+lab: 89:     return (cost is not False and float(metrics["max_violation"]) <= 0.01,
+lab: 90:             solver.get_results(), metrics, solver)
+lab: 91: 
+lab: 92: 
+lab: 93: def optimize(plan, kin, *, to=None, warm="pose", seconds=1., presolve=None,
+lab: 94:              iterations=300, hard_to=True, weights=None, configure=None):
+lab: 95:     """Full FARO TO. Optional initial trajectories are resampled with the original start pinned."""
+lab: 96:     import to_eval
+lab: 97:     import route_reuse
+lab: 98:     event("optimize_start", plan=json.loads(json.dumps(plan, default=encode)), warm=warm,
+lab: 99:           to_guess=to is not None, hard_to=hard_to, mode_seconds=seconds, iterations=iterations)
+lab:100:     if warm not in ("pose", "contacts", "velocities", "cold"):
+lab:101:         raise ValueError("warm must be pose, contacts, velocities or cold")
+lab:102:     if presolve is None and (to is not None or warm != "cold"):
+lab:103:         presolve = 0
+lab:104:     prob = to_eval._build_problem(hard if hard_to else task, plan, nodes_per_mode=20,
+lab:105:                                   time_per_mode=float(seconds), presolve=presolve, weight_scale=weights)
+
+=== 2. ROB_CONSTR_FACTORY WRENCH CONE ===
+rcf:  1: import casadi
+rcf:  3: from dataclasses import dataclass
+rcf:  4: from abc import ABC, abstractmethod
+rcf:  6: from faro.ocp.moto_contact.force_constr_funcs import (
+rcf:  7:     sliding_patch_friction,
+rcf:  8:     zero_wrench_int_switch,
+rcf:  9:     ee_patch_env_force_constr,
+rcf: 10: )
+rcf: 12: from faro.ocp.moto_contact.kin_constr_funcs import plane_bounded_plane_res_param
+rcf: 15: @dataclass
+rcf: 16: class RobConstraintVars:
+rcf: 17:     """V_i_ee is WORLD; W_rob is world-aligned [force, moment] about p_i_ee."""
+rcf: 18:     p_i_ee: casadi.SX
+rcf: 19:     R_i_ee: casadi.SX
+rcf: 20:     V_i_ee: casadi.SX
+rcf: 21:     p_n_ee: casadi.SX
+rcf: 22:     R_n_ee: casadi.SX
+rcf: 23:     p_bnds: casadi.SX
+rcf: 24:     W_rob: casadi.SX
+rcf: 25:     active: casadi.SX
+rcf: 26:     is_int_switch: casadi.SX
+rcf: 28: @dataclass
+rcf: 29: class EnvConstraintVars:
+rcf: 30:     """Target geometry in world coordinates and WORLD spatial twist fp_V."""
+rcf: 31:     fp_p: casadi.SX
+rcf: 32:     fp_R: casadi.SX
+rcf: 33:     fp_V: casadi.SX
+rcf: 34:     fp_pn: casadi.SX
+rcf: 35:     fp_Rn: casadi.SX
+rcf: 36:     fp_bnds: casadi.SX
+rcf: 37:     mu: casadi.SX
+rcf: 38:     containment_margin: casadi.SX = 0.05
+rcf: 41: class BaseContactConstraint(ABC):
+rcf: 42:     def __init__(self):
+rcf: 43:         self.has_kin_eqs = False
+rcf: 44:         self.has_kin_ineqs = False
+rcf: 45:         self.has_ctrl_eqs = False
+rcf: 46:         self.has_ctrl_ineqs = False
+rcf: 48:     @abstractmethod
+rcf: 49:     def get_kin_eqs(self, vars: RobConstraintVars,
+rcf: 50:                     env_vars: EnvConstraintVars) -> casadi.SX:
+rcf: 51:         """
+rcf: 52:         Return a CasADi SX vector that must be driven to 0.
+rcf: 53:         """
+rcf: 54:         pass
+rcf: 56:     @abstractmethod
+rcf: 57:     def get_kin_ineqs(self, vars: RobConstraintVars,
+rcf: 58:                       env_vars: EnvConstraintVars) -> casadi.SX:
+rcf: 59:         """
+rcf: 60:         Return a CasADi SX vector g(x) such that g(x) >= 0.
+rcf: 61:         """
+rcf: 62:         pass
+rcf: 64:     @abstractmethod
+rcf: 65:     def get_ctrl_eqs(self, vars: RobConstraintVars,
+rcf: 66:                      env_vars: EnvConstraintVars) -> casadi.SX:
+rcf: 67:         """
+rcf: 68:         Return a CasADi SX vector that must be driven to 0.
+rcf: 69:         """
+rcf: 70:         pass
+rcf: 72:     @abstractmethod
+rcf: 73:     def get_ctrl_ineqs(self, vars: RobConstraintVars,
+rcf: 74:                        env_vars: EnvConstraintVars) -> casadi.SX:
+rcf: 75:         """
+rcf: 76:         Return a CasADi SX vector g(x) such that g(x) >= 0.
+rcf: 77:         """
+rcf: 78:         pass
+rcf: 80: class RobotPatchEnvPatchConstraint(BaseContactConstraint):
+rcf: 81:     def __init__(self):
+rcf: 82:         super().__init__()
+rcf: 84:         self.has_kin_eqs    = True
+rcf: 85:         self.has_kin_ineqs  = True
+rcf: 86:         self.has_ctrl_eqs   = True
+rcf: 87:         self.has_ctrl_ineqs = True
+rcf: 89:         self.stick_bounded_plane_func = plane_bounded_plane_res_param(parameterized_margin=True)
+rcf: 91:         self.stick_fric_func = ee_patch_env_force_constr()
+rcf: 93:         self.zero_wrench_int_switch = zero_wrench_int_switch()
+rcf: 94:         self.sliding_fric_func = sliding_patch_friction()
+rcf: 96:     def get_kin_constraints(self, vars: RobConstraintVars,
+rcf: 97:                     env_vars: EnvConstraintVars):
+rcf: 99:         stick_plane_res, stick_plane_ineq = self.stick_bounded_plane_func(
+rcf:100:             vars.p_i_ee,
+rcf:101:             vars.R_i_ee,
+rcf:102:             vars.p_n_ee,
+rcf:103:             vars.R_n_ee,
+rcf:104:             vars.p_bnds,
+rcf:105:             env_vars.fp_p,
+rcf:106:             env_vars.fp_R,
+rcf:107:             env_vars.fp_pn,
+rcf:108:             env_vars.fp_Rn,
+rcf:109:             env_vars.fp_bnds,
+rcf:110:             vars.active,
+rcf:111:             env_vars.containment_margin
+rcf:112:         )
+rcf:114:         return stick_plane_res, stick_plane_ineq
+rcf:116:     def get_kin_eqs(self, vars: RobConstraintVars, env_vars: EnvConstraintVars):
+rcf:117:         return self.get_kin_constraints(vars, env_vars)[0]
+rcf:119:     def get_kin_ineqs(self, vars: RobConstraintVars, env_vars: EnvConstraintVars):
+rcf:120:         return self.get_kin_constraints(vars, env_vars)[1]
+rcf:122:     def get_sliding_kin_eqs(self, vars: RobConstraintVars, env_vars: EnvConstraintVars):
+rcf:123:         # Keep normal contact and tilt; in-plane translation and yaw may change.
+rcf:124:         return self.get_kin_constraints(vars, env_vars)[0][2:5]
+rcf:126:     def get_ctrl_eqs(self, vars: RobConstraintVars,
+rcf:127:                      env_vars: EnvConstraintVars) -> casadi.SX:
+rcf:128:         return self.get_wrench_eqs(vars, env_vars)
+rcf:130:     def get_wrench_eqs(self, vars: RobConstraintVars, env_vars: EnvConstraintVars):
+rcf:131:         return self.zero_wrench_int_switch(vars.W_rob, vars.is_int_switch)
+rcf:133:     def get_sliding_constraints(self, vars: RobConstraintVars, env_vars: EnvConstraintVars):
+rcf:134:         return self.sliding_fric_func(vars.p_i_ee, env_vars.fp_R,
+rcf:135:             vars.V_i_ee, env_vars.fp_V, vars.W_rob[:3], env_vars.mu)
+rcf:137:     def get_ctrl_ineqs(self, vars: RobConstraintVars,
+rcf:138:                     env_vars: EnvConstraintVars) -> casadi.SX:
+rcf:139:         return self.get_wrench_ineqs(vars, env_vars)
+rcf:141:     def get_wrench_ineqs(self, vars: RobConstraintVars, env_vars: EnvConstraintVars):
+rcf:142:         return self.stick_fric_func(vars.p_i_ee,
+rcf:143:                                      vars.R_i_ee,
+rcf:144:                                      vars.p_bnds,
+rcf:145:                                      env_vars.fp_p,
+
+=== 3. TO_EVAL KEY FUNCTIONS (170..390) ===
+te:173: def incremental_plan(num_modes: int) -> bool:
+te:175:     by window, without a full-plan KSO)."""
+te:176:     return TO_INCREMENTAL and TO_SEGMENT_MODES > 0 and num_modes > TO_SEGMENT_MODES
+te:207:     # Segmented solves: one record per segment (to_segments.SegmentOutcome
+te:209:     segments: Optional[List[Dict[str, Any]]] = None
+te:211:     # Segmented solves: modes solved before the first segment that neither
+te:215:     # Walking-step repairs applied during the solve (_step_repair records)
+te:218:     repairs: List[Dict[str, Any]] = field(default_factory=list)
+te:221:     # solution (None when KSO ran on the whole plan instead), and how many
+te:222:     # leading modes were reused from the run's window cache.
+te:223:     kso_feasible: Optional[bool] = None
+te:224:     cached_modes: int = 0
+te:227:     def physically_valid(self) -> bool:
+te:231:     def goal_met(self) -> bool:
+te:237:     def valid(self) -> bool:
+te:244:     def effective_max_violation(self) -> float:
+te:257: def to_mode(task: TaskContext) -> str:
+te:262: def goal_check(task: Any, results: Mapping[str, Any], slack: Optional[float] = None,
+te:311: def scale_weights(weights: Dict[str, Any], scale: Mapping[str, float]) -> Dict[str, Any]:
+te:333: def _goal_suffix(task: TaskContext) -> str:
+te:334:     """'' when TO has no terminal goal (the original cache names), else
+te:340: MOTO_GEN = "moto_gen"   # faro's MotoBuildConfig.code_gen_path (relative to the cwd)
+te:343: def codegen_name(task: TaskContext, name_suffix: str = "") -> Tuple[str, str]:
+te:349: def _seed_codegen(base: str, rest: str, root: str = MOTO_GEN) -> Optional[str]:
+te:352:     folders) so already compiled functions are not rebuilt; moto's hash check
+te:353:     recompiles only functions whose code changed. Returns the source folder."""
+te:360:     pat = re.compile(rf"^{re.escape(base)}_\d+{re.escape(rest)}$")
+te:368:         print(f"[to_eval] codegen cache {dst} seeded from {src}", flush=True)
+te:377: def solve_to(
+te:384:     kso_results: Optional[Mapping[str, Any]] = None,
+te:385:     segment_modes: Optional[int] = None,
+te:387:     """Build, solve and score the TO problem for a flat-channel *plan*.
+
+=== 4. 0006/0000 PLAN + KSO POSES (ALL MODES) ===
+rep6 summary: {'accepted': False, 'stage': 'TO', 'modes': 20, 'kso': {'passed': True, 'max_violation': 0.0063503168100364615, 'seconds': 32.29524248896632, 'violations': []}, 'physics': None, 'final_targets': None, 'error': None}
+rep6 to keys: {'status': 1, 'fail_reason': '', 'outer_iters': 300, 'stalled': False, 'best_outer_iter': 68, 'rescues': 0, 'best_prim': 10.216221135629768, 'max_violation': 7.392567759066324, 'total_violation': 1555.5884380903794, 'cost': 611.4254570578745, 'build_s': 2169.1981110572815, 'solve_s': 1065.2191259860992, 'seconds': 3234.668609259068, 'passed': False}
+k_rxs shape=(21, 36) k_cxs shape=(21, 7)
+k0: r=[0.0, 0.0, 0.775, 0.0, 0.0, 0.0, 1.0] c=[0.4, 0.0, 0.15, 0.0, 0.0, 0.0, 1.0]
+m= 0 LS=[1, 1] RS=[1, 1] LE=[]     RE=[]     C=[6, 1, 1] | Kr=[-0.025, -0.0, 0.777, 0.0, -0.009, -0.0, 1.0] KC=[0.4, 0.0, 0.15, -0.0, -0.0, 0.0, 1.0]
+m= 1 LS=[1, 1] RS=[]     LE=[]     RE=[]     C=[6, 1, 1] | Kr=[-0.019, 0.034, 0.783, -0.011, 0.008, 0.122, 0.992] KC=[0.4, 0.0, 0.15, 0.0, 0.0, 0.0, 1.0]
+m= 2 LS=[]     RS=[1, 1] LE=[]     RE=[]     C=[6, 1, 1] | Kr=[-0.02, 0.128, 0.768, -0.006, -0.024, 0.227, 0.973] KC=[0.4, 0.0, 0.15, -0.0, 0.0, 0.0, 1.0]
+m= 3 LS=[1, 1] RS=[1, 1] LE=[]     RE=[]     C=[6, 1, 1] | Kr=[0.011, -0.037, 0.522, 0.286, 0.535, 0.135, 0.783] KC=[0.4, 0.0, 0.15, -0.0, -0.0, 0.0, 1.0]
+m= 4 LS=[1, 1] RS=[1, 1] LE=[15, 1] RE=[17, 1] C=[6, 1, 1] | Kr=[-0.047, -0.034, 0.458, 0.351, 0.497, 0.21, 0.765] KC=[0.4, 0.0, 0.15, -0.0, -0.0, 0.0, 1.0]
+m= 5 LS=[1, 1] RS=[1, 1] LE=[15, 1] RE=[17, 1] C=[]        | Kr=[0.037, 0.154, 0.771, -0.019, 0.143, 0.192, 0.971] KC=[0.372, 0.196, 0.754, -0.056, -0.406, 0.187, 0.893]
+m= 6 LS=[1, 1] RS=[]     LE=[15, 1] RE=[17, 1] C=[]        | Kr=[0.065, 0.029, 0.734, 0.073, 0.046, 0.17, 0.982] KC=[0.401, 0.002, 0.772, -0.053, -0.479, 0.082, 0.873]
+m= 7 LS=[]     RS=[1, 1] LE=[15, 1] RE=[17, 1] C=[]        | Kr=[0.323, -0.054, 0.776, -0.004, -0.024, -0.014, 1.0] KC=[0.602, -0.123, 0.969, -0.08, -0.671, -0.028, 0.737]
+m= 8 LS=[1, 1] RS=[1, 1] LE=[15, 1] RE=[17, 1] C=[]        | Kr=[0.543, -0.013, 0.767, 0.017, 0.194, 0.031, 0.98] KC=[0.991, -0.006, 0.88, -0.0, -0.0, -0.011, 1.0]
+m= 9 LS=[1, 1] RS=[1, 1] LE=[15, 1] RE=[17, 1] C=[6, 2, 1] | Kr=[0.543, -0.013, 0.767, 0.017, 0.193, 0.033, 0.98] KC=[0.991, -0.006, 0.88, -0.0, -0.0, -0.011, 1.0]
+m=10 LS=[1, 1] RS=[1, 1] LE=[]     RE=[]     C=[6, 2, 1] | Kr=[0.323, -0.049, 0.771, -0.01, -0.056, 0.0, 0.998] KC=[0.991, -0.006, 0.88, -0.0, -0.0, -0.011, 1.0]
+m=11 LS=[1, 1] RS=[]     LE=[]     RE=[]     C=[6, 2, 1] | Kr=[0.375, 0.011, 0.815, -0.382, -0.282, 0.126, 0.871] KC=[0.991, -0.006, 0.88, 0.0, -0.0, -0.011, 1.0]
+m=12 LS=[1, 1] RS=[2, 1] LE=[]     RE=[]     C=[6, 2, 1] | Kr=[0.376, 0.011, 0.815, -0.384, -0.275, 0.119, 0.873] KC=[0.991, -0.006, 0.88, 0.0, -0.0, -0.011, 1.0]
+m=13 LS=[]     RS=[2, 1] LE=[]     RE=[]     C=[6, 2, 1] | Kr=[0.467, 0.002, 1.39, 0.015, -0.212, -0.018, 0.977] KC=[0.991, -0.006, 0.88, 0.0, -0.0, -0.011, 1.0]
+m=14 LS=[2, 1] RS=[2, 1] LE=[]     RE=[]     C=[6, 2, 1] | Kr=[0.467, 0.002, 1.39, 0.015, -0.211, -0.018, 0.977] KC=[0.991, -0.006, 0.88, 0.0, -0.0, -0.011, 1.0]
+m=15 LS=[2, 1] RS=[]     LE=[]     RE=[]     C=[6, 2, 1] | Kr=[0.49, 0.156, 1.469, -0.15, -0.286, 0.043, 0.946] KC=[0.991, -0.005, 0.88, 0.0, 0.0, -0.011, 1.0]
+m=16 LS=[2, 1] RS=[14, 1] LE=[]     RE=[]     C=[6, 2, 1] | Kr=[0.491, 0.156, 1.47, -0.151, -0.284, 0.044, 0.946] KC=[0.991, -0.005, 0.88, -0.0, 0.0, -0.011, 1.0]
+m=17 LS=[]     RS=[14, 1] LE=[]     RE=[]     C=[6, 2, 1] | Kr=[0.787, 0.012, 1.776, -0.001, -0.128, -0.031, 0.991] KC=[0.991, -0.006, 0.88, 0.0, 0.0, -0.011, 1.0]
+m=18 LS=[14, 1] RS=[14, 1] LE=[]     RE=[]     C=[6, 2, 1] | Kr=[0.977, 0.009, 1.821, -0.0, 0.022, -0.034, 0.999] KC=[0.991, -0.006, 0.881, 0.0, 0.0, -0.011, 1.0]
+m=19 LS=[14, 1] RS=[14, 1] LE=[9, 1] RE=[11, 1] C=[6, 2, 1] | Kr=[0.988, 0.0, 1.82, 0.001, 0.018, -0.023, 1.0] KC=[0.991, -0.006, 0.881, 0.0, -0.0, -0.011, 1.0]
+
+=== 5. HISTORY & LAB FILES ===
+history/0001: []
+history/0002: []
+history/0003: ['0000']
+history/0004: []
+history/0005: []
+history/0006: ['0000']
+history/0007: []
+history/0008: []
+history/0009: []
+history/0010: []
+history/0011: []
+history/0012: []
+history/0013: []
+history/0014: []
+lab: ['kin_full.pkl', 'moto_gen', 'solvers']

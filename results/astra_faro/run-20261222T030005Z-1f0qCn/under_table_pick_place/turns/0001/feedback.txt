@@ -1,0 +1,88 @@
+Python exit 0 after 0.6s (124=timeout)
+def walk(plan: Dict[str, List[Tuple]], n_steps: int) -> None:
+    """
+    Append a standard alternating-foot walking pattern of ``n_steps``
+    steps to ``plan``, ending in double support. Mutates ``plan`` in
+    place.
+
+    Pattern (n_steps = 4 example, soles only; non-sole channels
+    inherit, so an active grasp / carried object persist through
+    walking)::
+
+        left_sole:  (1,1), (),    (1,1), (),    (1,1)
+        right_sole: (),    (1,1), (),    (1,1), (1,1)
+
+    The right foot lifts first; the two soles alternate single-support
+    with no intermediate double-support modes; the final appended mode
+    is double support on the same support env_ids the feet had before
+    walk was called. ``n_steps`` steps appends ``n_steps + 1`` modes.
+    Calling with ``n_steps <= 0`` is a no-op.
+
+    The feet stay on the support surfaces they were already on — IK
+    and TO decide the actual xy displacement. To change support
+    surfaces (step up onto a box, step down to the floor), use
+    ``append_mode`` directly.
+    """
+    if n_steps <= 0:
+        return
+    if "left_sole" not in plan or "right_sole" not in plan:
+        raise ValueError(
+            "walk requires 'left_sole' and 'right_sole' channels in plan"
+        )
+    last_left = plan["left_sole"][-1]
+    last_right = plan["right_sole"][-1]
+    for i in range(n_steps):
+        if i % 2 == 0:
+            append_mode(plan, left_sole=last_left, right_sole=())
+        else:
+            append_mode(plan, left_sole=(), right_sole=last_right)
+    append_mode(plan, left_sole=last_left, right_sole=last_right)
+ def append_mode(plan: Dict[str, List[Tuple]], **channel_updates) -> None:
+    """
+    Append exactly one new mode to ``plan``. Any channel not mentioned
+    in ``channel_updates`` keeps its previous value (inheritance), so
+    grasps and object-carry states persist automatically.
+
+    Mutates ``plan`` in place. ``plan`` must already contain at least
+    one mode (start from ``get_initial_mode()``). Updates that name a
+    channel not present in ``plan`` raise ``ValueError``.
+    """
+    if not plan or not next(iter(plan.values()), None):
+        raise ValueError(
+            "plan must contain the initial mode before append_mode "
+            "(seed it with get_initial_mode())"
+        )
+    unknown = set(channel_updates) - set(plan)
+    if unknown:
+        raise ValueError(
+            f"append_mode got unknown channel(s): {sorted(unknown)}; "
+            f"known channels: {sorted(plan)}"
+        )
+    for ch, seq in plan.items():
+        seq.append(channel_updates.get(ch, seq[-1]))
+ def submit(plan, *, kso=None, to=None, warm="pose", seconds=1., presolve=None,
+           iterations=300, hard_to=True, weights=None):
+    """Queue for independent solution & certification after this action.
+    kso/to are optional FARO get_results() dicts for initialisation only.
+    """
+    folder = Path(os.environ["ASTRA_OUTBOX"])
+    path = folder / f"{len(list(folder.glob('*.json'))):04d}.json"
+    # Keep only numeric state/control blocks, excluding solver-specific keys.
+    states = ("robot_xs", "obj_xs")
+    controls = ("vdot_rob", "rob_Ws", "obj_Vdots", "obj_Ws", "t_scale")
+    if kso is not None:
+        kso = {key: kso.get(key, {}) for key in states}
+    if to is not None:
+        to = {key: to.get(key, {}) for key in states+controls}
+    req = dict(plan=plan, kso=kso, to=to, warm=warm, seconds=seconds,
+               presolve=presolve, iterations=iterations, hard_to=hard_to, weights=weights)
+    path.write_text(json.dumps(req, default=encode, allow_nan=False))
+    print("Queued", path.name, flush=True)
+
+Queued 0000.json
+Queued 0001.json
+submitted
+
+
+Candidate 0000: {"accepted": false, "scene": "motiondisco.under_table_pick_place", "stage": "TO", "start_unix": 1797945681.81665, "modes": 9, "discrete": true, "kso": {"passed": true, "max_violation": 0.00956932010910603, "seconds": 39.76524657799746, "violations": []}, "to": {"status": 1, "fail_reason": "", "outer_iters": 300, "rescues": 2, "best_prim": 5.226014002211488, "max_violation": 36.93869768532694, "total_violation": 3273.0469905767695, "cost": 2289.487440539902, "build_s": 2313.6821200847626, "solve_s": 614.1164720058441, "seconds": 2928.255899492011, "violations": [{"solver": "to", "mode": 5, "subject": "white_box", "family": "sliding", "value": 36.93869768532694, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "obj_white_box_sliding_ctrl_eqs", "attempts": 1}, {"solver": "to", "mode": 5, "subject": "white_box", "family": "sliding", "value": 35.31228348010224, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "obj_white_box_sliding_ctrl_eqs", "attempts": 1}, {"solver": "to", "mode": 5, "subject": "white_box", "family": "sliding", "value": 33.79434803428818, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "obj_white_box_sliding_ctrl_eqs", "attempts": 1}, {"solver": "to", "mode": 5, "subject": "white_box", "family": "sliding", "value": 13.47990059214355, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "obj_white_box_sliding_ctrl_eqs", "attempts": 1}, {"solver": "to", "mode": 4, "subject": "robot", "family": "torque", "value": 11.110745705753061, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 4, "subject": "robot", "family": "torque", "value": 10.584129712478685, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 5, "subject": "right_ee", "family": "friction", "value": 9.56849004737289, "unit": "N", "sign": 1.0, "other": "white_box right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 5, "subject": "white_box", "family": "sliding", "value": 9.05293174869355, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "obj_white_box_sliding_ctrl_eqs", "attempts": 1}, {"solver": "to", "mode": 5, "subject": "right_ee", "family": "friction", "value": 8.542620277386796, "unit": "N", "sign": 1.0, "other": "white_box right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 5, "subject": "white_box", "family": "sliding", "value": 8.218199836090363, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "obj_white_box_sliding_ctrl_eqs", "attempts": 1}, {"solver": "to", "mode": 5, "subject": "white_box", "family": "sliding", "value": 8.149124436582712, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "obj_white_box_sliding_ctrl_eqs", "attempts": 1}, {"solver": "to", "mode": 4, "subject": "robot", "family": "torque", "value": 8.143238168264219, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}], "passed": false}, "end_unix": 1797948650.2166436, "stderr": "/scratch/slurm/54356571/free-faro.AZLMmF/acados/interfaces/acados_template/acados_template/acados_ocp_qp.py:28: SyntaxWarning: invalid escape sequence '\\s'\n  min \\sum_{i=0}^{N} (1/2) [u_i; x_i]^\\top [R_i, S_i; S_i^\\top, Q_i] [u_i; x_i] + [r_i; q_i]^\\top [u_i; x_i] \\\n<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}
+Candidate 0001: {"accepted": true, "scene": "motiondisco.under_table_pick_place", "stage": "accepted", "start_unix": 1797948651.209666, "modes": 8, "discrete": true, "kso": {"passed": true, "max_violation": 0.006541008627681894, "seconds": 39.500654118994134, "violations": []}, "to": {"status": 0, "fail_reason": "", "outer_iters": 75, "rescues": 0, "best_prim": 0.040642641873336216, "max_violation": 0.03236127241540032, "total_violation": 11.771892291353625, "cost": 22.646329211188082, "build_s": 6.537779331207275, "solve_s": 113.95877933502197, "seconds": 120.55840121599613, "violations": [], "passed": true}, "verification": {"scene": "motiondisco.under_table_pick_place", "path": "/ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/astra_faro/run-20261222T030005Z-1f0qCn/under_table_pick_place/turns/0001/0001/to_run.pkl", "modes": 8, "intervals": 160, "original_start": true, "initial_errors": {"robot": {"base_position_m": 0.0, "base_rotation_rad": 0.0, "joint_angle_max_rad": 0.0, "remaining_state_max": 0.0}, "white_box": {"position_m": 0.0, "rotation_rad": 0.0, "velocity_max": 0.0}}, "discrete_goal": true, "continuous_goal": {"mode": "hard", "met": true, "slack": 0.05, "excess": 0.0, "targets": {"white_box": {"excess": 0.0, "position_error": 0.0, "position_tolerance": 0.0}}}, "final_position_error_m": {"white_box": 1.1471199700961195e-08}, "physical_pass": true, "physical_failures": [], "worst_physical": {"dyn_force_ratio": 0.0002608954147274318, "power_excess_ratio": 0.0, "joint_pos_excess": 0.0, "joint_vel_excess_ratio": 0.0, "pull_force": 0.0, "friction_excess_ratio": 0.0, "contact_gap": 0.00016204633207153173, "contact_slip": 0.00012025186888906395, "penetration": 0.0086417447533013}, "physical_locations": {"penetration": ["node", 50, "floor", "robot left_ankle_roll_link"], "dyn_force_ratio": ["mode", 3, "interval", 74], "contact_gap": ["mode", 4, "right_ee", "white_box", "right"], "contact_slip": ["mode", 5, "left_sole", "floor", "surface"]}}, "thresholds": {"dyn_force_ratio": 0.05, "power_excess_ratio": 0.05, "joint_pos_excess": 0.02, "joint_vel_excess_ratio": 0.05, "pull_force": 5.0, "friction_excess_ratio": 0.1, "contact_gap": 0.02, "contact_slip": 0.02, "penetration": 0.03}, "terminal": {"met": true, "targets": {"white_box": {"residual": [-9.193371952598284e-09, -6.8607823694176044e-09, 0.0], "tolerance": [0.0, 0.0, 0.0], "met": true}}, "solver_slack": 0.05}, "verification_s": 0.17375373899994884, "end_unix": 1797948811.5985136}

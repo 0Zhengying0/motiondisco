@@ -1,0 +1,144 @@
+Python exit 1 after 0.6s (124=timeout)
+bnds,
+rcf:148:                                      vars.W_rob,
+rcf:149:                                      env_vars.mu,
+rcf:150:                                      vars.active)
+
+=== TO.PY POWER_LIMIT (lines 425-512) ===
+to:425:         total_wrenches = self.total_robot_wrenches()
+to:426:         for rid, robot in self.robots.items():
+to:427:             q, v = self.sym["q_rob"][rid], self.sym["v_rob"][rid]
+to:428:             name = robot_name(rid, "Momentum_constr")
+to:429:             equalities[name] = moto.constr.create(name,
+to:430:                 self.sym["h_rob"][rid] - self.momentum_funcs[rid](q, v))
+to:431:             qn, vn = endpoint["q_rob"][rid], endpoint["v_rob"][rid]
+to:432:             _, tau = self.get_torques_funcs[rid](qn, vn, self.sym["vdot_rob"][rid],
+to:433:                            *(total_wrenches[rid][ee] for ee in robot.cfg.patch_ees))
+to:434:             slope = robot.cfg.tau_max / robot.cfg.vel_max
+to:435:             for suffix, expr in (("pos", tau + slope * vn[6:]), ("neg", tau - slope * vn[6:])):
+to:436:                 name = robot_name(rid, "Power_limit_" + suffix)
+to:437:                 inequalities[name] = moto.ineq.create(name,
+to:438:                     casadi.vertcat(-robot.cfg.tau_max - expr, expr - robot.cfg.tau_max))
+to:439:             name = robot_name(rid, "joint_pos_bound")
+to:440:             inequalities[name] = moto.ineq.create(name,
+to:441:                 casadi.vertcat(robot.cfg.q_min - q[7:], q[7:] - robot.cfg.q_max))
+to:442:             name = robot_name(rid, "joint_vel_bound")
+to:443:             inequalities[name] = moto.ineq.create(name,
+to:444:                 casadi.vertcat(-robot.cfg.vel_max - v[6:], v[6:] - robot.cfg.vel_max))
+to:445:         inequalities["time_scale_bound"] = moto.ineq.create("time_scale_bound",
+to:446:             casadi.vertcat(.5 - self.sym["t_scale"], self.sym["t_scale"] - 2.))
+to:447:         return equalities, inequalities
+to:448: 
+to:449:     def get_stage_constraints(self):
+to:450:         obj_xs, obj_xns = self.sym["obj_xs"], self.sym["obj_xns"]
+to:451:         obj_us, obj_Ws = self.sym["obj_us"], self.sym["obj_Ws"]
+to:452:         endpoint = self.control_endpoint
+to:453:         equalities, inequalities = {}, {}
+to:454:         # Phase selection removes unused equality rows, instead of leaving
+to:455:         # zero rows in the KKT system for either sticking or sliding phases.
+to:456:         self.contact_type_constraints = {}
+to:457:         sizes = {name: self.params[name + "_size"] for name in self.object_features.object_names}
+to:458:         obj_features = self.object_features.local_features(sizes)
+to:459:         fixed_obj_states = {
+to:460:             name: casadi.vertcat(self.params[name + "_q0"], casadi.SX.zeros(6))
+to:461:             for name in self.fixed_env_objects
+to:462:         }
+to:463:         ee_world_states = {("ee", rid, patch): state
+to:464:                            for rid, robot in self.robots.items()
+to:465:                            for patch, state in robot.kinematics.states(
+to:466:                                self.sym["q_rob"][rid], self.sym["v_rob"][rid]).items()}
+to:467:         next_ee_poses = robot_ee_poses(self.robots, self.sym["qn_rob"])
+to:468:         world_features = self.object_features.world_features(
+to:469:             sizes, {**fixed_obj_states, **obj_xs}, ee_world_states, velocity=True)
+to:470:         next_features = self.object_features.world_features(
+to:471:             sizes, {**fixed_obj_states, **obj_xns}, next_ee_poses)
+to:472:         endpoint_features = self.object_features.world_features(
+to:473:             sizes, {**fixed_obj_states, **endpoint["obj_xs"]}, endpoint["ee_states"], velocity=True)
+to:474:         for rid, robot in self.robots.items():
+to:475:             for ee in robot.cfg.patch_ees:
+to:476:                 key = ("ee", rid, ee)
+to:477:                 prefix = interface_name(key)
+to:478:                 constr = self.ee_constr_models[key]
+to:479:                 feat_oh = self.params[prefix + "_env_feat_oh"]
+to:480:                 Rf, pf, bounds, Vf = self.object_features.select(world_features, feat_oh)
+to:481:                 Rfn, pfn, _ = self.object_features.select(next_features, feat_oh)
+to:482:                 R, p, V = ee_world_states[key]
+to:483:                 Rn, pn = next_ee_poses[key]
+to:484:                 wrench = self.sym["rob_Ws"][rid][ee]
+to:485:                 switch = self.params[prefix + "_is_int_switch"] if ee in robot.cfg.switch_contacts else 0
+to:486:                 rob_vars = RobConstraintVars(p_i_ee=p, R_i_ee=R, V_i_ee=V,
+to:487:                     p_n_ee=pn, R_n_ee=Rn, p_bnds=robot.cfg.patch_ees[ee],
+to:488:                     W_rob=wrench, active=1, is_int_switch=switch)
+to:489:                 env_vars = EnvConstraintVars(fp_p=pf, fp_R=Rf, fp_V=Vf,
+to:490:                     fp_pn=pfn, fp_Rn=Rfn, fp_bnds=bounds, mu=casadi.SX(.5),
+to:491:                     containment_margin=.05 * casadi.sum1(self.object_features.object_weights(feat_oh)))
+to:492:                 end_R, end_p, end_V = endpoint["ee_states"][key]
+to:493:                 end_Rf, end_pf, _, end_Vf = self.object_features.select(endpoint_features, feat_oh)
+to:494:                 force_vars = replace(rob_vars, p_i_ee=end_p, R_i_ee=end_R, V_i_ee=end_V)
+to:495:                 force_env_vars = replace(env_vars, fp_p=end_pf, fp_R=end_Rf, fp_V=end_Vf)
+to:496:                 wrench_ineqs = constr.get_wrench_ineqs(force_vars, force_env_vars)
+to:497:                 def add(target, suffix, expression, *, kinematic=False):
+to:498:                     name = prefix + suffix
+to:499:                     factory = moto.constr if target is equalities else moto.ineq
+to:500:                     kwargs = {"field": moto.field.field___eq_x} if kinematic else {}
+to:501:                     target[name] = factory.create(name, expression, **kwargs)
+to:502:                     target[name].enable_if_all([wrench])
+to:503:                 if constr.has_ctrl_eqs and ee in robot.cfg.switch_contacts:
+to:504:                     add(equalities, "_ctrl_eqs", constr.get_wrench_eqs(rob_vars, env_vars))
+to:505:                 if constr.has_ctrl_ineqs:
+to:506:                     add(inequalities, "_ctrl_ineqs", -wrench_ineqs)
+to:507:                 kin_eqs, kin_ineqs = constr.get_kin_constraints(rob_vars, env_vars)
+to:508:                 if constr.has_kin_eqs:
+to:509:                     add(equalities, "_kin_eqs", kin_eqs, kinematic=True)
+to:510:                 if constr.has_kin_ineqs:
+to:511:                     add(inequalities, "_kin_ineqs", -kin_ineqs)
+to:512:                 # Both contact modes use the same endpoint wrench cone.
+
+=== TO_EVAL SETTINGS & BUILD CACHE ===
+te: 49: TO_N_JOB = int(os.environ.get("SHINKA_TO_N_JOB", "1"))
+te: 56: TO_WARM_START = os.environ.get("SHINKA_TO_WARM_START", "0").strip().lower()
+te: 59: TO_PRESOLVE = os.environ.get("SHINKA_TO_PRESOLVE")
+te: 62: TO_MAX_NLP_ITERS = int(os.environ.get("SHINKA_TO_MAX_ITERS", "300"))
+te: 65: TO_FEASIBILITY_TOL = float(os.environ.get("SHINKA_TO_FEASIBILITY_TOL", "0.05"))
+te: 71: TO_RESCUE_ITERS = int(os.environ.get("SHINKA_TO_RESCUE", "10"))
+te: 72: TO_MAX_RESCUES = int(os.environ.get("SHINKA_TO_MAX_RESCUES", "20"))
+te: 79: TO_PHYSICAL_CHECK = os.environ.get("SHINKA_TO_PHYSICAL_CHECK", "1").strip().lower() not in ("0", "false", "no", "off")
+te: 80: TO_RESET_AFTER_RESCUE = os.environ.get("SHINKA_TO_RESET_AFTER_RESCUE", "1").strip().lower() in ("1", "true", "yes", "on")
+te: 84: TO_SEGMENT_MODES = int(os.environ.get("SHINKA_TO_SEGMENT_MODES", "0"))
+te: 85: TO_SEGMENT_MIN_MODES = int(os.environ.get("SHINKA_TO_SEGMENT_MIN_MODES", "4"))
+te: 89: TO_SEGMENT_LOOKAHEAD = int(os.environ.get("SHINKA_TO_SEGMENT_LOOKAHEAD", "0"))
+te: 93: TO_SEGMENT_CUTS = os.environ.get("SHINKA_TO_SEGMENT_CUTS", "balanced").strip().lower()
+te: 97: TO_SEGMENT_GOAL = os.environ.get("SHINKA_TO_SEGMENT_GOAL", "off").strip().lower()
+te: 98: TO_SEGMENT_GOAL_TOL = float(os.environ.get("SHINKA_TO_SEGMENT_GOAL_TOL", "0.1"))
+te:102: TO_SEGMENT_REF = os.environ.get("SHINKA_TO_SEGMENT_REF", "segment").strip().lower()
+te:105: TO_SEGMENT_POLISH = os.environ.get("SHINKA_TO_SEGMENT_POLISH", "0").strip().lower() in ("1", "true", "yes", "on")
+te:106: TO_SEGMENT_POLISH_ITERS = int(os.environ.get("SHINKA_TO_SEGMENT_POLISH_ITERS", "50"))
+te:108: TO_SEGMENT_POLISH_PRESOLVE = int(os.environ.get("SHINKA_TO_SEGMENT_POLISH_PRESOLVE", "0"))
+te:117: TO_SEGMENT_JUNCTION = os.environ.get("SHINKA_TO_SEGMENT_JUNCTION", "chain").strip().lower()
+te:118: TO_SEGMENT_WORKERS = int(os.environ.get("SHINKA_TO_SEGMENT_WORKERS", "1"))
+te:124: TO_SEGMENT_FAIL_FAST = os.environ.get("SHINKA_TO_SEGMENT_FAIL_FAST", "1").strip().lower() in ("1", "true", "yes", "on")
+te:131: TO_REPAIR = os.environ.get("SHINKA_TO_REPAIR", "1").strip().lower() in ("1", "true", "yes", "on")
+te:132: TO_REPAIR_MAX = int(os.environ.get("SHINKA_TO_REPAIR_MAX", "2"))
+te:136: TO_REPAIR_STEPS = int(os.environ.get("SHINKA_TO_REPAIR_STEPS", "3"))
+te:140: TO_REPAIR_TOTAL = int(os.environ.get("SHINKA_TO_REPAIR_TOTAL", "4"))
+te:143: TO_STALL_ITERS = int(os.environ.get("SHINKA_TO_STALL_ITERS", "0"))
+te:157: TO_INCREMENTAL = os.environ.get("SHINKA_TO_INCREMENTAL", "1").strip().lower() in ("1", "true", "yes", "on")
+te:159: TO_WINDOW_KSO_ATTEMPTS = int(os.environ.get("SHINKA_TO_WINDOW_KSO_ATTEMPTS", "2"))
+te:170: TO_ROUTE_SEED = os.environ.get("SHINKA_TO_ROUTE_SEED", "1").strip().lower() not in ("0", "false", "no", "off")
+te:176:     return TO_INCREMENTAL and TO_SEGMENT_MODES > 0 and num_modes > TO_SEGMENT_MODES
+
+to6_data keys: ['contact_mode_seq', 'results', 'scene', 'nodes_per_mode', 'to_cost', 'to_converged', 'to_iterate']
+res keys: ['x0_dict', 'u0_dict', 'robot_xs', 'obj_xs', 'vdot_rob', 'rob_Ws', 'obj_Vdots', 'obj_Ws', 't_scale', 'torques', 'torque_limit', 'step_ts', 'best_iterate']
+shapes: rxs=(401, 80) cxs=(401, 13) torques=(400, 29) t_scale=(400,) v_start=42
+
+=== 0006/0000 MODE SUMMARY (KSO vs TO) ===
+
+Traceback (most recent call last):
+  File "<string>", line 2, in <module>
+  File "<frozen runpy>", line 287, in run_path
+  File "<frozen runpy>", line 98, in _run_module_code
+  File "<frozen runpy>", line 88, in _run_code
+  File "/action.py", line 73, in <module>
+    jname = rob.pin_model.names[idx[1] + 2] if idx[1] + 2 < len(rob.pin_model.names) else str(idx[1])
+            ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^
+TypeError: Invalid index type

@@ -1,0 +1,49 @@
+TRUNC(18291->3400)
+00: w=velocities s=1.5 pre=0 h=False it=900 wt=None -> st=1 bp=2.0156452914391565 mv=25.823373116846994 t=4493.677948332974 phys=None top=[(13, 'robot', 'torque', 25.823), (13, 'robot', 'torque', 25.819), (12, 'robot', 'torque', 11.883), (12, 'robot', 'torque', 11.872)]
+H/0006/0001: w=contacts s=1.5 pre=0 h=True it=900 wt=None -> st=1 bp=0.9576788746697389 mv=9.952592089767847 t=4510.608080730075 phys=None top=[(13, 'left_ee', 'friction', 9.953), (13, 'right_ee', 'friction', 9.43), (13, 'right_ee', 'friction', 8.834), (13, 'right_ee', 'friction', 8.165)]
+H/0006/0002: w=velocities s=2.0 pre=0 h=False it=900 wt=None -> st=1 bp=3.9374617172878175 mv=7.521231023407964 t=2282.17850359797 phys=None top=[(13, 'robot', 'torque', 7.521), (13, 'robot', 'torque', 7.513), (13, 'right_ee', 'friction', 6.108), (13, 'left_ee', 'friction', 6.056)]
+H/0006/0003: w=pose s=1.5 pre=15 h=False it=900 wt=None -> st=1 bp=0.6250809501185586 mv=8.525297294352207 t=2310.9976046249503 phys=None top=[(13, 'left_ee', 'friction', 8.525), (7, 'right_sole', 'friction', 8.336), (13, 'right_sole', 'friction', 6.767), (13, 'right_sole', 'friction', 6.587)]
+FN lab.submit (18L):
+  def submit(plan, *, kso=None, to=None, warm="pose", seconds=1., presolve=None,
+             iterations=300, hard_to=True, weights=None):
+      kso/to are optional FARO get_results() dicts for initialisation only.
+      folder = Path(os.environ["ASTRA_OUTBOX"])
+      path = folder / f"{len(list(folder.glob('*.json'))):04d}.json"
+      states = ("robot_xs", "obj_xs")
+      controls = ("vdot_rob", "rob_Ws", "obj_Vdots", "obj_Ws", "t_scale")
+      if kso is not None:
+          kso = {key: kso.get(key, {}) for key in states}
+      if to is not None:
+          to = {key: to.get(key, {}) for key in states+controls}
+      req = dict(plan=plan, kso=kso, to=to, warm=warm, seconds=seconds,
+                 presolve=presolve, iterations=iterations, hard_to=hard_to, weights=weights)
+      path.write_text(json.dumps(req, default=encode, allow_nan=False))
+      print("Queued", path.name, flush=True)
+ERR S3:
+Traceback (most recent call last):
+  File "/action.py", line 96, in <module>
+    compact_fn(mod, fn, ml)
+  File "/action.py", line 82, in compact_fn
+    src = inspect.getsource(getattr(mod, name)).splitlines()
+                            ^^^^^^^^^^^^^^^^^^
+AttributeError: module 'to_eval' has no attribute '_apply_weights'. Did you mean: 'scale_weights'?
+
+_translate_rows sig=(rows: 'List[Dict[str, Any]]', task: 'TaskContext', plan: 'Dict[str, List[Tuple]]', nodes_per_mode: 'int', collision_index: 'Any') -> 'List[Dict[str, Any]]'
+[hard/best_run] max_raw=0.0000 top=[]
+[hard/best_run] tr=[]
+[hard/to_run] max_raw=0.0000 top=[]
+[hard/to_run] tr=[]
+[native/best_run] max_raw=0.0000 top=[]
+[native/best_run] tr=[]
+[native/to_run] max_raw=0.0000 top=[]
+[native/to_run] tr=[]
+ERR S5:
+Traceback (most recent call last):
+  File "/action.py", line 157, in <module>
+    _, _, mv = eval_guess_vio(lab.hard, rdict, warm=w, time_per_mode=sec)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/action.py", line 115, in eval_guess_vio
+    to_eval._install_guess(prob, tctx, faro_plan, kso_results=ik_res, to_results=res_dict, warm=warm, time_per_mode=time_per_mode)
+    ^^^^^^^^^^^^^^^^^^^^^^
+AttributeError: module 'to_eval' has no attribute '_install_guess'
+

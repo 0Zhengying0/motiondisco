@@ -1,0 +1,401 @@
+=== 1. LAB.PY (1..100 non-empty) ===
+lab:1: """Astra's optional FARO helpers. No search policy or program templates."""
+lab:2: from dataclasses import replace
+lab:3: import json
+lab:4: import os
+lab:5: from pathlib import Path
+lab:6: import numpy as np
+lab:7: from _task_loader import load_task, scene_faces, to_faro_plan
+lab:8: from env import append_mode, walk, get_initial_mode
+lab:9: from shinka.performance import event
+lab:11: task = load_task()
+lab:12: goal = task.terminal_goal
+lab:13: hard = replace(task, terminal_goal=replace(goal, to="hard")) if goal else task
+lab:16: def brief():
+lab:17:     bodies = {}
+lab:18:     for states in (task.resolved_state.fixed_env_objects, task.resolved_state.env_objects):
+lab:19:         for name, state in states.items():
+lab:20:             body = task.scene.objects[name]
+lab:21:             bodies[name] = dict(xyz_quat=np.round(state.q, 6).tolist(),
+lab:22:                                 movable=name in task.scene.env_objects,
+lab:23:                                 half_extents=getattr(body, "half_extents", None),
+lab:24:                                 mass=getattr(body, "mass", None))
+lab:25:     targets = {}
+lab:26:     if goal:
+lab:27:         for name, target in {**(goal.robots or {}), **(goal.objects or {})}.items():
+lab:28:             targets[name] = dict(xyz=target.xyz, tolerance=target.tolerance("to"))
+lab:29:     return dict(scene=task.scene.name, task=task.description, bodies=bodies,
+lab:30:                 faces=scene_faces(task.scene), initial=get_initial_mode(),
+lab:31:                 robot_initial_q=task.resolved_state.robots[task.robot_id].q,
+lab:32:                 discrete_goal=task.discrete_goal, final_targets=targets,
+lab:33:                 native_kso=getattr(goal, "kso", None), native_to=getattr(goal, "to", None))
+lab:36: def encode(a):
+lab:37:     if isinstance(a, (np.ndarray, np.generic)):
+lab:38:         return a.tolist()
+lab:39:     raise TypeError(type(a).__name__)
+lab:42: def submit(plan, *, kso=None, to=None, warm="pose", seconds=1., presolve=None,
+lab:43:            iterations=300, hard_to=True, weights=None):
+lab:44:     """Queue for independent solution & certification after this action.
+lab:45:     kso/to are optional FARO get_results() dicts for initialisation only.
+lab:46:     """
+lab:47:     folder = Path(os.environ["ASTRA_OUTBOX"])
+lab:48:     path = folder / f"{len(list(folder.glob('*.json'))):04d}.json"
+lab:49:     # Keep only numeric state/control blocks, excluding solver-specific keys.
+lab:50:     states = ("robot_xs", "obj_xs")
+lab:51:     controls = ("vdot_rob", "rob_Ws", "obj_Vdots", "obj_Ws", "t_scale")
+lab:52:     if kso is not None:
+lab:53:         kso = {key: kso.get(key, {}) for key in states}
+lab:54:     if to is not None:
+lab:55:         to = {key: to.get(key, {}) for key in states+controls}
+lab:56:     req = dict(plan=plan, kso=kso, to=to, warm=warm, seconds=seconds,
+lab:57:                presolve=presolve, iterations=iterations, hard_to=hard_to, weights=weights)
+lab:58:     path.write_text(json.dumps(req, default=encode, allow_nan=False))
+lab:59:     print("Queued", path.name, flush=True)
+lab:62: def previous(turn, candidate=0, stage="ik"):
+lab:63:     """Read trusted solver results, including unsuccessful attempts, in the lab."""
+lab:64:     import pickle
+lab:65:     path = Path("/history") / f"{turn:04d}" / f"{candidate:04d}" / (stage + "_run.pkl")
+lab:66:     with path.open("rb") as f:
+lab:67:         return pickle.load(f)["results"]
+lab:70: def reference(data, n, terminal):
+lab:71:     if data is None:
+lab:72:         return None
+lab:73:     size = len(data["robot_xs"][task.robot_id])
+lab:74:     return ((data, ([0, n - 1 + int(terminal)], [0, size - 1])), n)
+lab:77: def probe(plan, kso=None, terminal=True, solver=None):
+lab:78:     """Run full-length FARO KSO. Returns ok, results, metrics, solver. Can reuse solver at same horizon."""
+lab:79:     import ik_eval
+lab:80:     n = len(next(iter(plan.values())))
+lab:81:     event("probe_start", plan=json.loads(json.dumps(plan, default=encode)), seed=kso is not None,
+lab:82:           terminal=terminal, reuse=solver is not None)
+lab:83:     target = goal if terminal else None
+lab:84:     solver = solver or ik_eval._make_kso_task(task, target, n)
+lab:85:     ref = reference(kso, n, solver.has_terminal_goal)
+lab:86:     cost = ik_eval._solve_kso(solver, to_faro_plan(task.scene, plan), None, reference=ref)
+lab:87:     metrics = solver.get_performance_metrics()
+lab:88:     event("probe_result", max_violation=float(metrics["max_violation"]))
+lab:89:     return (cost is not False and float(metrics["max_violation"]) <= 0.01,
+lab:90:             solver.get_results(), metrics, solver)
+lab:93: def optimize(plan, kin, *, to=None, warm="pose", seconds=1., presolve=None,
+lab:94:              iterations=300, hard_to=True, weights=None, configure=None):
+lab:95:     """Full FARO TO. Optional initial trajectories are resampled with the original start pinned."""
+lab:96:     import to_eval
+lab:97:     import route_reuse
+lab:98:     event("optimize_start", plan=json.loads(json.dumps(plan, default=encode)), warm=warm,
+lab:99:           to_guess=to is not None, hard_to=hard_to, mode_seconds=seconds, iterations=iterations)
+lab:100:     if warm not in ("pose", "contacts", "velocities", "cold"):
+=== 2. EE_PATCH_ENV_FORCE_CONSTR ===
+efc: @lru_cache(maxsize=1)
+efc: def ee_patch_env_force_constr():
+efc:     # Set to False to use the eight rectangular yaw inequalities.
+efc:     use_simple_torsion = True
+efc:     p_patch = casadi.SX.sym("p", 3)
+efc:     R_patch_ = casadi.SX.sym("R", 9)
+efc:     R_patch = casadi.reshape(R_patch_, 3, 3)
+efc:     patch_bnds = casadi.SX.sym("p_bounds", 4)  # (posx, posy, negx, negy)
+efc:     fp_p = casadi.SX.sym("fp_p", 3)
+efc:     fp_R_ = casadi.SX.sym("fp_R", 9)
+efc:     fp_R = casadi.reshape(fp_R_, 3, 3)
+efc:     fp_bnds = casadi.SX.sym("fp_bnds", 4)      # (posx, posy, negx, negy)
+efc:     W_ee_ = casadi.SX.sym("object_body_wrench", 6)
+efc:     mu = casadi.SX.sym("mu", 1)
+efc:     active = casadi.SX.sym("active", 1)
+efc:     # pin.Force() convention is [f, m]
+efc:     W_ee = cpin.Force(linear=W_ee_[:3], angular=W_ee_[3:])
+efc:     R_flip = casadi.SX.zeros(3, 3)
+efc:     R_flip[0,0] = 1; R_flip[1,1] = -1; R_flip[2,2] = -1
+efc:     # Patch contact frame: origin at 0, orientation R_patch @ R_flip
+efc:     patch_SE3 = cpin.SE3(R_patch @ R_flip, casadi.SX.zeros(3))
+efc:     # Target frame relative to the EE origin, with world rotation fp_R
+efc:     patch_fp_SE3 = cpin.SE3(fp_R, fp_p - p_patch)
+efc:     # Wrench in patch frame
+efc:     W_patch = patch_SE3.inverse() * W_ee
+efc:     fx_patch = W_patch.linear[0]
+efc:     fy_patch = W_patch.linear[1]
+efc:     fz_patch = W_patch.linear[2]
+efc:     mx_patch = W_patch.angular[0]
+efc:     my_patch = W_patch.angular[1]
+efc:     mz_patch = W_patch.angular[2]
+efc:     # Wrench in fp frame
+efc:     W_fp = patch_fp_SE3.inverse() * W_ee
+efc:     fx_fp = W_fp.linear[0]
+efc:     fy_fp = W_fp.linear[1]
+efc:     fz_fp = W_fp.linear[2]
+efc:     mx_fp = W_fp.angular[0]
+efc:     my_fp = W_fp.angular[1]
+efc:     mz_fp = W_fp.angular[2]
+efc:     # Decide which box/frame is active based on sum of extents
+efc:     sum_patch = casadi.sum1(patch_bnds)
+efc:     sum_fp    = casadi.sum1(fp_bnds)
+efc:     fp_is_smaller = sum_fp <= sum_patch
+efc:     # Select wrench components in the corresponding frame
+efc:     fx = casadi.if_else(fp_is_smaller, fx_fp, fx_patch)
+efc:     fy = casadi.if_else(fp_is_smaller, fy_fp, fy_patch)
+efc:     fz = casadi.if_else(fp_is_smaller, fz_fp, fz_patch)
+efc:     mx = casadi.if_else(fp_is_smaller, mx_fp, mx_patch)
+efc:     my = casadi.if_else(fp_is_smaller, my_fp, my_patch)
+efc:     mz = casadi.if_else(fp_is_smaller, mz_fp, mz_patch)
+efc:     # Select bounds corresponding to chosen frame
+efc:     # Flipping the source y/z axes swaps its positive/negative y bounds.
+efc:     eff_bnds = casadi.if_else(fp_is_smaller, fp_bnds, patch_bnds[[0, 3, 2, 1]])
+efc:     bx_pos = eff_bnds[0]
+efc:     by_pos = eff_bnds[1]
+efc:     bx_neg = eff_bnds[2]
+efc:     by_neg = eff_bnds[3]
+efc:     # Sticking and sliding contacts share the friction and CoP bounds.
+efc:     friction = active * linearized_friction_cone()(casadi.vertcat(fx, fy, fz), mu)
+efc:     if use_simple_torsion:
+efc:         # Simplified yaw bounds in the selected contact frame.
+efc:         torsion = casadi.vertcat(
+efc:             active * (mu * fz - mz),
+efc:             active * (mu * fz + mz),
+efc:         )
+efc:     else:
+efc:         # Center and half-extents of the selected, possibly asymmetric rectangle.
+efc:         cx = 0.5 * (bx_pos - bx_neg)
+efc:         cy = 0.5 * (by_pos - by_neg)
+efc:         X = 0.5 * (bx_pos + bx_neg)
+efc:         Y = 0.5 * (by_pos + by_neg)
+efc:         # Shift moments to the rectangle center: m_center = m_origin - c x f.
+efc:         mx_c = mx - cy * fz
+efc:         my_c = my + cx * fz
+efc:         mz_c = mz - cx * fy + cy * fx
+efc:         # Expand the full rectangular yaw bounds into eight affine inequalities.
+efc:         yaw_ineqs = []
+efc:         for sx in (-1.0, 1.0):
+efc:             for sy in (-1.0, 1.0):
+efc:                 yaw_ineqs.append(
+efc:                     active * (
+efc:                         mu * (X + Y) * fz
+efc:                         - mz_c
+efc:                         - sx * (Y * fx + mu * mx_c)
+efc:                         - sy * (X * fy + mu * my_c)
+efc:                     )
+efc:                 )
+efc:                 yaw_ineqs.append(
+efc:                     active * (
+efc:                         mu * (X + Y) * fz
+efc:                         + mz_c
+efc:                         - sx * (Y * fx - mu * mx_c)
+efc:                         - sy * (X * fy - mu * my_c)
+efc:                     )
+efc:                 )
+efc:         torsion = casadi.vertcat(*yaw_ineqs)
+efc:     ineqs = casadi.vertcat(
+efc:         friction[:4],
+efc:         torsion,
+efc:         active * (my + fz * bx_pos),       # my ≥ -fz*bx_pos
+efc:         active * (fz * bx_neg - my),       # my ≤  fz*bx_neg
+efc:         active * (mx + fz * by_neg),       # mx ≥ -fz*by_neg
+efc:         active * (fz * by_pos - mx),       # mx ≤  fz*by_pos
+efc:         friction[4],                     # fz ≥ 0
+efc:     )
+efc:     return casadi.Function(
+efc:         "ee_patch_env_force_constr",
+efc:         [p_patch, R_patch_, patch_bnds,
+efc:          fp_p, fp_R_, fp_bnds,
+efc:          W_ee_, mu, active],
+efc:         [ineqs],
+efc:         ["p_patch", "R_patch_", "patch_bnds",
+efc:          "fp_p", "fp_R_", "fp_bnds",
+efc:          "W_ee_", "mu", "active"],
+efc:         ["ineqs"],
+efc:     )
+=== 3. IK_EVAL SOLVE / SEED ===
+ik:5: Keeps up to three lazy KSO solver pools per process, keyed by how the
+ik:7: ``kso="soft"``) and ``none`` (no goal at all; the same pool as ``soft``
+ik:8: when the task has no KSO goal). A pool holds one acados solver per
+ik:11: pools mirror ``faro.evaluators.kso.create_kso_func`` (same solver
+ik:24: ``create_kso_func``. A KSO solve is not deterministic: it stops just under
+ik:26: run (measured ~80-100% per solve on feasible truck_unload_stack carries).
+ik:27: So each full-plan solve gets up to KSO_ATTEMPTS tries (default 3,
+ik:28: ``SHINKA_KSO_ATTEMPTS``), each retry on a freshly built solver.
+ik:30: Verdict, selected by ``terminal_goal.kso``:
+ik:40:   1. Goal miss: if the task has a KSO goal and the full plan solves
+ik:52:      grasp, and re-solve the edited plan once on the plan's own goal
+ik:60: violations) after the full-plan solves failed and before the diagnosis,
+ik:63: Horizon buckets: an acados solver is compiled for one horizon length, so
+ik:68: modes (default 10, 0 = exact lengths) and solved on that bucket's solver;
+ik:70: Without buckets a 4-box search compiled 4-7 solvers per plan (3-14 min
+ik:73: a file lock per solver name while compiling.
+ik:78:     results       : KsoTask.get_results() of the accepted solve; for a goal
+ik:79:                     miss, of the goal-free solve (so the motion can still
+ik:83:                     first_infeasible_modes, total_modes, solver_error,
+ik:84:                     kso_attempts, best_max_violation, violation_details,
+ik:98: in the launch cwd under ``solvers/``.
+ik:119: import kso_warm_start  # noqa: E402
+ik:120: from solver_device import configure_geometry, linear_solves, prepare_linear_solver  # noqa: E402
+ik:156: _CODE_GEN_PATH = "solvers/c_generated_code"
+ik:157: _SOLVER_CONFIG_PATH = "solvers"
+ik:169: def _kso_goal(terminal_goal: Any, kind: str) -> Any:
+ik:173:     if kind == "soft" and terminal_goal.kso == "hard":
+ik:175:             return replace(terminal_goal, kso="soft")
+ik:177:         soft.kso = "soft"
+ik:182: def _has_kso_goal(terminal_goal: Any) -> bool:
+ik:185:         and getattr(terminal_goal, "kso", "off") != "off"
+ik:190: def bucket_length(n: int) -> int:
+ik:191:     """Horizon an *n*-mode plan is solved on: *n* rounded up to a multiple
+ik:198: def pad_plan(plan: Dict[Any, List[Tuple]], length: int, where: Optional[str] = None) -> Dict[Any, List[Tuple]]
+ik:216: def trim_results(results: Optional[Dict[str, Any]], n: int, length: int,
+ik:218:     """KSO results of a *length*-mode padded solve cut back to the *n*-mode
+ik:220:     the solve had a goal, i.e. one state more than modes). Start padding
+ik:221:     holds the initial state over the first ``length - n`` states, which are
+ik:250: def shift_modes(violations: List[Any], pad: int) -> List[Any]:
+ik:252:     the plan's own mode numbers (the held initial states become mode 0)."""
+ik:263: def _build_lock(name: str) -> Iterator[None]:
+ik:268:     own). Loading an already compiled solver holds the lock only briefly."""
+ik:270:     with open(os.path.join(_SOLVER_CONFIG_PATH, ".kso_build.lock"), "w") as f:
+ik:278: def _make_kso_task(task: Any, terminal_goal: Any, num_modes: int) -> Any:
+ik:279:     """Build one KsoTask + acados solver for a *num_modes* horizon."""
+ik:280:     prepare_linear_solver()
+ik:281:     from faro.configs.identifiers import solver_name
+ik:282:     from faro.solvers.acados import AcadosBuildConfig
+ik:283:     from faro.tasks.kso_task import KsoTask
+ik:288:     suffix = terminal_goal.kso if terminal_goal is not None else "none"
+ik:289:     kso_task = KsoTask(
+ik:291:         resolved_state=task.resolved_state,
+ik:294:     configure_geometry(kso_task)
+ik:297:     name = solver_name("kso", scene.name, str(num_modes), suffix)
+ik:299:         kso_task.build_solver(
+ik:303:                 solver_config_path=_SOLVER_CONFIG_PATH,
+ik:309:                 free_init_state=False,
+ik:312:     if hasattr(kso_task.collision_mgr, "retract_manifold"):
+ik:313:         kso_task.solver._retract_manifold = kso_task.collision_mgr.retract_manifold
+ik:314:     return kso_task
+ik:319: def _record_native_timing(task):
+ik:320:     if hasattr(task, "get_solve_timing"):
+ik:321:         timing = task.get_solve_timing()
+ik:322:         event("kso_native_profile", wall_s=timing.wall_time, solve_s=timing.solve_time,
+ik:323:               initialization_s=timing.initialization_time)
+ik:325: @timed("kso_attempt")
+ik:326: def _solve_kso(kso_task: Any, cms: Dict[tuple, List[Tuple]], outcome_scorer: Any, *, reference=None) -> Any:
+ik:327:     """One KSO solve on a prepared task: False if infeasible, else the
+ik:329:     from faro.cost.kso_state_ctrl_cost import make_ocp_weights
+ik:333:         kso_task.update_mode_oh_via_tup(cms)
+ik:339:     kso_task.set_fixed_params(weights=make_ocp_weights(kso_task.scene.robots))
+ik:340:     kso_task.initialize_solver()
+ik:347:         kso_warm_start.apply(kso_task, cms)
+ik:351:         route_reuse.install_kso(kso_task, data, n, KSO_PAD)
+ik:352:     with phase("kso_native"), linear_solves("kso"):
+ik:353:         status = kso_task.solve(
+ik:359:     _record_native_timing(kso_task)
+ik:360:     perf_metrics = kso_task.get_performance_metrics()
+ik:361:     if status == 1 and perf_metrics["max_violation"] > _FEASIBILITY_TOL:
+ik:364:         raise ValueError(f"KSO solver returned unsupported status {status}.")
+ik:369:         results=kso_task.get_results(),
+ik:371:         scene=kso_task.scene,
+ik:376: def _build_pool(kind: str) -> Pool:
+ik:381:     trajectory and violations from the KsoTask of the most recent solve.
+ik:384:     terminal_goal = _kso_goal(task.terminal_goal, kind)
+ik:387:     def evaluate(cms: Dict[tuple, List[Tuple]], reference=None) -> Any:
+ik:393:             tasks_by_num_modes[length] = _make_kso_task(task, terminal_goal, length)
+ik:395:         return _solve_kso(*args) if reference is None else _solve_kso(*args, reference=reference)
+ik:400: def _record_configuration(check_attempts=None):
+ik:401:     event("kso_config", max_modes=MAX_NUM_NODES, bucket=KSO_BUCKET, pad=KSO_PAD,
+ik:409: @timed("kso")
+ik:410: def check_plan(
+ik:417:     pools do not apply. Builds a single solver for the plan's horizon
+ik:420:     solves per goal kind. Returns ``(cost_or_False, results_or_None,
+ik:422:     solve's violations.
+ik:428: def _check_plan(task: Any, plan: Dict[str, List[Tuple]], attempts: int = 1,
+ik:431:     solve (``{"max_violation", "violations"}``; None when there was none)."""
+ik:432:     from violation_feedback import NameResolver, translate_kso
+ik:440:         task.terminal_goal is not None and task.terminal_goal.kso == "hard"
+ik:447:                 kso_task = _make_kso_task(task, _kso_goal(task.terminal_goal, kind), length)
+ik:448:                 cost = _solve_kso(kso_task, cms, task.outcome_scorer)
+ik:455:                 return float(cost), trim_results(kso_task.get_results(), n, length), None, snapshot
+ik:457:                 pm = kso_task.get_performance_metrics()
+ik:459:                 resolver = NameResolver(kso_task.scene, pad_plan(plan, length) if padded else plan,
+ik:460:                                         getattr(kso_task, "collision_index", None),
+ik:461:                                         resolved_state=getattr(kso_task, "resolved", None))
+ik:462:                 violations = translate_kso(pm, resolver)
+ik:463:                 snapshot = {"max_violation": float(pm["max_violation"]),
+ik:470: @timed("kso_window")
+ik:471: def check_plan_violations(task: Any, plan: Dict[str, List[Tuple]], attempts: int = 1,
+ik:473:     """``check_plan`` returning also the last failed solve's violations."""
+ik:478: def _pool_kind(kind: str) -> str:
+ik:480:     (identical formulations; avoids a second set of solver binaries)."""
+ik:481:     if kind == "none" and not _has_kso_goal(load_task().terminal_goal):
+ik:486: def _get_pool(kind: str) -> Pool:
+ik:493: def _truncate_plan(
+ik:500: def _run_ik_once(
+ik:506:     error_or_None) — any solver exception message is returned alongside
+ik:508:     stdout. ``fresh`` rebuilds the n-mode solver first (codegen is
+ik:509:     cached), so a retry does not inherit a failed solve's state.
+ik:531: def _violations_of(n: int, kind: str, plan: Dict[str, List[Tuple]]) -> Optional[Dict[str, Any]]:
+ik:532:     """Translated violations of the most recent n-mode solve in a pool:
+ik:533:     ``{"max_violation", "violations": [Violation, ...]}`` (None if unavailable)."""
+ik:534:     from violation_feedback import NameResolver, translate_kso
+ik:539:         kso_task = pool[1].get(length) if pool else None
+ik:540:         if kso_task is None:
+ik:542:         pm = kso_task.get_performance_metrics()
+ik:547:         resolver = NameResolver(
+ik:548:             kso_task.scene, pad_plan(plan, length) if padded else plan, getattr(kso_task, "collision_index", N
+ik:549:             resolved_state=getattr(kso_task, "resolved", None),
+ik:551:         violations = translate_kso(pm, resolver)
+ik:554:         return {"max_violation": float(pm["max_violation"]), "violations": violations}
+ik:565: def _solve_with_retries(
+ik:568:     """Full-plan KSO solve with up to *attempts* tries (fresh solver per
+ik:588: def _pooled(attempts: List[Dict[str, Any]]) -> Dict[str, Any]:
+ik:589:     """kso_attempts / best_max_violation / violation_details of pooled attempts."""
+ik:596:         "best_max_violation": min(a["max_violation"] for a in attempts),
+ik:601: def _prefix_feasible(
+ik:605:     cost, _results, err = _solve_with_retries(prefix, k, "none", attempts)
+ik:611: def _past(deadline: Optional[float]) -> bool:
+ik:615: def _no_walk(n: int, attempts: int) -> Dict[str, Any]:
+ik:617:             "total_modes": n, "solver_error": None, "prefix_attempts": attempts, "prefix_trials": [],
+ik:621: def _bisect_prefix(
+ik:647:            "total_modes": n, "solver_error": err, "prefix_attempts": attempts,
+ik:654: def _linear_prefix(
+ik:666:                     "total_modes": n, "solver_error": None, "prefix_attempts": attempts,
+ik:671:                     "total_modes": n, "solver_error": err, "prefix_attempts": attempts,
+ik:675:             "total_modes": n, "solver_error": None, "prefix_attempts": attempts,
+ik:676:             "prefix_trials": trials, "reason": "every prefix solved in the walk (solver noise)"}
+ik:679: def _goal_residuals(results: Dict[str, Any], terminal_goal: Any) -> Dict[str, Dict[str, Any]]:
+ik:692:             tol = getattr(getattr(target, "kso_tolerance", None), "position", None)
+ik:702: def _transition_describer(plan: Dict[str, List[Tuple]]) -> Callable[[int], str]:
+ik:718: @timed("kso")
+ik:719: def evaluate_ik(
+ik:733:     Full-plan solves with retries decide feasibility (hard first when
+ik:734:     ``terminal_goal.kso == "hard"``, then soft); the goal-miss check,
+ik:738:     the full-plan solves failed, before the diagnosis starts. See the
+ik:755:     use_hard = terminal_goal is not None and terminal_goal.kso == "hard"
+ik:760:         seed = route_reuse.reference(plan, "ik")
+ik:761:         if seed is not None:
+ik:763:             cost = evaluate(to_faro_plan(load_task().scene, plan), reference=(seed, n))
+ik:767:                 print("[ik_eval] original hard goal solved from aligned route", flush=True)
+ik:771:         cost_h, results_h, err_h = _solve_with_retries(plan, n, "hard")
+ik:776:     cost_s, results_s, err_s = _solve_with_retries(plan, n, "soft")
+ik:782:     def with_full(diag: Dict[str, Any]) -> Dict[str, Any]:
+ik:783:         diag["solver_error"] = error if not diag.get("solver_error") else diag["solver_error"]
+ik:785:             diag["kso_attempts"] = full["attempts"]
+ik:786:             diag["best_max_violation"] = full["best_max_violation"]
+ik:804:         if _has_kso_goal(terminal_goal) and not _past(deadline):
+ik:806:             cost_n, results_n, err_n = _solve_with_retries(plan, n, "none", GOAL_CHECK_ATTEMPTS)
+ik:829:         def solve_once(edited: Dict[str, List[Tuple]]) -> bool:
+ik:834:             plan, hi, solve_once, max_probes=PROBES, n_steps=PROBE_STEPS,
+ik:846: def _walk(plan: Dict[str, List[Tuple]], n: int, deadline: Optional[float] = None) -> Dict[str, Any]:
+=== 4. TO_EVAL (343..490 compact) ===
+te:343: def codegen_name(task: TaskContext, name_suffix: str = "") -> Tuple[str, str]:
+te:344:     """(scene part, suffix) of a TO problem's moto codegen folder
+te:349: def _seed_codegen(base: str, rest: str, root: str = MOTO_GEN) -> Optional[str]:
+te:368:         print(f"[to_eval] codegen cache {dst} seeded from {src}", flush=True)
+te:371:         print(f"[to_eval] codegen seed from {src} failed: {e}", flush=True)
+te:377: def solve_to(
+te:384:     kso_results: Optional[Mapping[str, Any]] = None,
+te:401:           warm_start=TO_WARM_START, presolve=TO_PRESOLVE, rescue_iters=TO_RESCUE_ITERS,
+te:406:           window_kso_attempts=TO_WINDOW_KSO_ATTEMPTS, route_seed=TO_ROUTE_SEED,
+te:408:           polish_presolve=TO_SEGMENT_POLISH_PRESOLVE)
+te:423:                     out = to_static.solve(task, plan, bounds, nodes_per_mode=nodes_per_mode,
+te:425:                                           kso_results=kso_results, workers=TO_SEGMENT_WORKERS,
+te:430:                                                    kso_results=kso_results, workers=TO_SEGMENT_WORKERS,
+te:436:                                     kso_results=kso_results)
+te:443:             prob = _build_problem(task, plan, nodes_per_mode=nodes_per_mode, time_per_mode=time_per_mode,
+te:444:                                   weight_scale=weight_scale, presolve=0)
+te:446:             solved = _solve_problem(prob, guess=route_reuse.to_guess(prob, reference))
+te:448:     prob = _build_problem(task, plan, nodes_per_mode=nodes_per_mode, time_per_mode=time_per_mode,
+te:450:     return _finalize(prob, _solve_problem(prob, kso_results=kso_results))
+te:464:     build_time_s: float = 0.0
+te:488: @timed("to_build")
+te:489: def _build_problem(task: TaskContext, plan: Dict[str, List[Tuple]], *, nodes_per_mode: int,
+=== 5. EE CONFIG & 0006 MODE 4 VIOL ===

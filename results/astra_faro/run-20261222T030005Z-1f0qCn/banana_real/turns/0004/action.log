@@ -1,0 +1,60 @@
+Queued 0000.json
+robot_xs robot (281, 80)
+[[ 0.     0.     0.775]
+ [ 0.026 -0.022  0.626]
+ [-0.009 -0.009  0.614]
+ [ 0.305 -0.015  0.699]
+ [ 0.304 -0.013  0.702]
+ [-0.023  0.066  0.773]
+ [ 0.269  0.104  0.761]
+ [ 0.323  0.062  0.74 ]
+ [ 0.8    0.295  1.503]
+ [ 0.942  0.386  1.49 ]
+ [ 1.046  0.367  1.533]
+ [ 1.016  0.173  1.489]
+ [ 1.038 -0.051  1.775]
+ [ 1.025 -0.006  1.834]
+ [ 0.993  0.003  1.838]]
+obj_xs crate (281, 13)
+[[ 0.4    0.     0.15 ]
+ [ 0.4   -0.     0.15 ]
+ [ 0.399 -0.     0.15 ]
+ [ 0.924 -0.078  0.965]
+ [ 0.981 -0.084  0.88 ]
+ [ 0.982 -0.084  0.88 ]
+ [ 0.982 -0.084  0.88 ]
+ [ 0.982 -0.083  0.88 ]
+ [ 0.981 -0.084  0.88 ]
+ [ 0.981 -0.084  0.88 ]
+ [ 0.981 -0.084  0.88 ]
+ [ 0.981 -0.084  0.88 ]
+ [ 0.981 -0.083  0.88 ]
+ [ 0.981 -0.082  0.88 ]
+ [ 0.981 -0.082  0.881]]
+t_scale t_scale (280,)
+time scales [1.641 1.155 1.971 1.99  0.88  1.696 1.619 1.984 1.566 1.866 1.301 1.956
+ 1.63  1.238]
+def to_guess(prob, reference_data):
+    import to_segments
+
+    data, (dst, src) = reference_data
+    old_x, old_u = to_segments.warm_start_dicts(data)
+    old_n = len(old_u["t_scale"])
+    old_grid = old_n / src[-1]
+    times = np.interp(np.arange(prob.num_nodes+1) / prob.nodes_per_mode, dst, src) * old_grid
+    controls_at = np.minimum(old_n-1, np.floor(times[:-1]).astype(int))
+    def controls(value):
+        if isinstance(value, dict):
+            return {k: controls(v) for k,v in value.items()}
+        return np.asarray(value)[controls_at].copy()
+    guessed = {}
+    for group, bodies in old_x.items():
+        initial = prob.task.resolved_state
+        owners = initial.robots if group == "robots" else initial.env_objects
+        guessed[group] = {}
+        for name, xs in bodies.items():
+            qs = interp_states(xs, times)
+            qs[0] = owners[name].x
+            guessed[group][name] = qs
+    return guessed, controls(old_u)
+

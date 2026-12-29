@@ -1,0 +1,484 @@
+=== LAB.PY ===
+  1: """Astra's optional FARO helpers. No search policy or program templates."""
+  2: from dataclasses import replace
+  3: import json
+  4: import os
+  5: from pathlib import Path
+  6: import numpy as np
+  7: from _task_loader import load_task, scene_faces, to_faro_plan
+  8: from env import append_mode, walk, get_initial_mode
+  9: from shinka.performance import event
+ 10: 
+ 11: task = load_task()
+ 12: goal = task.terminal_goal
+ 13: hard = replace(task, terminal_goal=replace(goal, to="hard")) if goal else task
+ 14: 
+ 15: 
+ 16: def brief():
+ 17:     bodies = {}
+ 18:     for states in (task.resolved_state.fixed_env_objects, task.resolved_state.env_objects):
+ 19:         for name, state in states.items():
+ 20:             body = task.scene.objects[name]
+ 21:             bodies[name] = dict(xyz_quat=np.round(state.q, 6).tolist(),
+ 22:                                 movable=name in task.scene.env_objects,
+ 23:                                 half_extents=getattr(body, "half_extents", None),
+ 24:                                 mass=getattr(body, "mass", None))
+ 25:     targets = {}
+ 26:     if goal:
+ 27:         for name, target in {**(goal.robots or {}), **(goal.objects or {})}.items():
+ 28:             targets[name] = dict(xyz=target.xyz, tolerance=target.tolerance("to"))
+ 29:     return dict(scene=task.scene.name, task=task.description, bodies=bodies,
+ 30:                 faces=scene_faces(task.scene), initial=get_initial_mode(),
+ 31:                 robot_initial_q=task.resolved_state.robots[task.robot_id].q,
+ 32:                 discrete_goal=task.discrete_goal, final_targets=targets,
+ 33:                 native_kso=getattr(goal, "kso", None), native_to=getattr(goal, "to", None))
+ 34: 
+ 35: 
+ 36: def encode(a):
+ 37:     if isinstance(a, (np.ndarray, np.generic)):
+ 38:         return a.tolist()
+ 39:     raise TypeError(type(a).__name__)
+ 40: 
+ 41: 
+ 42: def submit(plan, *, kso=None, to=None, warm="pose", seconds=1., presolve=None,
+ 43:            iterations=300, hard_to=True, weights=None):
+ 44:     """Queue for independent solution & certification after this action.
+ 45:     kso/to are optional FARO get_results() dicts for initialisation only.
+ 46:     """
+ 47:     folder = Path(os.environ["ASTRA_OUTBOX"])
+ 48:     path = folder / f"{len(list(folder.glob('*.json'))):04d}.json"
+ 49:     # Keep only numeric state/control blocks, excluding solver-specific keys.
+ 50:     states = ("robot_xs", "obj_xs")
+ 51:     controls = ("vdot_rob", "rob_Ws", "obj_Vdots", "obj_Ws", "t_scale")
+ 52:     if kso is not None:
+ 53:         kso = {key: kso.get(key, {}) for key in states}
+ 54:     if to is not None:
+ 55:         to = {key: to.get(key, {}) for key in states+controls}
+ 56:     req = dict(plan=plan, kso=kso, to=to, warm=warm, seconds=seconds,
+ 57:                presolve=presolve, iterations=iterations, hard_to=hard_to, weights=weights)
+ 58:     path.write_text(json.dumps(req, default=encode, allow_nan=False))
+ 59:     print("Queued", path.name, flush=True)
+ 60: 
+ 61: 
+ 62: def previous(turn, candidate=0, stage="ik"):
+ 63:     """Read trusted solver results, including unsuccessful attempts, in the lab."""
+ 64:     import pickle
+ 65:     path = Path("/history") / f"{turn:04d}" / f"{candidate:04d}" / (stage + "_run.pkl")
+ 66:     with path.open("rb") as f:
+ 67:         return pickle.load(f)["results"]
+ 68: 
+ 69: 
+ 70: def reference(data, n, terminal):
+ 71:     if data is None:
+ 72:         return None
+ 73:     size = len(data["robot_xs"][task.robot_id])
+ 74:     return ((data, ([0, n - 1 + int(terminal)], [0, size - 1])), n)
+ 75: 
+ 76: 
+ 77: def probe(plan, kso=None, terminal=True, solver=None):
+ 78:     """Run full-length FARO KSO. Returns ok, results, metrics, solver. Can reuse solver at same horizon."""
+ 79:     import ik_eval
+ 80:     n = len(next(iter(plan.values())))
+ 81:     event("probe_start", plan=json.loads(json.dumps(plan, default=encode)), seed=kso is not None,
+ 82:           terminal=terminal, reuse=solver is not None)
+ 83:     target = goal if terminal else None
+ 84:     solver = solver or ik_eval._make_kso_task(task, target, n)
+ 85:     ref = reference(kso, n, solver.has_terminal_goal)
+ 86:     cost = ik_eval._solve_kso(solver, to_faro_plan(task.scene, plan), None, reference=ref)
+ 87:     metrics = solver.get_performance_metrics()
+ 88:     event("probe_result", max_violation=float(metrics["max_violation"]))
+ 89:     return (cost is not False and float(metrics["max_violation"]) <= 0.01,
+ 90:             solver.get_results(), metrics, solver)
+ 91: 
+ 92: 
+ 93: def optimize(plan, kin, *, to=None, warm="pose", seconds=1., presolve=None,
+ 94:              iterations=300, hard_to=True, weights=None, configure=None):
+ 95:     """Full FARO TO. Optional initial trajectories are resampled with the original start pinned."""
+ 96:     import to_eval
+ 97:     import route_reuse
+ 98:     event("optimize_start", plan=json.loads(json.dumps(plan, default=encode)), warm=warm,
+ 99:           to_guess=to is not None, hard_to=hard_to, mode_seconds=seconds, iterations=iterations)
+100:     if warm not in ("pose", "contacts", "velocities", "cold"):
+101:         raise ValueError("warm must be pose, contacts, velocities or cold")
+102:     if presolve is None and (to is not None or warm != "cold"):
+103:         presolve = 0
+104:     prob = to_eval._build_problem(hard if hard_to else task, plan, nodes_per_mode=20,
+105:                                   time_per_mode=float(seconds), presolve=presolve, weight_scale=weights)
+106:     if configure is not None:
+107:         configure(prob)
+108:     guess = None
+109:     if to is not None:
+110:         n = prob.num_modes
+111:         guess = route_reuse.to_guess(prob, (to, ([0, n], [0, n])))
+112:     original = to_eval.TO_WARM_START
+113:     try:
+114:         to_eval.TO_WARM_START = warm
+115:         solved = to_eval._solve_problem(prob, guess=guess, max_iters=int(iterations),
+116:                                         kso_results=None if warm == "cold" else kin, force_seed=True)
+117:         event("optimize_result", status=solved.status, max_violation=solved.max_violation,
+118:               iterations=solved.outer_iters)
+119:         return to_eval._finalize(prob, solved), solved, prob
+120:     finally:
+121:         to_eval.TO_WARM_START = original
+122: 
+123: 
+124: if __name__ == "__main__":
+125:     print(json.dumps(brief(), default=encode, allow_nan=False))
+
+=== IK_EVAL (_solve_kso / _make_kso_task) ===
+ik_eval total lines: 850
+  2: Wrapper around faro's KSO (kinematic sequence optimization,
+  5: Keeps up to three lazy KSO solver pools per process, keyed by how the
+  6: terminal goal is treated: ``hard`` (as authored), ``soft`` (a copy with
+  7: ``kso="soft"``) and ``none`` (no goal at all; the same pool as ``soft``
+  8: when the task has no KSO goal). A pool holds one acados solver per
+ 11: pools mirror ``faro.evaluators.kso.create_kso_func`` (same solver
+ 13: ``KsoTask``s stay reachable for ``get_results()`` and
+ 17:     evaluate_ik(plan, terminal_goal=None)
+ 24: ``create_kso_func``. A KSO solve is not deterministic: it stops just under
+ 27: So each full-plan solve gets up to KSO_ATTEMPTS tries (default 3,
+ 28: ``SHINKA_KSO_ATTEMPTS``), each retry on a freshly built solver.
+ 30: Verdict, selected by ``terminal_goal.kso``:
+ 32:   - "hard": hard KSO on the full plan (with retries) -> ik_mode="hard";
+ 33:     otherwise soft KSO on the full plan -> ik_mode="soft",
+ 35:   - "soft", "off", or terminal_goal=None: soft KSO on the full plan.
+ 38: pool, so prefixes are not pulled toward the goal):
+ 40:   1. Goal miss: if the task has a KSO goal and the full plan solves
+ 41:      without it (GOAL_CHECK_ATTEMPTS tries), the contacts are fine and
+ 42:      only the target is missed -> ``kind="goal_missed"`` with per-target
+ 45:      tries each (``SHINKA_KSO_PREFIX_ATTEMPTS``, default 4; feasible
+ 49:      ``SHINKA_KSO_WALK=linear`` keeps the old 2..n walk.
+ 50:   3. Repair probe (``SHINKA_KSO_PROBES``, default 2, 0 disables): insert
+ 52:      grasp, and re-solve the edited plan once on the plan's own goal
+ 56: (``SHINKA_EVAL_BUDGET_S``, default 1500 s) is spent: the goal-miss check
+ 64: a plan is padded (``SHINKA_KSO_PAD``: its first mode repeated before it,
+ 66: the padded nodes hold a state and feasibility is unchanged, and the goal
+ 67: still applies at the end) to the next multiple of ``SHINKA_KSO_BUCKET``
+ 78:     results       : KsoTask.get_results() of the accepted solve; for a goal
+ 79:                     miss, of the goal-free solve (so the motion can still
+ 82:                     (prefix | goal_missed | unknown), last_feasible_modes,
+ 84:                     kso_attempts, best_max_violation, violation_details,
+ 86:                     break_event, probe, goal_residuals, [ik_hard_failed].
+ 88:     ik_hard_failed: True iff hard KSO was attempted and did not converge
+ 92: (see _task_loader.load_task); the terminal goal and outcome scorer are
+ 93: auto-discovered from the scene's goals.py (if any).
+119: import kso_warm_start  # noqa: E402
+131: # Attempts per full-plan KSO solve (each retry on a fresh solver), per
+132: # prefix in the diagnostic walk, and for the goal-free full-plan check.
+133: KSO_ATTEMPTS = max(1, int(os.environ.get("SHINKA_KSO_ATTEMPTS", "3")))
+134: PREFIX_ATTEMPTS = max(1, int(os.environ.get("SHINKA_KSO_PREFIX_ATTEMPTS", "4")))
+135: GOAL_CHECK_ATTEMPTS = 2
+137: PROBES = max(0, int(os.environ.get("SHINKA_KSO_PROBES", "2")))
+142: WALK_MODE = os.environ.get("SHINKA_KSO_WALK", "bisect").strip().lower()
+146: KSO_BUCKET = max(0, int(os.environ.get("SHINKA_KSO_BUCKET", "10")))
+153: KSO_PAD = os.environ.get("SHINKA_KSO_PAD", "start").strip().lower()
+155: # Same solver settings as faro.evaluators.kso.create_kso_func.
+169: def _kso_goal(terminal_goal: Any, kind: str) -> Any:
+170:     """Terminal goal for a pool: as authored (hard), a soft copy, or none."""
+171:     if kind == "none" or terminal_goal is None:
+173:     if kind == "soft" and terminal_goal.kso == "hard":
+174:         if is_dataclass(terminal_goal):
+175:             return replace(terminal_goal, kso="soft")
+176:         soft = copy.copy(terminal_goal)
+177:         soft.kso = "soft"
+179:     return terminal_goal
+182: def _has_kso_goal(terminal_goal: Any) -> bool:
+184:         terminal_goal is not None
+185:         and getattr(terminal_goal, "kso", "off") != "off"
+186:         and not (hasattr(terminal_goal, "is_empty") and terminal_goal.is_empty())
+190: def bucket_length(n: int) -> int:
+192:     of KSO_BUCKET, capped at MAX_NUM_NODES (*n* itself without buckets)."""
+193:     if KSO_BUCKET <= 0 or n >= MAX_NUM_NODES:
+195:     return min(MAX_NUM_NODES, -(-n // KSO_BUCKET) * KSO_BUCKET)
+198: def pad_plan(plan: Dict[Any, List[Tuple]], length: int, where: Optional[str] = None) -> Dict[Any, List[Tuple]]:
+201:     mode after it (``"end"``; default KSO_PAD); unchanged when it is
+203:     where = KSO_PAD if where is None else where
+216: def trim_results(results: Optional[Dict[str, Any]], n: int, length: int,
+218:     """KSO results of a *length*-mode padded solve cut back to the *n*-mode
+220:     the solve had a goal, i.e. one state more than modes). Start padding
+228:     where = KSO_PAD if where is None else where
+250: def shift_modes(violations: List[Any], pad: int) -> List[Any]:
+263: def _build_lock(name: str) -> Iterator[None]:
+270:     with open(os.path.join(_SOLVER_CONFIG_PATH, ".kso_build.lock"), "w") as f:
+278: def _make_kso_task(task: Any, terminal_goal: Any, num_modes: int) -> Any:
+279:     """Build one KsoTask + acados solver for a *num_modes* horizon."""
+283:     from faro.tasks.kso_task import KsoTask
+286:     if terminal_goal is not None:
+287:         terminal_goal.validate(scene)
+288:     suffix = terminal_goal.kso if terminal_goal is not None else "none"
+289:     kso_task = KsoTask(
+292:         terminal_goal=terminal_goal,
+294:     configure_geometry(kso_task)
+297:     name = solver_name("kso", scene.name, str(num_modes), suffix)
+299:         kso_task.build_solver(
+312:     if hasattr(kso_task.collision_mgr, "retract_manifold"):
+313:         kso_task.solver._retract_manifold = kso_task.collision_mgr.retract_manifold
+314:     return kso_task
+319: def _record_native_timing(task):
+322:         event("kso_native_profile", wall_s=timing.wall_time, solve_s=timing.solve_time,
+325: @timed("kso_attempt")
+326: def _solve_kso(kso_task: Any, cms: Dict[tuple, List[Tuple]], outcome_scorer: Any, *, reference=None) -> Any:
+327:     """One KSO solve on a prepared task: False if infeasible, else the
+329:     from faro.cost.kso_state_ctrl_cost import make_ocp_weights
+330:     from faro.search.goal import SolverOutcome
+333:         kso_task.update_mode_oh_via_tup(cms)
+339:     kso_task.set_fixed_params(weights=make_ocp_weights(kso_task.scene.robots))
+340:     kso_task.initialize_solver()
+341:     # faro seeds every state, and linearises every collision pair, at the
+343:     # and down its far side) get a level-aware seed and collisions
+347:         kso_warm_start.apply(kso_task, cms)
+351:         route_reuse.install_kso(kso_task, data, n, KSO_PAD)
+352:     with phase("kso_native"), linear_solves("kso"):
+353:         status = kso_task.solve(
+359:     _record_native_timing(kso_task)
+360:     perf_metrics = kso_task.get_performance_metrics()
+361:     if status == 1 and perf_metrics["max_violation"] > _FEASIBILITY_TOL:
+364:         raise ValueError(f"KSO solver returned unsupported status {status}.")
+369:         results=kso_task.get_results(),
+371:         scene=kso_task.scene,
+376: def _build_pool(kind: str) -> Pool:
+377:     """Create an (evaluator, tasks_by_num_modes) pair for one goal kind.
+381:     trajectory and violations from the KsoTask of the most recent solve.
+384:     terminal_goal = _kso_goal(task.terminal_goal, kind)
+387:     def evaluate(cms: Dict[tuple, List[Tuple]], reference=None) -> Any:
+393:             tasks_by_num_modes[length] = _make_kso_task(task, terminal_goal, length)
+395:         return _solve_kso(*args) if reference is None else _solve_kso(*args, reference=reference)
+400: def _record_configuration(check_attempts=None):
+401:     event("kso_config", max_modes=MAX_NUM_NODES, bucket=KSO_BUCKET, pad=KSO_PAD,
+402:           full_plan_attempts=KSO_ATTEMPTS, explicit_check_attempts=check_attempts,
+409: @timed("kso")
+410: def check_plan(
+413:     """KSO-check one flat-channel *plan* against an explicit *task*.
+420:     solves per goal kind. Returns ``(cost_or_False, results_or_None,
+428: def _check_plan(task: Any, plan: Dict[str, List[Tuple]], attempts: int = 1,
+431:     solve (``{"max_violation", "violations"}``; None when there was none)."""
+432:     from violation_feedback import NameResolver, translate_kso
+440:         task.terminal_goal is not None and task.terminal_goal.kso == "hard"
+447:                 kso_task = _make_kso_task(task, _kso_goal(task.terminal_goal, kind), length)
+448:                 cost = _solve_kso(kso_task, cms, task.outcome_scorer)
+455:                 return float(cost), trim_results(kso_task.get_results(), n, length), None, snapshot
+457:                 pm = kso_task.get_performance_metrics()
+458:                 padded = KSO_PAD == "start" and length > n
+459:                 resolver = NameResolver(kso_task.scene, pad_plan(plan, length) if padded else plan,
+460:                                         getattr(kso_task, "collision_index", None),
+461:                                         resolved_state=getattr(kso_task, "resolved", None))
+462:                 violations = translate_kso(pm, resolver)
+463:                 snapshot = {"max_violation": float(pm["max_violation"]),
+470: @timed("kso_window")
+471: def check_plan_violations(task: Any, plan: Dict[str, List[Tuple]], attempts: int = 1,
+478: def _pool_kind(kind: str) -> str:
+479:     """``none`` shares the ``soft`` pool when the task has no KSO goal
+481:     if kind == "none" and not _has_kso_goal(load_task().terminal_goal):
+486: def _get_pool(kind: str) -> Pool:
+493: def _truncate_plan(
+500: def _run_ik_once(
+504:     Run the KSO evaluator on *plan* (assumed to have *n* modes) using
+531: def _violations_of(n: int, kind: str, plan: Dict[str, List[Tuple]]) -> Optional[Dict[str, Any]]:
+533:     ``{"max_violation", "violations": [Violation, ...]}`` (None if unavailable)."""
+534:     from violation_feedback import NameResolver, translate_kso
+539:         kso_task = pool[1].get(length) if pool else None
+540:         if kso_task is None:
+542:         pm = kso_task.get_performance_metrics()
+546:         padded = KSO_PAD == "start" and length > n
+548:             kso_task.scene, pad_plan(plan, length) if padded else plan, getattr(kso_task, "collision_index", None),
+549:             resolved_state=getattr(kso_task, "resolved", None),
+551:         violations = translate_kso(pm, resolver)
+554:         return {"max_violation": float(pm["max_violation"]), "violations": violations}
+565: def _solve_with_retries(
+566:     plan: Dict[str, List[Tuple]], n: int, kind: str, attempts: int = KSO_ATTEMPTS,
+568:     """Full-plan KSO solve with up to *attempts* tries (fresh solver per
+580:                 print(f"[ik_eval] {n}-mode {kind} KSO succeeded on attempt {attempt + 1}")
+588: def _pooled(attempts: List[Dict[str, Any]]) -> Dict[str, Any]:
+589:     """kso_attempts / best_max_violation / violation_details of pooled attempts."""
+596:         "best_max_violation": min(a["max_violation"] for a in attempts),
+601: def _prefix_feasible(
+611: def _past(deadline: Optional[float]) -> bool:
+615: def _no_walk(n: int, attempts: int) -> Dict[str, Any]:
+621: def _bisect_prefix(
+654: def _linear_prefix(
+679: def _goal_residuals(results: Dict[str, Any], terminal_goal: Any) -> Dict[str, Dict[str, Any]]:
+684:     for targets, key in ((getattr(terminal_goal, "objects", {}), "obj_xs"),
+685:                          (getattr(terminal_goal, "robots", {}), "robot_xs")):
+689:                 goal = np.asarray(target.value, dtype=float)[:3]
+692:             tol = getattr(getattr(target, "kso_tolerance", None), "position", None)
+695:                 "target": [round(float(v), 3) for v in goal],
+696:                 "distance": round(float(np.linalg.norm(final - goal)), 3),
+702: def _transition_describer(plan: Dict[str, List[Tuple]]) -> Callable[[int], str]:
+718: @timed("kso")
+719: def evaluate_ik(
+721:     terminal_goal: Any = None,
+731:     Score a contact_mode_seq with the KSO evaluator.
+734:     ``terminal_goal.kso == "hard"``, then soft); the goal-miss check,
+755:     use_hard = terminal_goal is not None and terminal_goal.kso == "hard"
+760:         seed = route_reuse.reference(plan, "ik")
+761:         if seed is not None:
+763:             cost = evaluate(to_faro_plan(load_task().scene, plan), reference=(seed, n))
+767:                 print("[ik_eval] original hard goal solved from aligned route", flush=True)
+774:         print("[ik_eval] hard-mode KSO failed; trying soft KSO on full plan")
+782:     def with_full(diag: Dict[str, Any]) -> Dict[str, Any]:
+785:             diag["kso_attempts"] = full["attempts"]
+786:             diag["best_max_violation"] = full["best_max_violation"]
+804:         if _has_kso_goal(terminal_goal) and not _past(deadline):
+805:             # Without the goal: do the contacts work at all?
+806:             cost_n, results_n, err_n = _solve_with_retries(plan, n, "none", GOAL_CHECK_ATTEMPTS)
+808:                 diag = {"kind": "goal_missed", "total_modes": n, "last_feasible_modes": n,
+810:                         "goal_residuals": _goal_residuals(results_n or {}, terminal_goal)}
+829:         def solve_once(edited: Dict[str, List[Tuple]]) -> bool:
+846: def _walk(plan: Dict[str, List[Tuple]], n: int, deadline: Optional[float] = None) -> Dict[str, Any]:
+847:     print(f"[ik_eval] full-plan KSO failed; locating the break ({WALK_MODE} walk)")
+
+=== TO_EVAL (lines 180-300) ===
+181:     status: int
+182:     converged: bool
+183:     cost: float
+184:     results: Dict[str, Any]
+185:     num_modes: int
+186:     num_nodes: int
+187:     # Raw cost components: summed / max constraint violation and the
+188:     # finite-difference jerk cost, before the per-node / per-mode
+189:     # normalization folded into ``cost``.
+190:     constraint_violation: float = 0.0
+191:     max_constraint_violation: float = 0.0
+192:     jerk_cost: float = 0.0
+193:     # Violations above violation_feedback.REPORT_TOL, translated to plan
+194:     # vocabulary (Violation.to_dict() records, worst first).
+195:     violations: List[Dict[str, Any]] = field(default_factory=list)
+196:     # "<phase>: <moto result>" when status is 2 (to_solve.SolveInfo), and
+197:     # how often restoration was given a budget during the solve.
+198:     fail_reason: str = ""
+199:     rescues: int = 0
+200:     # trajectory_check report of the trajectory in ``results`` (None when
+201:     # the check is off or failed to run), and which iterate that is.
+202:     physical: Optional[Dict[str, Any]] = None
+203:     iterate: str = "final"
+204:     # Final state of ``results`` against the terminal goal's TO targets
+205:     # (goal_check; None when there is no goal or the check could not run).
+206:     goal: Optional[Dict[str, Any]] = None
+207:     # Segmented solves: one record per segment (to_segments.SegmentOutcome
+208:     # dicts) and the optional full-horizon polish; None for a single solve.
+209:     segments: Optional[List[Dict[str, Any]]] = None
+210:     polish: Optional[Dict[str, Any]] = None
+211:     # Segmented solves: modes solved before the first segment that neither
+212:     # converged nor passed the physical check (num_modes when none did), for
+213:     # the partial-credit score; None for a single solve.
+214:     solved_modes: Optional[int] = None
+215:     # Walking-step repairs applied during the solve (_step_repair records)
+216:     # and the plan they produced, which is the plan this result describes;
+217:     # ``plan`` is None when nothing was changed.
+218:     repairs: List[Dict[str, Any]] = field(default_factory=list)
+219:     plan: Optional[Dict[str, List[Tuple]]] = None
+220:     # Incremental evaluation: whether the first window had a kinematic
+221:     # solution (None when KSO ran on the whole plan instead), and how many
+222:     # leading modes were reused from the run's window cache.
+223:     kso_feasible: Optional[bool] = None
+224:     cached_modes: int = 0
+225: 
+226:     @property
+227:     def physically_valid(self) -> bool:
+228:         return bool(self.physical and self.physical.get("pass"))
+229: 
+230:     @property
+231:     def goal_met(self) -> bool:
+232:         """The terminal goal's hard TO targets reached within the solve's
+233:         feasibility slack (True when the TO goal is soft / off or unchecked)."""
+234:         return not (self.goal and self.goal.get("mode") == "hard" and not self.goal.get("met"))
+235: 
+236:     @property
+237:     def valid(self) -> bool:
+238:         """A usable trajectory: converged, or physically valid without
+239:         converging (trajectory_check), and either way at the hard TO goal
+240:         (the physical check knows nothing about the task goal)."""
+241:         return (self.converged or self.physically_valid) and self.goal_met
+242: 
+243:     @property
+244:     def effective_max_violation(self) -> float:
+245:         """Violation used for scoring: the solver's for a converged solve;
+246:         for a physically valid one, the physical check's worst metric
+247:         relative to its threshold, scaled to the feasibility tolerance
+248:         (TO_FEASIBILITY_TOL, so it never exceeds a converged solve's);
+249:         otherwise the solver's."""
+250:         if self.converged or not self.physically_valid:
+251:             return self.max_constraint_violation
+252:         import trajectory_check
+253: 
+254:         return TO_FEASIBILITY_TOL * trajectory_check.normalized(self.physical["worst"])
+255: 
+256: 
+257: def to_mode(task: TaskContext) -> str:
+258:     """The TO treatment of the task's terminal goal: soft / hard / off."""
+259:     return task.terminal_goal.to if task.terminal_goal is not None else "off"
+260: 
+261: 
+262: def goal_check(task: Any, results: Mapping[str, Any], slack: Optional[float] = None,
+263:                error_fn: Optional[Callable[[Any, np.ndarray], np.ndarray]] = None) -> Optional[Dict[str, Any]]:
+264:     """The trajectory's final state against every target of the task's
+265:     terminal goal, with the solver's own residual (faro's target error:
+266:     position, rotation log in the target frame, joints) and the targets'
+267:     componentwise TO tolerances. ``met`` allows ``slack`` (default
+268:     TO_FEASIBILITY_TOL, the primal residual at which a solve counts as
+269:     converged) beyond the tolerance, so a trajectory that did not converge
+270:     is held to the same standard as one that did. None when the task has
+271:     no terminal goal or no target could be checked; never raises."""
+272:     goal = getattr(task, "terminal_goal", None)
+273:     if goal is None:
+274:         return None
+275:     if error_fn is None:
+276:         try:
+277:             from faro.search.goal import _target_error as error_fn
+278:         except Exception as e:  # noqa: BLE001
+279:             print(f"[to_eval] goal check unavailable: {type(e).__name__}: {e}", flush=True)
+280:             return None
+281:     slack = TO_FEASIBILITY_TOL if slack is None else float(slack)
+282:     targets: Dict[str, Dict[str, Any]] = {}
+283:     for key, group in (("obj_xs", getattr(goal, "objects", None) or {}),
+284:                        ("robot_xs", getattr(goal, "robots", None) or {})):
+285:         states = results.get(key) or {}
+286:         for name, target in group.items():
+287:             try:
+288:                 state = np.asarray(states[name], dtype=float)[-1]
+289:                 err = np.abs(np.asarray(error_fn(target, state), dtype=float).reshape(-1))
+290:                 tol = np.asarray(target.tolerance("to"), dtype=float).reshape(-1)
+
+=== JOINT LIMITS ===
+q[ 7] left_hip_pitch_joint        : [-2.531,  2.880]
+q[ 8] left_hip_roll_joint         : [-0.524,  2.967]
+q[ 9] left_hip_yaw_joint          : [-2.758,  2.758]
+q[10] left_knee_joint             : [-0.087,  2.880]
+q[11] left_ankle_pitch_joint      : [-0.873,  0.524]
+q[12] left_ankle_roll_joint       : [-0.262,  0.262]
+q[13] right_hip_pitch_joint       : [-2.531,  2.880]
+q[14] right_hip_roll_joint        : [-2.967,  0.524]
+q[15] right_hip_yaw_joint         : [-2.758,  2.758]
+q[16] right_knee_joint            : [-0.087,  2.880]
+q[17] right_ankle_pitch_joint     : [-0.873,  0.524]
+q[18] right_ankle_roll_joint      : [-0.262,  0.262]
+q[19] waist_yaw_joint             : [-2.618,  2.618]
+q[20] waist_roll_joint            : [-0.520,  0.520]
+q[21] waist_pitch_joint           : [-0.520,  0.520]
+q[22] left_shoulder_pitch_joint   : [-3.089,  2.670]
+q[23] left_shoulder_roll_joint    : [-1.588,  2.252]
+q[24] left_shoulder_yaw_joint     : [-2.618,  2.618]
+q[25] left_elbow_joint            : [-1.047,  2.094]
+q[26] left_wrist_roll_joint       : [-1.972,  1.972]
+q[27] left_wrist_pitch_joint      : [-1.614,  1.614]
+q[28] left_wrist_yaw_joint        : [-1.614,  1.614]
+q[29] right_shoulder_pitch_joint  : [-3.089,  2.670]
+q[30] right_shoulder_roll_joint   : [-2.252,  1.588]
+q[31] right_shoulder_yaw_joint    : [-2.618,  2.618]
+q[32] right_elbow_joint           : [-1.047,  2.094]
+q[33] right_wrist_roll_joint      : [-1.972,  1.972]
+q[34] right_wrist_pitch_joint     : [-1.614,  1.614]
+q[35] right_wrist_yaw_joint       : [-1.614,  1.614]
+init left_sole : pos=[-0.0384  0.1185 -0.    ] R_diag=[-1.  1. -1.] z_col=[-0.  0. -1.]
+init right_sole: pos=[-0.0384 -0.1185 -0.    ] R_diag=[-1.  1. -1.] z_col=[-0.  0. -1.]
+init left_ee   : pos=[0.2412 0.1487 0.8699] R_diag=[-0.  1. -0.] z_col=[ 1. -0. -0.]
+init right_ee  : pos=[ 0.2412 -0.1486  0.8699] R_diag=[-0.  1. -0.] z_col=[ 1.  0. -0.]
+
+=== PINOCCHIO TERMINAL IK (loss=1.46e-10) ===
+  left_sole : pos=[0.988  0.1647 1.03  ] z_col=[ 0. -0. -1.]
+  right_sole: pos=[ 0.988  -0.1647  1.03  ] z_col=[ 0.  0. -1.]
+  left_ee   : pos=[1.     0.03   2.4479] z_col=[-0. -1. -0.]
+  right_ee  : pos=[ 1.    -0.03   2.447] z_col=[0. 1. 0.]
+  joints: [-0.     0.073 -0.013 -0.     0.    -0.074 -0.    -0.072  0.013 -0.
+  0.     0.074  0.005  0.    -0.198 -2.259  0.504 -0.285  0.501 -0.332
+  0.069 -1.157 -2.258 -0.512  0.3    0.492  0.333  0.065  1.151]

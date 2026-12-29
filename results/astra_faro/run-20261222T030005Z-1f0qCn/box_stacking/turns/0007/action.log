@@ -1,0 +1,25 @@
+Queued 0000.json
+boundary 0 hands [[0.241, 0.149, 0.87], [0.241, -0.149, 0.87]] box [0.6, 0.35, 0.845]
+boundary 20 hands [[0.55, 0.244, 0.802], [0.555, 0.448, 0.9]] box [0.6, 0.35, 0.845]
+boundary 40 hands [[0.55, 0.252, 0.801], [0.556, 0.445, 0.902]] box [0.6, 0.35, 0.845]
+boundary 60 hands [[0.547, -0.06, 1.075], [0.55, 0.127, 1.176]] box [0.596, 0.034, 1.122]
+boundary 80 hands [[0.124, 0.187, 1.028], [0.096, -0.217, 1.013]] box [0.599, 0.035, 1.115]
+warm start reader def warm_start_dicts(results: Mapping[str, Any]) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """moto's warm-start layout from a results dict (copies)."""
+    x0 = {"robots": {r: np.array(x, float) for r, x in results["robot_xs"].items()},
+          "objects": {o: np.array(x, float) for o, x in results.get("obj_xs", {}).items()}}
+    u0 = {"robots": {r: {"acceleration": np.array(results["vdot_rob"][r], float),
+                         "wrenches": {p: np.array(w, float) for p, w in results["rob_Ws"][r].items()}}
+                     for r in results["robot_xs"]},
+          "objects": {o: np.hstack([np.asarray(results["obj_Vdots"][o], float),
+                                    np.asarray(results["obj_Ws"][o], float)])
+                      for o in results.get("obj_xs", {})},
+          "t_scale": np.array(results["t_scale"], float).reshape(-1)}
+    return x0, u0
+
+original timing [0.10786343 0.08566471 0.00825916 0.0809374  0.16072456 0.08529908
+ 0.00817938 0.0833688 ]
+removed grasp configuration displacement 0.3309
+Queued 0001.json
+solved sliding trial green xyz [[0.6, 0.35, 0.845], [0.6, 0.35, 0.845], [0.6, 0.35, 0.845], [0.462, 0.336, 0.845], [0.571, 0.066, 1.115]]
+wrench shapes {'robot': {'left_sole': (80, 6), 'right_sole': (80, 6), 'left_ee': (80, 6), 'right_ee': (80, 6)}}

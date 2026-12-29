@@ -1,0 +1,49 @@
+OUT_LEN=14808
+to_eval fns: ['Any', 'Callable', 'Dict', 'List', 'Mapping', 'Optional', 'Sequence', 'TaskContext', 'ToSolve', 'Tuple', '_Problem', '_Solved', '_build_problem', '_cache_settings', '_finalize', '_goal_suffix', '_origin_of', '_physical_choice', '_polish', '_resplit', '_route_seeded', '_seed_codegen', '_segment_goal', '_segment_task', '_set_reference', '_set_warm_start', '_shift_report', '_slice_kso', '_solve_problem', '_solve_segmented', '_step_repair', '_task_loader_goal', '_task_loader_margin', '_translate_rows', '_violation_rows', '_window_kso', '_window_kso_results', '_with_torques', 'codegen_name', 'configure_geometry', 'dataclass', 'event', 'field', 'goal_check', 'incremental_plan', 'linear_solves', 'prepare_linear_solver', 'scale_weights', 'solve_to', 'solver_device', 'timed', 'to_faro_plan', 'to_mode', 'uses_cuda']
+to_segments fns: ['Any', 'Dict', 'List', 'Mapping', 'Optional', 'Plan', 'SegmentOutcome', 'SegmentStart', 'Sequence', 'Tuple', '_double_support', '_unit_quat', 'aggregate', 'asdict', 'cut_rank', 'dataclass', 'field', 'greedy_cuts', 'hold_results', 'inject_start', 'jerk_cost', 'manipulation_cuts', 'pad_hold', 'polish_t_scale', 'shift_rows', 'slice_plan', 'split_points', 'start_from_results', 'stitch_results', 'tiled_guess', 'to_cost', 'truncate_results', 'warm_start_dicts', 'windows', 'with_end_state']
+fcf fns: ['ee_patch_env_force_constr', 'linearized_friction_cone', 'lru_cache', 'obj_patch_env_force_constr', 'sliding_patch_friction', 'zero_wrench_impact', 'zero_wrench_int_switch']
+--- to_eval.scale_weights ---
+def scale_weights(weights: Dict[str, Any], scale: Mapping[str, float]) -> Dict[str, Any]:
+    for key, factor in scale.items():
+        hit = False
+        if key in weights and key != "robots":
+            weights[key] = weights[key] * factor
+            hit = True
+        for robot_weights in weights.get("robots", {}).values():
+            if key in robot_weights:
+                robot_weights[key] = robot_weights[key] * factor
+                hit = True
+        if not hit:
+            raise KeyError(f"unknown TO cost weight {key!r}")
+    return weights
+--- to_eval._build_problem ---
+@timed("to_build")
+def _build_problem(task: TaskContext, plan: Dict[str, List[Tuple]], *, nodes_per_mode: int,
+                   time_per_mode: float, weight_scale: Optional[Mapping[str, float]] = None,
+                   name_suffix: str = "", presolve: Optional[int] = None,
+                   weight_fn: Optional[Callable[[Dict[str, Any]], Any]] = None) -> _Problem:
+    import time
+    prepare_linear_solver()
+    from faro.cost.state_ctrl_cost import make_ocp_weights
+    from faro.search.evaluation import num_modes_cms
+    from faro.solvers.moto import MotoBuildConfig
+    from faro.tasks.to_task import ToTask
+    t0 = time.time()
+    faro_plan = to_faro_plan(task.scene, plan)
+    num_modes = num_modes_cms(faro_plan)
+    num_nodes = num_modes * nodes_per_mode
+    if presolve is None and TO_PRESOLVE:
+        presolve = int(TO_PRESOLVE)
+    base, rest = codegen_name(task, name_suffix)
+    _seed_codegen(base, rest)
+    name = base + rest
+    to_task = ToTask(
+        scene=task.scene,
+        resolved_state=task.resolved_state,
+        terminal_goal=task.terminal_goal,
+    )
+    configure_geometry(to_task)
+    to_task.build_solver(
+        cfg=MotoBuildConfig(
+  ...(20 more)
+--- to_eval.

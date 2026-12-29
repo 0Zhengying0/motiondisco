@@ -1,0 +1,53 @@
+Python exit 0 after 0.7s (124=timeout)
+objective entries [('robots', 'dict'), ('time_scale_cost_W', 'ndarray'), ('object_state_cost_W', 'ndarray'), ('object_ctrl_cost_W', 'ndarray'), ('object_state_cost_We', 'ndarray')]
+def scale_weights(weights: Dict[str, Any], scale: Mapping[str, float]) -> Dict[str, Any]:
+    """Multiply named cost-weight entries in place and return *weights*.
+
+    A key may name a shared top-level entry (object / time weights) or a
+    per-robot entry under ``weights["robots"][robot_id]`` (e.g.
+    ``state_cost_W``); per-robot keys are scaled for every robot.
+    Unknown keys raise ``KeyError`` rather than silently doing nothing.
+    """
+    for key, factor in scale.items():
+        hit = False
+        if key in weights and key != "robots":
+            weights[key] = weights[key] * factor
+            hit = True
+        for robot_weights in weights.get("robots", {}).values():
+            if key in robot_weights:
+                robot_weights[key] = robot_weights[key] * factor
+                hit = True
+        if not hit:
+            raise KeyError(f"unknown TO cost weight {key!r}")
+    return weights
+
+Queued 0000.json
+node 178 sec/interval 0.06 com [-0.491, 0.32, 0.66] contacts [[-0.467, 0.185, 0.0], [-0.78, 0.279, 0.0], [-0.277, 0.625, 0.73], [-0.282, 0.131, 0.73]]
+node 181 sec/interval 0.065 com [-0.482, 0.317, 0.666] contacts [[-0.467, 0.185, 0.0], [-0.762, 0.246, 0.003], [-0.277, 0.625, 0.73], [-0.282, 0.131, 0.73]]
+node 184 sec/interval 0.064 com [-0.458, 0.299, 0.682] contacts [[-0.467, 0.185, 0.0], [-0.682, 0.096, 0.04], [-0.277, 0.625, 0.73], [-0.282, 0.131, 0.73]]
+node 187 sec/interval 0.063 com [-0.436, 0.279, 0.702] contacts [[-0.467, 0.185, 0.0], [-0.624, -0.061, 0.121], [-0.277, 0.625, 0.73], [-0.282, 0.131, 0.73]]
+node 190 sec/interval 0.064 com [-0.417, 0.257, 0.726] contacts [[-0.467, 0.185, 0.0], [-0.592, -0.207, 0.252], [-0.277, 0.625, 0.73], [-0.282, 0.131, 0.73]]
+node 193 sec/interval 0.064 com [-0.403, 0.237, 0.756] contacts [[-0.467, 0.185, 0.0], [-0.564, -0.316, 0.431], [-0.277, 0.625, 0.73], [-0.282, 0.131, 0.73]]
+node 196 sec/interval 0.064 com [-0.391, 0.219, 0.788] contacts [[-0.467, 0.185, 0.0], [-0.489, -0.362, 0.615], [-0.277, 0.625, 0.73], [-0.282, 0.131, 0.73]]
+node 199 sec/interval 0.064 com [-0.379, 0.202, 0.808] contacts [[-0.467, 0.185, 0.0], [-0.311, -0.339, 0.73], [-0.277, 0.625, 0.73], [-0.282, 0.131, 0.73]]
+node 202 sec/interval 0.06 com [-0.373, 0.188, 0.81] contacts [[-0.467, 0.185, 0.0], [-0.264, -0.316, 0.73], [-0.277, 0.625, 0.73], [-0.282, 0.131, 0.73]]
+node 205 sec/interval 0.06 com [-0.371, 0.188, 0.811] contacts [[-0.467, 0.185, 0.0], [-0.264, -0.316, 0.73], [-0.277, 0.625, 0.73], [-0.282, 0.131, 0.73]]
+node 208 sec/interval 0.06 com [-0.368, 0.188, 0.811] contacts [[-0.467, 0.185, 0.0], [-0.264, -0.316, 0.73], [-0.277, 0.625, 0.73], [-0.282, 0.131, 0.73]]
+node 211 sec/interval 0.06 com [-0.365, 0.188, 0.811] contacts [[-0.467, 0.185, 0.0], [-0.264, -0.316, 0.73], [-0.277, 0.625, 0.73], [-0.282, 0.131, 0.73]]
+node 214 sec/interval 0.06 com [-0.361, 0.188, 0.81] contacts [[-0.467, 0.185, 0.0], [-0.263, -0.316, 0.73], [-0.277, 0.625, 0.73], [-0.282, 0.131, 0.73]]
+node 217 sec/interval 0.061 com [-0.355, 0.188, 0.807] contacts [[-0.467, 0.185, 0.0], [-0.263, -0.316, 0.73], [-0.277, 0.625, 0.73], [-0.282, 0.131, 0.73]]
+node 220 sec/interval 0.08 com [-0.334, 0.19, 0.799] contacts [[-0.467, 0.185, 0.0], [-0.263, -0.316, 0.73], [-0.277, 0.625, 0.73], [-0.282, 0.131, 0.73]]
+node 223 sec/interval 0.068 com [-0.31, 0.166, 0.816] contacts [[-0.479, 0.164, 0.066], [-0.263, -0.316, 0.73], [-0.277, 0.625, 0.73], [-0.282, 0.131, 0.73]]
+node 226 sec/interval 0.065 com [-0.345, 0.15, 0.835] contacts [[-0.534, 0.288, 0.265], [-0.263, -0.316, 0.73], [-0.277, 0.625, 0.73], [-0.282, 0.131, 0.73]]
+node 229 sec/interval 0.12 com [-0.312, 0.146, 0.847] contacts [[-0.238, 0.252, 0.77], [-0.263, -0.316, 0.73], [-0.277, 0.625, 0.73], [-0.282, 0.131, 0.73]]
+node 232 sec/interval 0.064 com [-0.259, 0.161, 0.995] contacts [[-0.046, 0.384, 1.006], [-0.263, -0.316, 0.73], [-0.277, 0.625, 0.73], [-0.282, 0.131, 0.73]]
+node 235 sec/interval 0.062 com [-0.264, 0.164, 0.999] contacts [[0.041, 0.345, 0.935], [-0.263, -0.316, 0.73], [-0.277, 0.625, 0.73], [-0.282, 0.131, 0.73]]
+node 238 sec/interval 0.063 com [-0.264, 0.163, 0.979] contacts [[0.034, 0.272, 0.813], [-0.263, -0.316, 0.73], [-0.277, 0.625, 0.73], [-0.282, 0.131, 0.73]]
+node 241 sec/interval 0.063 com [-0.261, 0.161, 0.959] contacts [[0.004, 0.248, 0.73], [-0.263, -0.316, 0.73], [-0.277, 0.625, 0.73], [-0.282, 0.131, 0.73]]
+node 244 sec/interval 0.061 com [-0.262, 0.161, 0.955] contacts [[0.004, 0.248, 0.73], [-0.263, -0.316, 0.73], [-0.277, 0.625, 0.73], [-0.282, 0.131, 0.73]]
+node 247 sec/interval 0.062 com [-0.268, 0.159, 0.946] contacts [[0.004, 0.248, 0.73], [-0.263, -0.316, 0.73], [-0.277, 0.625, 0.73], [-0.282, 0.131, 0.73]]
+plan {'left_sole': [(1, 1), (1, 1), (1, 1), (1, 1), (1, 1), (1, 1), (), (1, 1), (1, 1), (1, 1), (1, 1), (), (2, 1), (2, 1), (2, 1), (2, 1), (2, 1), (), (2, 1), (2, 1), (2, 1)], 'right_sole': [(1, 1), (1, 1), (1, 1), (1, 1), (1, 1), (), (1, 1), (1, 1), (1, 1), (), (2, 1), (2, 1), (2, 1), (2, 1), (2, 1), (2, 1), (), (2, 1), (2, 1), (2, 1), (2, 1)], 'left_ee': [(), (15, 1), (15, 1), (15, 1), (), (), (), (), (2, 1), (2, 1), (2, 1), (2, 1), (2, 1), (), (15, 1), (15, 1), (15, 1), (15, 1), (15, 1), (15, 1), ()], 'right_ee': [(), (17, 1), (17, 1), (17, 1), (), (), (), (), (2, 1), (2, 1), (2, 1), (2, 1), (2, 1), (), (17, 1), (17, 1), (17, 1), (17, 1), (17, 1), (17, 1), ()], 'white_box': [(6, 1, 1), (6, 1, 1), (), (6, 2, 1), (6, 2, 1), (6, 2, 1), (6, 2, 1), (6, 2, 1), (6, 2, 1), (6, 2, 1), (6, 2, 1), (6, 2, 1), (6, 2, 1), (6, 2, 1), (6, 2, 1), (), (), (), (), (6, 8, 1), (6, 8, 1)]}
+result fields [('x0_dict', ['robots', 'objects']), ('u0_dict', ['robots', 'objects', 't_scale']), ('robot_xs', ['robot']), ('obj_xs', ['white_box']), ('vdot_rob', ['robot']), ('rob_Ws', ['robot']), ('obj_Vdots', ['white_box']), ('obj_Ws', ['white_box']), ('t_scale', (420,)), ('torques', ['robot']), ('torque_limit', ['robot']), ('step_ts', (420,))]
+
+
+Candidate 0000: {"accepted": false, "scene": "motiondisco.parkour_pick_place_2", "stage": "TO", "start_unix": 1797954090.2851932, "modes": 21, "discrete": true, "kso": {"passed": true, "max_violation": 0.00823058494071662, "seconds": 2.379453558998648, "violations": []}, "to": {"status": 1, "fail_reason": "", "outer_iters": 480, "rescues": 0, "best_prim": 0.05785738770447324, "max_violation": 0.09843731234264652, "total_violation": 5.999972548689214, "cost": 74.3560547779077, "build_s": 6.242255449295044, "solve_s": 1822.444593667984, "seconds": 1828.7766728819988, "violations": [{"solver": "to", "mode": 12, "subject": "left_ee", "family": "friction", "value": 0.09843731234264652, "unit": "N", "sign": 1.0, "other": "table_short top", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 11, "subject": "robot", "family": "torque", "value": 0.07862687388677614, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 11, "subject": "robot", "family": "torque", "value": 0.07862687028348603, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 11, "subject": "robot", "family": "torque", "value": 0.05324533100127837, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 11, "subject": "robot", "family": "torque", "value": 0.05324532922966796, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 12, "subject": "robot", "family": "dynamics", "value": 0.02011672213742921, "unit": "", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_4d6f6d656e74756d5f636f6e737472", "attempts": 1}, {"solver": "to", "mode": 12, "subject": "robot", "family": "dynamics", "value": 0.017481613598903767, "unit": "", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_4d6f6d656e74756d5f636f6e737472", "attempts": 1}, {"solver": "to", "mode": 11, "subject": "robot", "family": "dynamics", "value": 0.016542758737767116, "unit": "", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_4d6f6d656e74756d5f636f6e737472", "attempts": 1}, {"solver": "to", "mode": 12, "subject": "robot", "family": "dynamics", "value": 0.01264161787282303, "unit": "", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_4d6f6d656e74756d5f636f6e737472", "attempts": 1}, {"solver": "to", "mode": 12, "subject": "robot", "family": "dynamics", "value": 0.0118460028928844, "unit": "", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_4d6f6d656e74756d5f636f6e737472", "attempts": 1}, {"solver": "to", "mode": 12, "subject": "robot", "family": "dynamics", "value": 0.010772006029069914, "unit": "", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_4d6f6d656e74756d5f636f6e737472", "attempts": 1}], "passed": false}, "end_unix": 1797955921.7671642, "stderr": "<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}

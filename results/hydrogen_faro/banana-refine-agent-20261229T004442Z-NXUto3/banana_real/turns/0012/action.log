@@ -1,0 +1,372 @@
+=== 1. H11 SEED PLAN & HISTORY (FROM feedback.txt) ===
+=== 2. LAB SUBMIT & TO_EVAL CORE ===
+lab:11: task = load_task()
+lab:12: goal = task.terminal_goal
+lab:13: hard = replace(task, terminal_goal=replace(goal, to="hard")) if goal else task
+lab:14: 
+lab:15: 
+lab:16: def brief():
+lab:17:     bodies = {}
+lab:18:     for states in (task.resolved_state.fixed_env_objects, task.resolved_state.env_objects):
+lab:19:         for name, state in states.items():
+lab:20:             body = task.scene.objects[name]
+lab:21:             bodies[name] = dict(xyz_quat=np.round(state.q, 6).tolist(),
+lab:22:                                 movable=name in task.scene.env_objects,
+lab:23:                                 half_extents=getattr(body, "half_extents", None),
+lab:24:                                 mass=getattr(body, "mass", None))
+lab:25:     targets = {}
+lab:26:     if goal:
+lab:27:         for name, target in {**(goal.robots or {}), **(goal.objects or {})}.items():
+lab:28:             targets[name] = dict(xyz=target.xyz, tolerance=target.tolerance("to"))
+lab:13: hard = replace(task, terminal_goal=replace(goal, to="hard")) if goal else task
+lab:14: 
+lab:15: 
+lab:16: def brief():
+lab:17:     bodies = {}
+lab:18:     for states in (task.resolved_state.fixed_env_objects, task.resolved_state.env_objects):
+lab:19:         for name, state in states.items():
+lab:20:             body = task.scene.objects[name]
+lab:21:             bodies[name] = dict(xyz_quat=np.round(state.q, 6).tolist(),
+lab:22:                                 movable=name in task.scene.env_objects,
+lab:23:                                 half_extents=getattr(body, "half_extents", None),
+lab:24:                                 mass=getattr(body, "mass", None))
+lab:25:     targets = {}
+lab:26:     if goal:
+lab:27:         for name, target in {**(goal.robots or {}), **(goal.objects or {})}.items():
+lab:28:             targets[name] = dict(xyz=target.xyz, tolerance=target.tolerance("to"))
+lab:29:     return dict(scene=task.scene.name, task=task.description, bodies=bodies,
+lab:30:                 faces=scene_faces(task.scene), initial=get_initial_mode(),
+lab:42: def submit(plan, *, kso=None, to=None, warm="pose", seconds=1., presolve=None,
+lab:43:            iterations=300, hard_to=True, weights=None):
+lab:44:     """Queue for independent solution & certification after this action.
+lab:45:     kso/to are optional FARO get_results() dicts for initialisation only.
+lab:46:     """
+lab:47:     folder = Path(os.environ["ASTRA_OUTBOX"])
+lab:48:     path = folder / f"{len(list(folder.glob('*.json'))):04d}.json"
+lab:49:     # Keep only numeric state/control blocks, excluding solver-specific keys.
+lab:50:     states = ("robot_xs", "obj_xs")
+lab:51:     controls = ("vdot_rob", "rob_Ws", "obj_Vdots", "obj_Ws", "t_scale")
+lab:52:     if kso is not None:
+lab:53:         kso = {key: kso.get(key, {}) for key in states}
+lab:54:     if to is not None:
+lab:55:         to = {key: to.get(key, {}) for key in states+controls}
+lab:56:     req = dict(plan=plan, kso=kso, to=to, warm=warm, seconds=seconds,
+lab:57:                presolve=presolve, iterations=iterations, hard_to=hard_to, weights=weights)
+lab:58:     path.write_text(json.dumps(req, default=encode, allow_nan=False))
+lab:59:     print("Queued", path.name, flush=True)
+lab:62: def previous(turn, candidate=0, stage="ik"):
+lab:63:     """Read trusted solver results, including unsuccessful attempts, in the lab."""
+lab:64:     import pickle
+lab:65:     path = Path("/history") / f"{turn:04d}" / f"{candidate:04d}" / (stage + "_run.pkl")
+lab:66:     with path.open("rb") as f:
+lab:67:         return pickle.load(f)["results"]
+lab:68: 
+lab:69: 
+lab:70: def reference(data, n, terminal):
+lab:71:     if data is None:
+lab:72:         return None
+lab:73:     size = len(data["robot_xs"][task.robot_id])
+lab:74:     return ((data, ([0, n - 1 + int(terminal)], [0, size - 1])), n)
+lab:75: 
+lab:76: 
+lab:77: def probe(plan, kso=None, terminal=True, solver=None):
+lab:78:     """Run full-length FARO KSO. Returns ok, results, metrics, solver. Can reuse solver at same horizon."""
+lab:79:     import ik_eval
+te:489: def _build_problem(task: TaskContext, plan: Dict[str, List[Tuple]], *, nodes_per_mode: int,
+te:490:                    time_per_mode: float, weight_scale: Optional[Mapping[str, float]] = None,
+te:491:                    name_suffix: str = "", presolve: Optional[int] = None,
+te:492:                    weight_fn: Optional[Callable[[Dict[str, Any]], Any]] = None) -> _Problem:
+te:493:     import time
+te:494: 
+te:495:     prepare_linear_solver()
+te:496:     from faro.cost.state_ctrl_cost import make_ocp_weights
+te:497:     from faro.search.evaluation import num_modes_cms
+te:498:     from faro.solvers.moto import MotoBuildConfig
+te:499:     from faro.tasks.to_task import ToTask
+te:500: 
+te:501:     t0 = time.time()
+te:502:     faro_plan = to_faro_plan(task.scene, plan)
+te:503:     num_modes = num_modes_cms(faro_plan)
+te:504:     num_nodes = num_modes * nodes_per_mode
+te:505:     if presolve is None and TO_PRESOLVE:
+te:506:         presolve = int(TO_PRESOLVE)
+te:507: 
+te:508:     # One codegen folder per scene and TO goal mode under moto_gen/. The
+te:509:     # generated code does not depend on the horizon (node count and contact
+te:510:     # schedule are runtime parameters: the 800- and 820-node truck folders
+te:511:     # held identical code for all 348 functions), and moto reuses a compiled
+te:512:     # function when its code hash matches, recompiling only what changed.
+te:513:     base, rest = codegen_name(task, name_suffix)
+te:514:     _seed_codegen(base, rest)
+te:515:     name = base + rest
+te:516:     to_task = ToTask(
+te:517:         scene=task.scene,
+te:518:         resolved_state=task.resolved_state,
+te:519:         terminal_goal=task.terminal_goal,
+te:520:     )
+te:521:     configure_geometry(to_task)
+te:522:     to_task.build_solver(
+te:523:         cfg=MotoBuildConfig(
+te:556: def _solve_problem(prob: _Problem, *, kso_results: Optional[Mapping[str, Any]] = None,
+te:557:                    start: Any = None, guess: Optional[Tuple[Dict[str, Any], Dict[str, Any]]] = None,
+te:558:                    max_iters: Optional[int] = None, force_seed: bool = False) -> _Solved:
+te:559:     """Warm start (an explicit guess, the KSO seed, or faro's own guess
+te:560:     with node 0 set to ``start``), solve, pick the trajectory and read the
+te:561:     violations while the ToTask is alive."""
+te:562:     import time
+te:563: 
+te:564:     import to_solve
+te:565: 
+te:566:     to_task = prob.to_task
+te:567:     seed = kso_results is not None and (force_seed or TO_WARM_START not in ("0", "false", "no", "off"))
+te:568:     if guess is not None:
+te:569:         _set_warm_start(prob, *guess)
+te:570:     elif seed:
+te:571:         import to_warm_start
+te:572: 
+te:573:         x0, u0 = to_warm_start.build_guess(to_task, kso_results, prob.plan, prob.num_modes,
+te:574:                                            prob.nodes_per_mode, with_velocities=TO_WARM_START not in ("pose", "contacts"))
+te:575:         if TO_WARM_START == "contacts":
+te:576:             import to_contact_projection
+te:577:             to_contact_projection.project(prob.task, prob.plan, (x0, u0), prob.nodes_per_mode, to_task.dt_traj)
+te:578:         if start is not None:
+te:579:             import to_segments
+te:580: 
+te:581:             to_segments.inject_start(x0, start, prob.task.robot_id)
+te:582:         _set_warm_start(prob, x0, u0)
+te:583:     elif start is not None:
+te:584:         import to_segments
+te:585: 
+te:586:         resolved = to_task.resolved
+te:587:         robots = prob.task.scene.robots
+te:588:         x0, u0 = to_segments.tiled_guess(
+te:589:             start, {rid: st.x for rid, st in resolved.robots.items()},
+te:590:             {name: st.x for name, st in resolved.env_objects.items()}, prob.num_nodes,
+te:591:             {rid: cfg.nv for rid, cfg in robots.items()},
+te:592:             {rid: list(cfg.patch_ees) for rid, cfg in robots.items()}, prob.task.robot_id)
+te:593:         _set_warm_start(prob, x0, u0)
+te:594: 
+te:595:     t0 = time.time()
+te:1238: def _violation_rows(to_task: Any) -> List[Dict[str, Any]]:
+te:1239:     """Raw constraint-violation rows of the collision SQP's current iterate
+te:1240:     (``node`` = interval index; diagnostics only: never raises)."""
+te:1241:     try:
+te:1242:         from violation_feedback import REPORT_TOL
+te:1243: 
+te:1244:         return list(to_task.moto_wrap.filtered_constraint_violations(to_task.sqp_coll, tol=REPORT_TOL))
+te:1245:     except Exception as e:  # noqa: BLE001
+te:1246:         print(f"[to_eval] violation rows failed: {type(e).__name__}: {e}")
+te:1247:         return []
+te:1248: 
+te:1249: 
+=== 3. CTRL_INEQS IN FARO ===
+ocp/formulation/to.py:505: if constr.has_ctrl_ineqs:
+  503:                 if constr.has_ctrl_eqs and ee in robot.cfg.switch_contacts:
+  504:                     add(equalities, "_ctrl_eqs", constr.get_wrench_eqs(rob_vars, env_vars))
+  505:                 if constr.has_ctrl_ineqs:
+  506:                     add(inequalities, "_ctrl_ineqs", -wrench_ineqs)
+  507:                 kin_eqs, kin_ineqs = constr.get_kin_constraints(rob_vars, env_vars)
+  508:                 if constr.has_kin_eqs:
+  509:                     add(equalities, "_kin_eqs", kin_eqs, kinematic=True)
+  510:                 if constr.has_kin_ineqs:
+  511:                     add(inequalities, "_kin_ineqs", -kin_ineqs)
+  512:                 # Both contact modes use the same endpoint wrench cone.
+ocp/formulation/to.py:506: add(inequalities, "_ctrl_ineqs", -wrench_ineqs)
+  504:                     add(equalities, "_ctrl_eqs", constr.get_wrench_eqs(rob_vars, env_vars))
+  505:                 if constr.has_ctrl_ineqs:
+  506:                     add(inequalities, "_ctrl_ineqs", -wrench_ineqs)
+  507:                 kin_eqs, kin_ineqs = constr.get_kin_constraints(rob_vars, env_vars)
+  508:                 if constr.has_kin_eqs:
+  509:                     add(equalities, "_kin_eqs", kin_eqs, kinematic=True)
+  510:                 if constr.has_kin_ineqs:
+  511:                     add(inequalities, "_kin_ineqs", -kin_ineqs)
+  512:                 # Both contact modes use the same endpoint wrench cone.
+  513:                 slide_eqs, slide_ineqs = constr.get_sliding_constraints(
+ocp/formulation/to.py:522: add(inequalities, "_sliding_ctrl_ineqs", -slide_ineqs)
+  520:                 add(equalities, "_sliding_kin_eqs", sliding_geometry, kinematic=True)
+  521:                 add(equalities, "_sliding_ctrl_eqs", slide_eqs)
+  522:                 add(inequalities, "_sliding_ctrl_ineqs", -slide_ineqs)
+  523:                 self.contact_type_constraints[key] = {
+  524:                     "sticking": [equalities[prefix + "_kin_eqs"]],
+  525:                     "sliding": [equalities[prefix + "_sliding_kin_eqs"],
+  526:                                 equalities[prefix + "_sliding_ctrl_eqs"],
+  527:                                 inequalities[prefix + "_sliding_ctrl_ineqs"]],
+  528:                 }
+  529: 
+ocp/formulation/to.py:527: inequalities[prefix + "_sliding_ctrl_ineqs"]],
+  525:                     "sliding": [equalities[prefix + "_sliding_kin_eqs"],
+  526:                                 equalities[prefix + "_sliding_ctrl_eqs"],
+  527:                                 inequalities[prefix + "_sliding_ctrl_ineqs"]],
+  528:                 }
+  529: 
+  530:         for obj_name, obj_constr in self.obj_constr_models.items():           
+  531:             # Object Self-Face Constraints
+  532:             obj_face_one_hot = self.params[obj_name + "_self_feat_oh"]
+  533:             env_obj_feat_one_hot = self.params[obj_name + "_env_feat_oh"]
+  534:             active = 1
+ocp/formulation/to.py:588: if obj_constr.has_ctrl_ineqs:
+  586:             wrench_ineqs = obj_constr.get_wrench_ineqs(force_vars, force_env_vars)
+  587: 
+  588:             if obj_constr.has_ctrl_ineqs:
+  589:                 inequalities[f"obj_{obj_name}_ctrl_ineqs"] = moto.ineq.create(
+  590:                     f"obj_{obj_name}_ctrl_ineqs",
+  591:                     -wrench_ineqs,
+  592:                 )
+  593:                 inequalities[f"obj_{obj_name}_ctrl_ineqs"].enable_if_all(
+  594:                     [obj_Ws[obj_name]]
+  595:                 )
+ocp/formulation/to.py:589: inequalities[f"obj_{obj_name}_ctrl_ineqs"] = moto.ineq.create(
+  587: 
+  588:             if obj_constr.has_ctrl_ineqs:
+  589:                 inequalities[f"obj_{obj_name}_ctrl_ineqs"] = moto.ineq.create(
+  590:                     f"obj_{obj_name}_ctrl_ineqs",
+  591:                     -wrench_ineqs,
+  592:                 )
+  593:                 inequalities[f"obj_{obj_name}_ctrl_ineqs"].enable_if_all(
+  594:                     [obj_Ws[obj_name]]
+  595:                 )
+  596:             kin_eqs, kin_ineqs = obj_constr.get_kin_constraints(obj_vars, obj_env_vars)
+ocp/formulation/to.py:590: f"obj_{obj_name}_ctrl_ineqs",
+  588:             if obj_constr.has_ctrl_ineqs:
+  589:                 inequalities[f"obj_{obj_name}_ctrl_ineqs"] = moto.ineq.create(
+  590:                     f"obj_{obj_name}_ctrl_ineqs",
+  591:                     -wrench_ineqs,
+  592:                 )
+  593:                 inequalities[f"obj_{obj_name}_ctrl_ineqs"].enable_if_all(
+  594:                     [obj_Ws[obj_name]]
+  595:                 )
+  596:             kin_eqs, kin_ineqs = obj_constr.get_kin_constraints(obj_vars, obj_env_vars)
+  597: 
+ocp/formulation/to.py:593: inequalities[f"obj_{obj_name}_ctrl_ineqs"].enable_if_all(
+  591:                     -wrench_ineqs,
+  592:                 )
+  593:                 inequalities[f"obj_{obj_name}_ctrl_ineqs"].enable_if_all(
+  594:                     [obj_Ws[obj_name]]
+  595:                 )
+  596:             kin_eqs, kin_ineqs = obj_constr.get_kin_constraints(obj_vars, obj_env_vars)
+  597: 
+  598:             if obj_constr.has_kin_eqs:
+  599:                 equalities[f"obj_{obj_name}_kin_eqs"] = moto.constr.create(
+  600:                     f"obj_{obj_name}_kin_eqs",
+ocp/formulation/to.py:625: inequalities[prefix + "_sliding_ctrl_ineqs"] = moto.ineq.create(
+  623:             equalities[prefix + "_sliding_ctrl_eqs"] = moto.constr.create(
+  624:                 prefix + "_sliding_ctrl_eqs", slide_eqs)
+  625:             inequalities[prefix + "_sliding_ctrl_ineqs"] = moto.ineq.create(
+  626:                 prefix + "_sliding_ctrl_ineqs", -slide_ineqs)
+  627:             sliding_constraints = [equalities[prefix + "_sliding_kin_eqs"],
+  628:                                    equalities[prefix + "_sliding_ctrl_eqs"],
+  629:                                    inequalities[prefix + "_sliding_ctrl_ineqs"]]
+  630:             for constraint in sliding_constraints:
+  631:                 constraint.enable_if_all([obj_Ws[obj_name]])
+  632:             self.contact_type_constraints['obj', obj_name] = {
+ocp/formulation/to.py:626: prefix + "_sliding_ctrl_ineqs", -slide_ineqs)
+  624:                 prefix + "_sliding_ctrl_eqs", slide_eqs)
+  625:             inequalities[prefix + "_sliding_ctrl_ineqs"] = moto.ineq.create(
+  626:                 prefix + "_sliding_ctrl_ineqs", -slide_ineqs)
+  627:             sliding_constraints = [equalities[prefix + "_sliding_kin_eqs"],
+  628:                                    equalities[prefix + "_sliding_ctrl_eqs"],
+  629:                                    inequalities[prefix + "_sliding_ctrl_ineqs"]]
+  630:             for constraint in sliding_constraints:
+  631:                 constraint.enable_if_all([obj_Ws[obj_name]])
+  632:             self.contact_type_constraints['obj', obj_name] = {
+  633:                 "sticking": [equalities[prefix + "_kin_eqs"]],
+ocp/formulation/to.py:629: inequalities[prefix + "_sliding_ctrl_ineqs"]]
+  627:             sliding_constraints = [equalities[prefix + "_sliding_kin_eqs"],
+  628:                                    equalities[prefix + "_sliding_ctrl_eqs"],
+  629:                                    inequalities[prefix + "_sliding_ctrl_ineqs"]]
+  630:             for constraint in sliding_constraints:
+  631:                 constraint.enable_if_all([obj_Ws[obj_name]])
+  632:             self.contact_type_constraints['obj', obj_name] = {
+  633:                 "sticking": [equalities[prefix + "_kin_eqs"]],
+  634:                 "sliding": sliding_constraints,
+  635:             }
+  636: 
+ocp/moto_contact/obj_constr_factory.py:46: self.has_ctrl_ineqs = False
+  44:         self.has_kin_ineqs = False
+  45:         self.has_ctrl_eqs = False
+  46:         self.has_ctrl_ineqs = False
+  47: 
+  48:     @abstractmethod
+  49:     def get_kin_eqs(self, vars: ObjConstraintVars,
+  50:                     env_vars: EnvConstraintVars) -> casadi.SX:
+  51:         """
+  52:         Return a CasADi SX vector that must be driven to 0.
+  53:         """
+ocp/moto_contact/obj_constr_factory.py:73: def get_ctrl_ineqs(self, vars: ObjConstraintVars,
+  71: 
+  72:     @abstractmethod
+  73:     def get_ctrl_ineqs(self, vars: ObjConstraintVars,
+  74:                        env_vars: EnvConstraintVars) -> casadi.SX:
+  75:         """
+  76:         Return a CasADi SX vector g(x) such that g(x) >= 0.
+  77:         """
+  78:         pass
+  79: 
+  80: 
+ocp/moto_contact/obj_constr_factory.py:88: self.has_ctrl_ineqs = True
+  86:         self.has_kin_ineqs = True
+  87:         self.has_ctrl_eqs = True
+  88:         self.has_ctrl_ineqs = True
+  89: 
+  90:         self.stick_bounded_plane_func = plane_bounded_plane_res_param(parameterized_margin=True)
+  91: 
+  92:         self.stick_fric_func = obj_patch_env_force_constr()
+  93: 
+  94:         self.zero_wrench_impact = zero_wrench_impact()
+  95:         self.sliding_fric_func = sliding_patch_friction()
+ocp/moto_contact/obj_constr_factory.py:138: def get_ctrl_ineqs(self, vars: ObjConstraintVars,
+  136:             vars.V_i_obj, env_vars.fp_V, rotation @ vars.Wb_obj[3:], env_vars.mu)
+  137: 
+  138:     def get_ctrl_ineqs(self, vars: ObjConstraintVars,
+  139:                        env_vars: EnvConstraintVars) -> casadi.SX:
+  140:         return self.get_wrench_ineqs(vars, env_vars)
+  141: 
+  142:     def get_wrench_ineqs(self, vars: ObjConstraintVars, env_vars: EnvConstraintVars):
+  143:         return self.stick_fric_func(vars.q_i_obj,
+  144:                                      vars.p_i_obj,
+  145:                                      vars.R_i_obj,
+ocp/moto_contact/rob_constr_factory.py:46: self.has_ctrl_ineqs = False
+  44:         self.has_kin_ineqs = False
+  45:         self.has_ctrl_eqs = False
+  46:         self.has_ctrl_ineqs = False
+  47: 
+  48:     @abstractmethod
+  49:     def get_kin_eqs(self, vars: RobConstraintVars,
+  50:                     env_vars: EnvConstraintVars) -> casadi.SX:
+  51:         """
+  52:         Return a CasADi SX vector that must be driven to 0.
+  53:         """
+ocp/moto_contact/rob_constr_factory.py:73: def get_ctrl_ineqs(self, vars: RobConstraintVars,
+  71: 
+  72:     @abstractmethod
+  73:     def get_ctrl_ineqs(self, vars: RobConstraintVars,
+  74:                        env_vars: EnvConstraintVars) -> casadi.SX:
+  75:         """
+  76:         Return a CasADi SX vector g(x) such that g(x) >= 0.
+  77:         """
+  78:         pass
+  79: 
+  80: class RobotPatchEnvPatchConstraint(BaseContactConstraint):
+ocp/moto_contact/rob_constr_factory.py:87: self.has_ctrl_ineqs = True
+  85:         self.has_kin_ineqs  = True
+  86:         self.has_ctrl_eqs   = True
+  87:         self.has_ctrl_ineqs = True
+  88:         
+  89:         self.stick_bounded_plane_func = plane_bounded_plane_res_param(parameterized_margin=True)
+  90: 
+  91:         self.stick_fric_func = ee_patch_env_force_constr()
+  92: 
+  93:         self.zero_wrench_int_switch = zero_wrench_int_switch()
+  94:         self.sliding_fric_func = sliding_patch_friction()
+ocp/moto_contact/rob_constr_factory.py:137: def get_ctrl_ineqs(self, vars: RobConstraintVars,
+  135:             vars.V_i_ee, env_vars.fp_V, vars.W_rob[:3], env_vars.mu)
+  136: 
+  137:     def get_ctrl_ineqs(self, vars: RobConstraintVars,
+  138:                     env_vars: EnvConstraintVars) -> casadi.SX:
+  139:         return self.get_wrench_ineqs(vars, env_vars)
+  140: 
+  141:     def get_wrench_ineqs(self, vars: RobConstraintVars, env_vars: EnvConstraintVars):
+  142:         return self.stick_fric_func(vars.p_i_ee,
+  143:                                      vars.R_i_ee,
+  144:                                      vars.p_bnds,
+=== 4. EXACT SEED VIOLATIONS (best_run & to_run) ===

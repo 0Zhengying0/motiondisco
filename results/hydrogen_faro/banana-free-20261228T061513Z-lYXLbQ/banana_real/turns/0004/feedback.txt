@@ -1,0 +1,136 @@
+Python exit 0 after 0.6s (124=timeout)
+ue", "yes", "on")
+ 81: # Segmented TO (to_segments.py): plans longer than SHINKA_TO_SEGMENT_MODES
+ 82: # modes are solved as consecutive segments of at most that many modes, each
+ 83: # starting from the previous segment's final state, and stitched. 0 = off.
+ 84: TO_SEGMENT_MODES = int(os.environ.get("SHINKA_TO_SEGMENT_MODES", "0"))
+ 85: TO_SEGMENT_MIN_MODES = int(os.environ.get("SHINKA_TO_SEGMENT_MIN_MODES", "4"))
+ 86: # Lookahead: an intermediate segment is solved this many modes past its cut
+ 87: # and only the part up to the cut is kept, so its end state is planned for
+ 88: # what follows instead of being left free (to_segments.windows). 0 = none.
+ 89: TO_SEGMENT_LOOKAHEAD = int(os.environ.get("SHINKA_TO_SEGMENT_LOOKAHEAD", "0"))
+ 90: # Where to cut: "balanced" (fewest, most even segments) or "manip" (at the
+ 91: # last step landing before each grasp / release / placement, so a segment
+ 92: # starts with the robot at the object; to_segments.manipulation_cuts).
+ 93: TO_SEGMENT_CUTS = os.environ.get("SHINKA_TO_SEGMENT_CUTS", "balanced").strip().lower()
+ 94: # "kso": intermediate segments end on hard base / object position targets
+ 95: # taken from the KSO solution at the cut (tolerance SHINKA_TO_SEGMENT_GOAL_TOL
+ 96: # metres), against greedy drift between segments; "off": no target.
+ 97: TO_SEGMENT_GOAL = os.environ.get("SHINKA_TO_SEGMENT_GOAL", "off").strip().lower()
+ 98: TO_SEGMENT_GOAL_TOL = float(os.environ.get("SHINKA_TO_SEGMENT_GOAL_TOL", "0.1"))
+ 99: # State-cost reference of later segments: "segment" (faro's semantics: the
+100: # segment's own start pose at rest) or "initial" (the task's start state, as
+101: # in the full problem).
+102: TO_SEGMENT_REF = os.environ.get("SHINKA_TO_SEGMENT_REF", "segment").strip().lower()
+103: # Polish: one full-horizon solve warm-started from the stitched trajectory
+104: # (kept when it converges, or is physically valid with a lower violation).
+105: TO_SEGMENT_POLISH = os.environ.get("SHINKA_TO_SEGMENT_POLISH", "0").strip().lower() in ("1", "true", "yes", "on")
+106: TO_SEGMENT_POLISH_ITERS = int(os.environ.get("SHINKA_TO_SEGMENT_POLISH_ITERS", "50"))
+107: # The collision-free presolve would pull a good seed through obstacles.
+108: TO_SEGMENT_POLISH_PRESOLVE = int(os.environ.get("SHINKA_TO_SEGMENT_POLISH_PRESOLVE", "0"))
+109: # Junctions between segments: "chain" (each segment starts where the
+110: # previous one ended), "static" (to_static.py: statically stable poses at
+111: # the cuts, segments independent from rest to rest and solved in parallel by
+112: # SHINKA_TO_SEGMENT_WORKERS forked processes; the polish then always runs
+113: # when SHINKA_TO_SEGMENT_POLISH is on) or "parallel" (to_static.solve_parallel:
+114: # the chained windows solved in parallel from the static poses, then only
+115: # the windows whose start no longer matches the previous end re-solved,
+116: # round by round, until the junctions match).
+117: TO_SEGMENT_JUNCTION = os.environ.get("SHINKA_TO_SEGMENT_JUNCTION", "chain").strip().lower()
+118: TO_SEGMENT_WORKERS = int(os.environ.get("SHINKA_TO_SEGMENT_WORKERS", "1"))
+119: # Stop a chained segmented solve at the first segment that neither converges
+120: # nor passes the physical check; the rest of the plan is held in place
+121: # (to_segments.pad_hold). Every later segment would start from a bad state
+122: # and burn its iteration budget (layered_pallet gen_1: 26 min on five such
+123: # segments after segment 2 failed). "0" solves them all as before.
+124: TO_SEGMENT_FAIL_FAST = os.environ.get("SHINKA_TO_SEGMENT_FAIL_FAST", "1").strip().lower() in ("1", "true", "yes", "on")
+125: # Walking-step repair of a failing segment (_step_repair): when TO's own
+126: # solution of the window has a foot travelling more than
+127: # step_feedback.LONG_STEP at a landing, the steps step_feedback asks for are
+128: # inserted into the plan (plan_checks.insert_walk) and the segment is
+129: # re-solved from the same start; the repaired plan is the one the result
+130: # describes (ToSolve.plan / repairs). Caps per segment and per plan.
+131: TO_REPAIR = os.environ.get("SHINKA_TO_REPAIR", "1").strip().lower() in ("1", "true", "yes", "on")
+132: TO_REPAIR_MAX = int(os.environ.get("SHINKA_TO_REPAIR_MAX", "2"))
+133: # Steps per repair: step_feedback asks for one per long step, but a badly
+134: # non-converged iterate (layered_pallet gen_6: residual 8.4, "8 long steps")
+135: # is no measure of the distance; a few steps, then re-solve and look again.
+136: TO_REPAIR_STEPS = int(os.environ.get("SHINKA_TO_REPAIR_STEPS", "3"))
+137: # Per plan: layered_pallet gen_1 needed 6 repairs over 4 segments and still
+138: # failed the last one after 2.2 h; a plan that short of steps everywhere is
+139: # better handed back to the LLM with the first repairs as feedback.
+140: TO_REPAIR_TOTAL = int(os.environ.get("SHINKA_TO_REPAIR_TOTAL", "4"))
+141: # Stop a TO solve whose best primal residual improved by less than 10% over
+142: # this many outer iterations (to_solve.solve stall_iters); 0 = off.
+143: TO_STALL_ITERS = int(os.environ.get("SHINKA_TO_STALL_ITERS", "0"))
+144: # Incremental evaluation of plans longer than SHINKA_TO_SEGMENT_MODES: the
+145: # windows are cut left to right (to_segments.greedy_cuts, so plans sharing
+146: # a prefix share its windows), each window is KSO-checked and TO-solved
+147: # from the previous window's end state (no full-plan KSO; evaluate.py skips
+148: # it), every window that converged or was physically valid is stored in the
+149: # run's cache (segment_cache.py, keyed by the plan prefix, the start state
+150: # and the solver settings) and reused by later plans that keep the prefix,
+151: # and the first failing window stops the evaluation. One code path for any
+152: # plan length: a plan within the segment length is a single window. On by
+153: # default ("0" restores the full-plan KSO and the global cut placement); on
+154: # three_shelf gen_25 (73 modes) the first pass converged all 8 windows (same
+155: # TO cost as the whole chained solve, 39.1), the second pass of the same plan
+156: # took 7 windows from the cache and solved one in 4 min.
+157: TO_INCREMENTAL = os.environ.get("SHINKA_TO_INCREMENTAL", "1").strip().lower() in ("1", "true", "yes", "on")
+158: # KSO attempts per window (KSO is noisy near its tolerance).
+159: TO_WINDOW_KSO_ATTEMPTS = int(os.environ.get("SHINKA_TO_WINDOW_KSO_ATTEMPTS", "2"))
+160: # Route seeding: a window that neither converged nor passed the physical
+161: # check is re-solved once from a KSO solution of that window, solved from
+162: # the window's own start state (kso_warm_start's level-change seed
+163: # included), as TO's initial guess (to_warm_start). TO's cold guess holds
+164: # the start pose and lets the solver find the motion; when the motion must
+165: # pass a fixed box (walk around a table, step onto or off it) the iterate
+166: # goes through the box and the collision constraint, linearised there,
+167: # cannot push it back out ("table penetrates torso by 40 cm"). KSO is only
+168: # a seed here, never a verdict: from a TO end state it has called windows
+169: # infeasible that TO then solved (three_shelf gen_25).
+170: TO_ROUTE_SEED = os.environ.get("SHINKA_TO_ROUTE_SEED", "1").strip().lower() not in ("0", "false", "no", "off")
+171: 
+172: 
+173: def incremental_plan(num_modes: int) -> bool:
+174:     """Whether a plan of ``num_modes`` is evaluated incrementally (window
+175:     by window, without a full-plan KSO)."""
+176:     return TO_INCREMENTAL and TO_SEGMENT_MODES > 0 and num_modes > TO_SEGMENT_MODES
+177: 
+178: 
+179: @dataclass
+180: class ToSolve:
+
+=== CANDIDATE 3/0000 IK ===
+keys: ['x0_dict', 'u0_dict', 'rob_Ws', 'obj_Ws', 'robot_xs', 'obj_xs', 'states', 'inputs']
+  k= 0: rob=[0.     0.     0.7747] crate=[0.4  0.   0.15]
+  k= 1: rob=[-0.0358  0.      0.777 ] crate=[ 0.4  -0.    0.15]
+  k= 2: rob=[-0.1058 -0.1046  0.7987] crate=[ 4.0e-01 -1.0e-04  1.5e-01]
+  k= 3: rob=[-0.1059 -0.1052  0.7986] crate=[ 4.0e-01 -1.0e-04  1.5e-01]
+  k= 4: rob=[ 0.298  -0.0012  1.0706] crate=[ 4.000e-01 -1.000e-04  1.501e-01]
+  k= 5: rob=[ 0.2976 -0.0014  1.0705] crate=[ 4.000e-01 -1.000e-04  1.501e-01]
+  k= 6: rob=[ 0.3228 -0.1417  1.1029] crate=[ 3.999e-01 -2.000e-04  1.500e-01]
+  k= 7: rob=[ 0.323  -0.1419  1.1029] crate=[ 3.999e-01 -2.000e-04  1.500e-01]
+  k= 8: rob=[0.624  0.1067 1.4904] crate=[ 3.999e-01 -3.000e-04  1.500e-01]
+  k= 9: rob=[0.3879 0.0533 0.8072] crate=[ 3.999e-01 -3.000e-04  1.497e-01]
+  k=10: rob=[0.5548 0.0515 0.7708] crate=[ 0.3998 -0.0004  0.1498]
+  k=11: rob=[ 0.7785 -0.0217  1.3875] crate=[1.0253 0.0535 0.8801]
+  k=12: rob=[0.6984 0.0052 1.2888] crate=[1.0253 0.0535 0.8801]
+  k=13: rob=[0.558  0.1223 1.4763] crate=[1.0254 0.0535 0.8801]
+  k=14: rob=[ 0.874  -0.0375  1.3802] crate=[1.0254 0.0534 0.8803]
+  k=15: rob=[ 0.9782 -0.1008  1.497 ] crate=[1.0254 0.0534 0.8803]
+  k=16: rob=[0.9679 0.0244 1.8053] crate=[1.0255 0.0534 0.8804]
+  k=17: rob=[0.9922 0.0039 1.8214] crate=[1.0255 0.0534 0.8804]
+  k=18: rob=[ 9.9000e-01 -2.0000e-04  1.8339e+00] crate=[1.0255 0.0534 0.8827]
+  k=18 pelvis      : pos=[ 9.9000e-01 -2.0000e-04  1.8339e+00] rpy=[-0.008  0.037 -0.354]
+  k=18 left_sole   : pos=[1.026  0.097  1.0352] rpy=[-3.141  0.    -1.719]
+  k=18 right_sole  : pos=[ 0.9585 -0.096   1.0357] rpy=[ 3.139e+00 -3.000e-03 -1.357e+00]
+  k=18 left_ee     : pos=[0.9926 0.0308 2.4443] rpy=[ 1.559 -0.002  0.007]
+  k=18 right_ee    : pos=[ 1.0076 -0.0479  2.4431] rpy=[-1.502 -0.006 -0.007]
+  k=18 joints (7:): [ 0.21   0.245  1.783  0.093 -0.022 -0.022  0.299  0.258  2.161  0.105
+  0.019  0.004  0.585 -0.2   -0.217 -2.593  0.332 -1.043  0.866 -1.178
+ -0.149 -0.939  0.384 -2.251 -1.587  0.172  1.376 -0.046  0.793]
+sp=-1.57: left_sole=[0.988  0.1185 1.0281], left_ee=[1.1905 0.0264 2.3414], right_ee=[ 1.1905 -0.0264  2.3414]
+sp= 1.57: left_sole=[0.988  0.1185 1.0281], left_ee=[0.7859 0.1595 1.8777], right_ee=[ 0.7859 -0.1595  1.8777]
+sp=-2.50: left_sole=[0.988  0.1185 1.0281], left_ee=[0.9158 0.0085 2.4042], right_ee=[ 0.9158 -0.0085  2.4042]
+

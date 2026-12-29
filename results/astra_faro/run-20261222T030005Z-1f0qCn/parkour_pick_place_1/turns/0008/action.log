@@ -1,0 +1,16 @@
+offset -0.035 landing box [-0.76489619  0.07089023  0.865     ] pelvis [-1.15068575  0.17878969  0.78219828]
+Queued 0000.json
+offset -0.2 landing box [-0.76489619 -0.09410977  0.865     ] pelvis [-1.15068575  0.23878969  0.78219828]
+Queued 0001.json
+objective weight names ['robots', 'time_scale_cost_W', 'object_state_cost_W', 'object_ctrl_cost_W', 'object_state_cost_We']
+def configure_geometry(task):
+    if not uses_cuda():
+        return
+    from cuda_geometry import BatchedCollisionManager, supports
+    if supports(task.scene):
+        task.collision_mgr = BatchedCollisionManager(task.scene, task.collision_index)
+    else:
+        import warnings
+        warnings.warn("FARO will use its CPU collision manager for this robot joint or object type.",
+                      RuntimeWarning, stacklevel=2)
+

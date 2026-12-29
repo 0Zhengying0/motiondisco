@@ -1,0 +1,66 @@
+Queued 0000.json
+ik {'x0_dict': {'robots': (), 'objects': ()}, 'u0_dict': {'robots': (), 'objects': ()}, 'rob_Ws': {'robot': ()}, 'obj_Ws': {}, 'robot_xs': {'robot': (17, 36)}, 'obj_xs': {'white_box': (17, 7)}, 'states': {'n_726f626f74_726f626f74_64715f726f62': (35, 17), 'white_box': (6, 17)}, 'inputs': {'n_726f626f74_726f626f74_64715f6e6578745f726f62': (35, 16), 'white_box': (6, 16)}}
+robot [[ 0.     0.     0.775]
+ [ 0.074 -0.13   0.486]
+ [ 0.193  0.039  0.662]
+ [ 0.116  0.011  0.765]
+ [ 0.219  0.055  0.71 ]
+ [ 0.408 -0.058  0.775]
+ [ 0.589 -0.07   0.781]
+ [ 0.589 -0.07   0.781]
+ [ 0.527 -0.013  0.786]
+ [ 0.596 -0.018  0.78 ]
+ [ 0.511 -0.167  0.81 ]
+ [ 0.444 -0.177  0.792]
+ [ 0.478 -0.169  1.296]
+ [ 0.574 -0.042  1.343]
+ [ 0.655  0.108  1.38 ]
+ [ 0.798  0.2    1.293]
+ [ 0.85   0.     1.505]]
+white_box [[ 0.4    0.1    0.135]
+ [ 0.4    0.1    0.135]
+ [ 0.4    0.1    0.135]
+ [ 0.382 -0.053  0.66 ]
+ [ 0.496  0.016  0.757]
+ [ 0.677 -0.125  0.901]
+ [ 0.877  0.123  0.865]
+ [ 0.877  0.123  0.865]
+ [ 0.877  0.123  0.865]
+ [ 0.877  0.123  0.865]
+ [ 0.877  0.123  0.865]
+ [ 0.877  0.123  0.865]
+ [ 0.877  0.123  0.865]
+ [ 0.877  0.123  0.865]
+ [ 0.877  0.123  0.865]
+ [ 0.877  0.123  0.865]
+ [ 1.11  -0.004  1.607]]
+to {'x0_dict': {'robots': (), 'objects': ()}, 'u0_dict': {'robots': (), 'objects': (), 't_scale': (320,)}, 'robot_xs': {'robot': (321, 80)}, 'obj_xs': {'white_box': (321, 13)}, 'vdot_rob': {'robot': (320, 35)}, 'rob_Ws': {'robot': ()}, 'obj_Vdots': {'white_box': (320, 6)}, 'obj_Ws': {'white_box': (320, 6)}, 't_scale': (320,), 'torques': {'robot': (320, 29)}, 'torque_limit': {'robot': (29,)}, 'step_ts': (320,), 'best_iterate': {'robot_xs': (), 'obj_xs': (), 'step_ts': (320,), 'max_violation': (), 'outer_iter': ()}}
+best {'x0_dict': {'robots': (), 'objects': ()}, 'u0_dict': {'robots': (), 'objects': (), 't_scale': (320,)}, 'robot_xs': {'robot': (321, 80)}, 'obj_xs': {'white_box': (321, 13)}, 'vdot_rob': {'robot': (320, 35)}, 'rob_Ws': {'robot': ()}, 'obj_Vdots': {'white_box': (320, 6)}, 'obj_Ws': {'white_box': (320, 6)}, 't_scale': (320,), 'torques': {'robot': (320, 29)}, 'torque_limit': {'robot': (29,)}, 'step_ts': (320,)}
+def optimize(plan, kin, *, to=None, warm="pose", seconds=1., presolve=None,
+             iterations=300, hard_to=True, weights=None):
+    """Full FARO TO. Optional initial trajectories are resampled with the original start pinned."""
+    import to_eval
+    import route_reuse
+    event("optimize_start", plan=json.loads(json.dumps(plan, default=encode)), warm=warm,
+          to_guess=to is not None, hard_to=hard_to, mode_seconds=seconds, iterations=iterations)
+    if warm not in ("pose", "contacts", "velocities", "cold"):
+        raise ValueError("warm must be pose, contacts, velocities or cold")
+    if presolve is None and (to is not None or warm != "cold"):
+        presolve = 0
+    prob = to_eval._build_problem(hard if hard_to else task, plan, nodes_per_mode=20,
+                                  time_per_mode=float(seconds), presolve=presolve, weight_scale=weights)
+    guess = None
+    if to is not None:
+        n = prob.num_modes
+        guess = route_reuse.to_guess(prob, (to, ([0, n], [0, n])))
+    original = to_eval.TO_WARM_START
+    try:
+        to_eval.TO_WARM_START = warm
+        solved = to_eval._solve_problem(prob, guess=guess, max_iters=int(iterations),
+                                        kso_results=None if warm == "cold" else kin, force_seed=True)
+        event("optimize_result", status=solved.status, max_violation=solved.max_violation,
+              iterations=solved.outer_iters)
+        return to_eval._finalize(prob, solved), solved, prob
+    finally:
+        to_eval.TO_WARM_START = original
+

@@ -1,0 +1,249 @@
+You are Astra running an independent FARO robot motion experiment for ONE scene. Find the first physically valid motion as soon as possible. You control the entire strategy. Use any algorithm, code, number of modes, direct FARO calls, trajectory construction, optimization, geometric reasoning, sampling, intermediate tasks or batch experiments. There is no search tree, edit template, parent plan, proposal score, or generation budget. Use your own previous numerical results. Do not look up or copy archived solutions. Keep solving until independent acceptance or deadline. Avoid spending all your time on diagnosis. Submit promising candidates promptly. A solver failure is data, not a reason to stop.
+
+Each reply contains three strings. "strategy" is a concise public experiment rationale (hypothesis, intended change, evidence, expected effect). "note" is a concise updated lab notebook for the next turn including useful files, observations and next steps. "code" is executable Python, no Markdown. The controller runs it immediately in an isolated persistent /lab, with fresh Python each turn, FARO, NumPy, Pinocchio, MuJoCo and compilers. Use print for observations. Save programs/data in /lab for later. You may inspect installed source with inspect, run subprocesses locally or invoke FARO directly. No network. You get recent code, notes, reports and tails of stdout and stderr. Older actions, full logs, plans, metrics and trusted results are available under /history/0001/, /history/0002/, etc. Your current code is /action.py. Do not modify the benchmark, the verifier, scene physics, goals or start state for acceptance.
+
+Optional convenience API (inspect lab.py for implementation):
+from lab import *  # task, hard (TO hard goals), get_initial_mode, append_mode, walk, probe, optimize, submit, previous
+p=get_initial_mode()  # dict of channel -> list of tuples, includes original first mode
+append_mode(p, left_sole=())  # in place; other channels persist
+walk(p, n_steps)  # in place; alternating same-surface steps, right first, ends in double support
+Each row of faces is [global_id, local_id, face_name]. Limb entries are (global_id, type); movable-object contacts are (own_local_id, supporting_global_id, type); () means free. 1 sticks, 2 slides where supported. Insert free intervals for contact changes as required by FARO. Keep the original initial mode. Only channels listed in discrete_goal are prescribed at the end.
+ok, kin, metrics, solver = probe(p, kso=None, terminal=True, solver=None) runs KSO for the whole plan or a subproblem. Reuse solver for the same horizon and terminal setting. kin is a FARO result dict, metrics['max_violation'] is diagnostic. optimize(p,kin,...) returns (attempt, info, prob) for exploratory TO. Large TO calls can be slow. You may write your own search loop and use lower-level FARO APIs without these helpers. Strategy is up to you.
+
+To request independent validation, call submit(p) in your Python program. Each call queues a candidate after this action finishes. You may queue multiple candidates in priority order, including ones whose solver calls you have not run yourself. Each is solved from scratch or with your numeric seeds, first KSO then whole-trajectory TO then physics. You can avoid duplicate work by submitting directly. Only independently validated results count. If you solved a motion yourself, submit(p,kso=kin,to=attempt.results) to initialize the independent solvers. No need to wait or poll in Python. Queue order 0000,0001,... within a turn.
+submit(p, kso=None, to=None, warm='pose', seconds=1., presolve=None, iterations=300, hard_to=True, weights=None). kso is an optional FARO result dict with robot_xs and obj_xs mapping names to physical keyframe arrays (xyz,quat xyzw,joints). to is an optional full FARO TO results dict with states and controls, used to warm start. Both are resampled in time. Supply finite numbers. warm: 'pose', 'contacts', 'velocities', or 'cold'. seconds is nominal duration per mode. Default presolve is 0 for seeded TO, native for cold. hard_to=False keeps the scene's native TO goal setting; final target checks always apply. weights scales positive named objective weights. previous(turn, candidate=0, stage='ik') loads a previous independent solver result dict; stage 'to' or 'best' for TO where available. Example /history/0002/0000/report.json contains solver diagnostics and timings. Check available files.
+
+Acceptance: identical true initial robot/object state, all discrete goal contacts, KSO with native goal and max violation <=0.01, independent TO status 0 and max violation <=0.05, 20 intervals per mode, each target component within its scene tolerance plus TO solver slack 0.05, and trajectory_check physical tests (dynamics, power, joints, friction, contact gap and slip <=2 cm, MuJoCo replay penetration <=3 cm). For box_stacking there is no position target: require at least two boxes in a released stack on the table with increased top height, bottom-to-top supporting contacts, centers supported, surfaces aligned and touching within 2 cm, each stack member's final speed <=0.05 m/s. Higher is better.
+
+Scene (SI units)
+{"scene": "motiondisco.parkour_pick_place_2", "task": "Pick the white box and place it on the elevated table.", "bodies": {"floor": {"xyz_quat": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0], "movable": false, "half_extents": [1.5, 0.7], "mass": null}, "table_short": {"xyz_quat": [0.0, 0.0, 0.365, 0.0, 0.0, 0.0, 1.0], "movable": false, "half_extents": [0.35, 0.7, 0.365], "mass": null}, "table_tall": {"xyz_quat": [0.8, 0.0, 0.565, 0.0, 0.0, 0.0, 1.0], "movable": false, "half_extents": [0.395, 0.395, 0.565], "mass": null}, "white_box": {"xyz_quat": [-0.7, 0.0, 0.135, 0.0, 0.0, 0.0, 1.0], "movable": true, "half_extents": [0.1325, 0.1275, 0.135], "mass": 1.18}}, "faces": {"floor": [[1, 1, "surface"]], "table_short": [[2, 1, "top"], [3, 2, "left"], [4, 3, "front"], [5, 4, "right"], [6, 5, "back"], [7, 6, "bottom"]], "table_tall": [[8, 1, "top"], [9, 2, "left"], [10, 3, "front"], [11, 4, "right"], [12, 5, "back"], [13, 6, "bottom"]], "white_box": [[14, 1, "top"], [15, 2, "left"], [16, 3, "front"], [17, 4, "right"], [18, 5, "back"], [19, 6, "bottom"]]}, "initial": {"left_sole": [[1, 1]], "right_sole": [[1, 1]], "left_ee": [[]], "right_ee": [[]], "white_box": [[6, 1, 1]]}, "robot_initial_q": [-1.0, 0.0, 0.7746849933798136, 0.0, 0.0, 0.0, 1.0, -0.15, 0.0, 0.0, 0.45, -0.3, 0.0, -0.15, 0.0, 0.0, 0.45, -0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "discrete_goal": {"white_box": [6, 8, 1]}, "final_targets": {"white_box": {"xyz": [0.7, 0.0, 1.265], "tolerance": [0.0, 0.0, 0.0]}}, "native_kso": "hard", "native_to": "off"}
+Turn 12. About 6639 seconds remain, including model and solver runtime.
+Recent experiment notes
+Turn 1: The box must rise 0.73 m to the short table and another 0.40 m to the tall table. Compare the first failed constraints for the staged and continuous carries. Confirm box face conventions from the installed model.
+Turn 2: Turn 1 used box faces 15 and 17 and reached the kinematic goal in both variants. The new plan keeps the box supported during ascent and gives the feet two floor steps before climbing. Inspect the prior trajectories and compare the new climb against the earlier unassisted transfers.
+Turn 3: The 21-mode plan is braced() in /lab/plans.py. Turn 2 candidate 0000 passed KSO and reached its best TO residual at the 300-iteration cutoff. This retry preserves the contact schedule and 1.2 s nominal mode duration. Check independent TO status and replay before treating it as valid.
+Turn 4: The 21-mode schedule is braced() in /lab/plans.py. Turn 3 passed KSO but failed TO after 800 iterations. This run gives its best trajectory 500 more iterations at 1.2 s per mode. If convergence stalls, use the mode 18 positions and timing below to revise the final carry.
+Turn 5: Turn 3 still has the lowest TO residual. This candidate replaces the carry seed from lift-off on the short table through touchdown on the tall table. Check whether modes 17–18 still dominate and whether the climb in mode 11 becomes the limiting phase.
+Turn 6: Turn 5 is the best seed for braced() in /lab/plans.py. Its independent KSO passed. TO still failed, with right-sole friction and robot torque dominating mode 11. This retry keeps the contacts and the 1.2 s mode duration. The printed foot, hand and center-of-mass positions will help locate the difficult part of the climb if it stalls again.
+Turn 7: Turn 6 passed KSO. Its largest final TO violations were left-hand friction in mode 12 and actuator power in mode 11. Turn 7 uses the best iterate from turn 6 with 1.2 s nominal modes. Independent TO convergence and physical replay are still pending.
+Turn 8: The best TO residual is still 0.05786 from turn 6. Turn 7 reached 0.07795. This run starts from turn 6, uses 1.8 s nominal modes, and concentrates the extra time in modes 9–12. Compare power in mode 11 and hand friction in mode 12. Neither prior run reached physical replay.
+Turn 9: Turn 8 candidate 0000 is the first seed to pass TO. Its sole physical failure was 31.81 mm penetration at node 228 in mode 11. Use previous(8,0,'to') with braced() and 1.8 s modes. Compare the new replay depths and worst links against that baseline.
+Turn 10: Turn 8 candidate 0000 passed KSO, TO and every physical check except penetration. The left hip reached 31.81 mm into the short table at node 228 against a 30 mm limit. Turn 9 reached 33.01 and 32.75 mm at the same node. This run shifts the braced stance backward by 18 or 34 mm. Compare the solved pelvis and contact positions at node 228 with the requested shifts.
+Turn 11: The best replay remains turn 8 candidate 0000 at 31.81 mm penetration. Both turn 10 candidates passed KSO and TO but reached about 33 mm at node 228. This batch keeps braced() and varies nominal duration, acceleration cost and wrench cost. Compare worst penetration and its location across candidates.
+Recent actions and observations, oldest to newest
+bot'].pin_model
+d = m.createData()
+frames = [m.getFrameId(name) for name in ('right_sole', 'left_ee', 'right_ee', 'left_sole')]
+weights = {key:0.1 for key in ('time_scale_cost_W','object_state_cost_W','object_ctrl_cost_W','object_state_cost_We')}
+for clearance in (0.012, 0.025):
+    s = copy.deepcopy(base)
+    x = s['robot_xs']['robot']
+    old = base['robot_xs']['robot']
+    dt = np.asarray(s['t_scale']).ravel() * 0.09
+    offsets = np.zeros((len(x), m.nv))
+    for i in range(218, 241):
+        width = 11 if i <= 228 else 13
+        blend = np.cos(0.5*np.pi*(i-228)/width)**2
+        q0 = old[i,:m.nq].copy()
+        q = q0.copy()
+        pin.framesForwardKinematics(m,d,q)
+        targets = [d.oMf[f].copy() for f in frames]
+        shift = clearance*blend*np.array([-1.,0.,1.])
+        if i == 228:
+            print('pelvis',q0[:3], 'right foot',targets[0].translation,'left foot',targets[3].translation)
+        for it in range(12):
+            pin.framesForwardKinematics(m,d,q)
+            rows = []; rhs = []
+            for f, target in zip(frames,targets):
+                err = pin.log6(d.oMf[f].actInv(target)).vector
+                jac = pin.computeFrameJacobian(m,d,q,f,pin.LOCAL)
+                rows.append(jac); rhs.append(err)
+            # Keep the trunk orientation while moving the pelvis away from the table corner.
+            root = np.eye(6,m.nv)
+            desired = q0.copy(); desired[:3] += shift
+            rows.append(root); rhs.append(pin.difference(m,q,desired)[:6])
+            rows.append(0.018*np.eye(m.nv)); rhs.append(0.018*pin.difference(m,q,q0))
+            dv = np.linalg.lstsq(np.vstack(rows),np.concatenate(rhs),rcond=1e-7)[0]
+            q = pin.integrate(m,q,np.clip(dv,-0.05,0.05))
+            q[7:] = np.clip(q[7:],m.lowerPositionLimit[7:],m.upperPositionLimit[7:])
+            if max(abs(dv)) < 1e-6: break
+        x[i,:m.nq] = q
+        offsets[i] = pin.difference(m,q0,q)
+    t = np.r_[0.,np.cumsum(dt)]
+    vchange = np.gradient(offsets,t,axis=0)
+    x[:,m.nq:m.nq+m.nv] += vchange
+    acc = s['vdot_rob']['robot']
+    if acc.shape == (len(dt),m.nv): acc += np.diff(vchange,axis=0)/dt[:,None]
+    print('node 228 pelvis displacement',x[228,:3]-old[228,:3], 'max joint change',abs(offsets[:,6:]).max())
+    submit(p,kso=kin,to=s,seconds=1.8,weights=weights,iterations=260)
+Python exit 0 after 0.8s (124=timeout)
+pelvis [-0.36035842  0.26054459  0.84987836] right foot [-0.26248968 -0.27219566  0.73000002] left foot [-0.41663556  0.66321336  0.17124423]
+node 228 pelvis displacement [-0.00978517  0.00253972  0.0078465 ] max joint change 0.18250538045683884
+Queued 0000.json
+pelvis [-0.36035842  0.26054459  0.84987836] right foot [-0.26248968 -0.27219566  0.73000002] left foot [-0.41663556  0.66321336  0.17124423]
+node 228 pelvis displacement [-0.01929383  0.00552795  0.01656714] max joint change 0.3496171360881888
+Queued 0001.json
+
+
+Candidate 0000: {"accepted": false, "scene": "motiondisco.parkour_pick_place_2", "stage": "verification", "start_unix": 1797960053.1799824, "modes": 21, "discrete": true, "kso": {"passed": true, "max_violation": 0.00823058494071687, "seconds": 2.3233695050003007, "violations": []}, "to": {"status": 0, "fail_reason": "", "outer_iters": 84, "rescues": 0, "best_prim": 0.04984438293745086, "max_violation": 0.04864845691943742, "total_violation": 3.1405915026013487, "cost": 34.21951098833936, "build_s": 6.233952522277832, "solve_s": 322.50742387771606, "seconds": 328.8110138970078, "violations": [{"solver": "to", "mode": 15, "subject": "robot", "family": "dynamics", "value": 0.012613288366997643, "unit": "", "sign": 1.0, "other": "", "raw": "dynamics", "attempts": 1}], "passed": true}, "verification": {"scene": "motiondisco.parkour_pick_place_2", "path": "/ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/astra_faro/run-20261222T030005Z-1f0qCn/parkour_pick_place_2/turns/0009/0000/to_run.pkl", "modes": 21, "intervals": 420, "original_start": true, "initial_errors": {"robot": {"base_position_m": 0.0, "base_rotation_rad": 0.0, "joint_angle_max_rad": 0.0, "remaining_state_max": 0.0}, "white_box": {"position_m": 0.0, "rotation_rad": 0.0, "velocity_max": 0.0}}, "discrete_goal": true, "continuous_goal": {"mode": "hard", "met": true, "slack": 0.05, "excess": 0.0, "targets": {"white_box": {"excess": 0.0, "position_error": 0.0, "position_tolerance": 0.0}}}, "final_position_error_m": {"white_box": 4.247592093395635e-10}, "physical_pass": false, "physical_failures": ["penetration"], "worst_physical": {"dyn_force_ratio": 0.0007400647013761579, "power_excess_ratio": 1.4269664822563755e-06, "joint_pos_excess": 0.0, "joint_vel_excess_ratio": 0.0, "pull_force": 0.0, "friction_excess_ratio": 1.56878945211015e-05, "contact_gap": 6.749882748158242e-05, "contact_slip": 0.00011778810568002455, "penetration": 0.033005438376495944}, "physical_locations": {"penetration": ["node", 228, "table_short", "robot left_hip_roll_link"], "dyn_force_ratio": ["mode", 15, "interval", 313], "contact_gap": ["mode", 12, "left_ee", "table_short", "top"], "contact_slip": ["mode", 12, "left_ee", "table_short", "top"], "friction_excess_ratio": ["mode", 2, "left_ee", "white_box", "left", 0.0], "power_excess_ratio": ["mode", 4, "waist_roll_joint", 0.0]}}, "thresholds": {"dyn_force_ratio": 0.05, "power_excess_ratio": 0.05, "joint_pos_excess": 0.02, "joint_vel_excess_ratio": 0.05, "pull_force": 5.0, "friction_excess_ratio": 0.1, "contact_gap": 0.02, "contact_slip": 0.02, "penetration": 0.03}, "terminal": {"met": true, "targets": {"white_box": {"residual": [-4.237971085174763e-10, 2.8572657051760633e-11, 0.0], "tolerance": [0.0, 0.0, 0.0], "met": true}}, "solver_slack": 0.05}, "verification_s": 0.3255470330041135, "end_unix": 1797960384.977226, "stderr": "<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}
+Candidate 0001: {"accepted": false, "scene": "motiondisco.parkour_pick_place_2", "stage": "verification", "start_unix": 1797960385.9809995, "modes": 21, "discrete": true, "kso": {"passed": true, "max_violation": 0.00823058494071687, "seconds": 2.3256989939982304, "violations": []}, "to": {"status": 0, "fail_reason": "", "outer_iters": 93, "rescues": 0, "best_prim": 0.043198705494944534, "max_violation": 0.04234742769578759, "total_violation": 2.7264059708929245, "cost": 34.08363690250141, "build_s": 6.2045369148254395, "solve_s": 364.4872305393219, "seconds": 370.7623793560051, "violations": [], "passed": true}, "verification": {"scene": "motiondisco.parkour_pick_place_2", "path": "/ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/astra_faro/run-20261222T030005Z-1f0qCn/parkour_pick_place_2/turns/0009/0001/to_run.pkl", "modes": 21, "intervals": 420, "original_start": true, "initial_errors": {"robot": {"base_position_m": 0.0, "base_rotation_rad": 0.0, "joint_angle_max_rad": 0.0, "remaining_state_max": 0.0}, "white_box": {"position_m": 0.0, "rotation_rad": 0.0, "velocity_max": 0.0}}, "discrete_goal": true, "continuous_goal": {"mode": "hard", "met": true, "slack": 0.05, "excess": 0.0, "targets": {"white_box": {"excess": 0.0, "position_error": 0.0, "position_tolerance": 0.0}}}, "final_position_error_m": {"white_box": 1.390424022745715e-10}, "physical_pass": false, "physical_failures": ["penetration"], "worst_physical": {"dyn_force_ratio": 0.00043355967331100653, "power_excess_ratio": 6.3832538523911355e-06, "joint_pos_excess": 0.0, "joint_vel_excess_ratio": 0.0, "pull_force": 0.0, "friction_excess_ratio": 3.999350709754094e-05, "contact_gap": 5.662421326924072e-05, "contact_slip": 0.00010123982060013282, "penetration": 0.03275002665651722}, "physical_locations": {"penetration": ["node", 228, "table_short", "robot left_hip_roll_link"], "dyn_force_ratio": ["mode", 15, "interval", 313], "contact_gap": ["mode", 12, "left_ee", "table_short", "top"], "contact_slip": ["mode", 12, "left_ee", "table_short", "top"], "friction_excess_ratio": ["mode", 12, "left_sole", "table_short", "top", 0.0], "power_excess_ratio": ["mode", 11, "left_shoulder_pitch_joint", 0.0]}}, "thresholds": {"dyn_force_ratio": 0.05, "power_excess_ratio": 0.05, "joint_pos_excess": 0.02, "joint_vel_excess_ratio": 0.05, "pull_force": 5.0, "friction_excess_ratio": 0.1, "contact_gap": 0.02, "contact_slip": 0.02, "penetration": 0.03}, "terminal": {"met": true, "targets": {"white_box": {"residual": [-1.3904088991267827e-10, -6.485079600532741e-13, 0.0], "tolerance": [0.0, 0.0, 0.0], "met": true}}, "solver_slack": 0.05}, "verification_s": 0.32052514200040605, "end_unix": 1797960759.7183008, "stderr": "<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}
+
+Turn 10: Both local pelvis adjustments still produced about 33 mm of hip penetration. Shift the foot placements and handholds together during the climb so the hip has clearance throughout weight transfer. Test two setbacks from the turn 8 trajectory, which had the shallowest penetration.
+from lab import *
+from plans import braced
+import copy
+import numpy as np
+import pinocchio as pin
+
+p = braced()
+kin = previous(8, 0, 'ik')
+base = previous(8, 0, 'to')
+m = task.scene.robots['robot'].pin_model
+d = m.createData()
+weights = {k: 0.1 for k in ('time_scale_cost_W', 'object_state_cost_W', 'object_ctrl_cost_W', 'object_state_cost_We')}
+old = base['robot_xs']['robot']
+n = np.arange(len(old))
+def ramp(start, end):
+    z = np.clip((n-start)/(end-start), 0., 1.)
+    return z**3*(10.-15.*z+6.*z*z)
+
+# Move each contact to its new location while that limb is free. The first lift also sets the box farther back on the short table.
+box_profile = ramp(40,60) - ramp(310,375)
+profiles = {'right_sole': ramp(100,120)-ramp(320,340), 'left_sole': ramp(120,140)-ramp(340,360)}
+body = .5*(profiles['left_sole']+profiles['right_sole'])
+for h in ('left_ee','right_ee'):
+    profiles[h] = box_profile
+ids = {h:m.getFrameId(h) for h in profiles}
+time = np.r_[0., np.cumsum(0.09*np.asarray(base['t_scale']).ravel())]
+for setback in (.018, .034):
+    shift = np.array([-setback,0.,0.])
+    s = copy.deepcopy(base)
+    x = s['robot_xs']['robot']
+    offsets = np.zeros((len(x), m.nv))
+    for i in range(41,375):
+        q0 = old[i,:m.nq].copy()
+        nominal = q0.copy(); nominal[:3] += body[i]*shift
+        q = nominal.copy()
+        if any(abs(v[i]-body[i]) > 1e-8 for v in profiles.values()):
+            pin.framesForwardKinematics(m,d,q0)
+            targets = {h:d.oMf[f].copy() for h,f in ids.items()}
+            for h in targets:
+                targets[h].translation = targets[h].translation + profiles[h][i]*shift
+            for _ in range(8):
+                pin.framesForwardKinematics(m,d,q)
+                rows=[]; rhs=[]
+                for h,f in ids.items():
+                    rows.append(pin.computeFrameJacobian(m,d,q,f,pin.LOCAL)); rhs.append(pin.log6(d.oMf[f].actInv(targets[h])).vector.copy())
+                reg=np.full(m.nv,.015); reg[:6]=.15
+                rows.append(np.diag(reg)); rhs.append(reg*pin.difference(m,q,nominal))
+                dv=np.linalg.lstsq(np.vstack(rows),np.concatenate(rhs),rcond=1e-7)[0]
+                q=pin.integrate(m,q,np.clip(dv,-.04,.04))
+                q[7:]=np.clip(q[7:],m.lowerPositionLimit[7:],m.upperPositionLimit[7:])
+                if np.max(abs(dv)) < 1e-6: break
+        x[i,:m.nq]=q
+        offsets[i]=pin.difference(m,q0,q)
+    dv=np.gradient(offsets,time,axis=0)
+    x[:,m.nq:m.nq+m.nv] += dv
+    s['vdot_rob']['robot'] += np.diff(dv,axis=0)/np.diff(time)[:,None]
+    b = s['obj_xs']['white_box']; b[:,:3] += box_profile[:,None]*shift
+    bv=np.gradient(box_profile,time)[:,None]*shift
+    for i in range(len(b)):
+        bv[i]=pin.XYZQUATToSE3(b[i,:7]).rotation.T@bv[i]
+    b[:,7:10] += bv
+    s['obj_Vdots']['white_box'][:,:3] += np.diff(bv,axis=0)/np.diff(time)[:,None]
+    print('setback',setback,'seed pelvis at 228',x[228,:3], 'box on short table',b[228,:3],flush=True)
+    submit(p,kso=kin,to=s,seconds=1.8,weights=weights,iterations=240)
+for turn,candidate in ((8,0),(9,0),(9,1)):
+    q=previous(turn,candidate,'to')['robot_xs']['robot'][228,:m.nq]; pin.framesForwardKinematics(m,d,q)
+    print('prior solved positions',turn,candidate,'base',q[:3], {h:d.oMf[f].translation.round(4).tolist() for h,f in ids.items()})
+Python exit 0 after 1.2s (124=timeout)
+setback 0.018 seed pelvis at 228 [-0.37835842  0.26054459  0.84987836] box on short table [-0.13471376 -0.05528581  0.865     ]
+Queued 0000.json
+setback 0.034 seed pelvis at 228 [-0.39435842  0.26054459  0.84987836] box on short table [-0.15071376 -0.05528581  0.865     ]
+Queued 0001.json
+prior solved positions 8 0 base [-0.36035842  0.26054459  0.84987836] {'right_sole': [-0.2625, -0.2722, 0.73], 'left_sole': [-0.4166, 0.6632, 0.1712], 'left_ee': [-0.2799, 0.5977, 0.73], 'right_ee': [-0.2761, 0.1627, 0.73]}
+prior solved positions 9 0 base [-0.35575165  0.27723491  0.85366213] {'right_sole': [-0.262, -0.2625, 0.73], 'left_sole': [-0.4152, 0.7033, 0.1852], 'left_ee': [-0.277, 0.5737, 0.73], 'right_ee': [-0.2767, 0.1739, 0.73]}
+prior solved positions 9 1 base [-0.35600351  0.27698242  0.85341708] {'right_sole': [-0.2619, -0.2626, 0.73], 'left_sole': [-0.4163, 0.7125, 0.1933], 'left_ee': [-0.277, 0.5741, 0.73], 'right_ee': [-0.2767, 0.1739, 0.73]}
+
+
+Candidate 0000: {"accepted": false, "scene": "motiondisco.parkour_pick_place_2", "stage": "verification", "start_unix": 1797960797.7294707, "modes": 21, "discrete": true, "kso": {"passed": true, "max_violation": 0.00823058494071687, "seconds": 2.460967545004678, "violations": []}, "to": {"status": 0, "fail_reason": "", "outer_iters": 81, "rescues": 0, "best_prim": 0.043360555115491195, "max_violation": 0.042414533746679695, "total_violation": 2.7633963272525612, "cost": 34.00867454872508, "build_s": 6.237361669540405, "solve_s": 315.8451392650604, "seconds": 322.14824532599596, "violations": [], "passed": true}, "verification": {"scene": "motiondisco.parkour_pick_place_2", "path": "/ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/astra_faro/run-20261222T030005Z-1f0qCn/parkour_pick_place_2/turns/0010/0000/to_run.pkl", "modes": 21, "intervals": 420, "original_start": true, "initial_errors": {"robot": {"base_position_m": 0.0, "base_rotation_rad": 0.0, "joint_angle_max_rad": 0.0, "remaining_state_max": 0.0}, "white_box": {"position_m": 0.0, "rotation_rad": 0.0, "velocity_max": 0.0}}, "discrete_goal": true, "continuous_goal": {"mode": "hard", "met": true, "slack": 0.05, "excess": 0.0, "targets": {"white_box": {"excess": 0.0, "position_error": 0.0, "position_tolerance": 0.0}}}, "final_position_error_m": {"white_box": 1.6027925518118148e-10}, "physical_pass": false, "physical_failures": ["penetration"], "worst_physical": {"dyn_force_ratio": 0.0006275371861283408, "power_excess_ratio": 1.0589915851255682e-06, "joint_pos_excess": 0.0, "joint_vel_excess_ratio": 0.0, "pull_force": 0.0, "friction_excess_ratio": 6.552810019665473e-06, "contact_gap": 6.116655992405295e-05, "contact_slip": 0.00010738357241757924, "penetration": 0.03305014497448899}, "physical_locations": {"penetration": ["node", 228, "table_short", "robot left_hip_roll_link"], "dyn_force_ratio": ["mode", 2, "interval", 48], "contact_gap": ["mode", 12, "left_ee", "table_short", "top"], "contact_slip": ["mode", 12, "left_ee", "table_short", "top"], "power_excess_ratio": ["mode", 4, "waist_roll_joint", 0.0], "friction_excess_ratio": ["mode", 3, "left_ee", "white_box", "left", 0.0]}}, "thresholds": {"dyn_force_ratio": 0.05, "power_excess_ratio": 0.05, "joint_pos_excess": 0.02, "joint_vel_excess_ratio": 0.05, "pull_force": 5.0, "friction_excess_ratio": 0.1, "contact_gap": 0.02, "contact_slip": 0.02, "penetration": 0.03}, "terminal": {"met": true, "targets": {"white_box": {"residual": [-5.966749316854703e-11, -1.4875896578161496e-10, 0.0], "tolerance": [0.0, 0.0, 0.0], "met": true}}, "solver_slack": 0.05}, "verification_s": 0.3282385600032285, "end_unix": 1797961122.9906206, "stderr": "<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}
+Candidate 0001: {"accepted": false, "scene": "motiondisco.parkour_pick_place_2", "stage": "verification", "start_unix": 1797961124.0185006, "modes": 21, "discrete": true, "kso": {"passed": true, "max_violation": 0.00823058494071687, "seconds": 2.360002326007816, "violations": []}, "to": {"status": 0, "fail_reason": "", "outer_iters": 79, "rescues": 0, "best_prim": 0.04683828324492367, "max_violation": 0.04597903481507615, "total_violation": 2.6535240661720403, "cost": 33.95018810758269, "build_s": 6.243185758590698, "solve_s": 298.6599371433258, "seconds": 305.87688757499564, "violations": [{"solver": "to", "mode": 2, "subject": "robot", "family": "dynamics", "value": 0.01080435285191757, "unit": "", "sign": 1.0, "other": "", "raw": "dynamics", "attempts": 1}], "passed": true}, "verification": {"scene": "motiondisco.parkour_pick_place_2", "path": "/ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/astra_faro/run-20261222T030005Z-1f0qCn/parkour_pick_place_2/turns/0010/0001/to_run.pkl", "modes": 21, "intervals": 420, "original_start": true, "initial_errors": {"robot": {"base_position_m": 0.0, "base_rotation_rad": 0.0, "joint_angle_max_rad": 0.0, "remaining_state_max": 0.0}, "white_box": {"position_m": 0.0, "rotation_rad": 0.0, "velocity_max": 0.0}}, "discrete_goal": true, "continuous_goal": {"mode": "hard", "met": true, "slack": 0.05, "excess": 0.0, "targets": {"white_box": {"excess": 0.0, "position_error": 0.0, "position_tolerance": 0.0}}}, "final_position_error_m": {"white_box": 3.6794516418069133e-10}, "physical_pass": false, "physical_failures": ["penetration"], "worst_physical": {"dyn_force_ratio": 0.000737022633908216, "power_excess_ratio": 3.363926620636448e-07, "joint_pos_excess": 0.0, "joint_vel_excess_ratio": 0.0, "pull_force": 0.0, "friction_excess_ratio": 3.834082396731234e-06, "contact_gap": 4.988460018440222e-05, "contact_slip": 8.698347864149966e-05, "penetration": 0.0329527292673375}, "physical_locations": {"penetration": ["node", 228, "table_short", "robot left_hip_roll_link"], "dyn_force_ratio": ["mode", 2, "interval", 48], "contact_gap": ["mode", 12, "left_ee", "table_short", "top"], "contact_slip": ["mode", 12, "left_ee", "table_short", "top"], "friction_excess_ratio": ["mode", 3, "left_ee", "white_box", "left", 0.0], "power_excess_ratio": ["mode", 4, "waist_pitch_joint", 0.0]}}, "thresholds": {"dyn_force_ratio": 0.05, "power_excess_ratio": 0.05, "joint_pos_excess": 0.02, "joint_vel_excess_ratio": 0.05, "pull_force": 5.0, "friction_excess_ratio": 0.1, "contact_gap": 0.02, "contact_slip": 0.02, "penetration": 0.03}, "terminal": {"met": true, "targets": {"white_box": {"residual": [-3.533967563029705e-10, -1.0244206400934507e-10, 0.0], "tolerance": [0.0, 0.0, 0.0], "met": true}}, "solver_slack": 0.05}, "verification_s": 0.3242789799987804, "end_unix": 1797961432.9098766, "stderr": "<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}
+
+Turn 11: Changing the starting stance by 18 or 34 mm produced nearly identical solved hip penetration. Test whether the climb responds more to timing and motion costs. Start from turn 8, which missed clearance by 1.81 mm, and compare three candidates under independent replay.
+from lab import *
+from plans import braced
+import copy
+import numpy as np
+import pinocchio as pin
+from faro.cost.state_ctrl_cost import make_ocp_weights
+
+p = braced()
+kin = previous(8, 0, 'ik')
+base = previous(8, 0, 'to')
+m = task.scene.robots['robot'].pin_model
+old_dt = 0.09 * np.asarray(base['t_scale']).ravel()
+nodes = np.arange(len(old_dt)) + 0.5
+def ramp(t):
+    z = np.clip(t, 0., 1.)
+    return z*z*(3.-2.*z)
+climb = ramp((nodes-155)/30) * ramp((275-nodes)/30)
+for nominal, stretch, acc_weight, wrench_weight in [(2.4,1.35,1.,1.), (1.8,1.,0.22,2.5), (1.8,1.,4.,0.35)]:
+    s = copy.deepcopy(base)
+    dt = np.clip(old_dt*(1.+(stretch-1.)*climb), nominal/40, nominal/10)
+    speed = old_dt/dt
+    node_speed = np.r_[speed[0],(speed[1:]+speed[:-1])*0.5,speed[-1]]
+    s['t_scale'] = (dt/(nominal/20)).reshape(np.shape(s['t_scale']))
+    s['step_ts'] = dt.reshape(np.shape(s['step_ts']))
+    for x, nq, acc in [(s['robot_xs']['robot'],m.nq,s['vdot_rob']['robot']), (s['obj_xs']['white_box'],7,s['obj_Vdots']['white_box'])]:
+        vel = x[:,nq:nq+acc.shape[1]]
+        acc[:] = acc*speed[:,None]**2 + vel[:-1]*(np.diff(node_speed)/dt)[:,None]
+        vel *= node_speed[:,None]
+    weights = {k:0.1 for k in ('time_scale_cost_W','object_state_cost_W','object_ctrl_cost_W','object_state_cost_We')}
+    weights.update(acc_cost_W=acc_weight,wrench=wrench_weight)
+    print('nominal',nominal,'mode 11 seed duration',dt[220:240].sum(),'acceleration and wrench scales',acc_weight,wrench_weight,flush=True)
+    submit(p,kso=kin,to=s,seconds=nominal,weights=weights,iterations=220)
+print('Default TO weights',make_ocp_weights(task.scene.robots))
+d = m.createData()
+for turn,c in ((8,0),(10,0),(10,1)):
+    q = previous(turn,c,'to')['robot_xs']['robot'][228,:m.nq]
+    pin.framesForwardKinematics(m,d,q)
+    print(turn,c,'base',q[:3].round(5),'left hip roll',d.oMf[m.getFrameId('left_hip_roll_link')].translation.round(5))
+Python exit 0 after 0.7s (124=timeout)
+nominal 2.4 mode 11 seed duration 3.111299071053202 acceleration and wrench scales 1.0 1.0
+Queued 0000.json
+nominal 1.8 mode 11 seed duration 2.3135548497044813 acceleration and wrench scales 0.22 2.5
+Queued 0001.json
+nominal 1.8 mode 11 seed duration 2.3135548497044813 acceleration and wrench scales 4.0 0.35
+Queued 0002.json
+Default TO weights {'robots': {'robot': {'state_cost_W': array([0.001, 0.001, 0.001, 0.1  , 0.1  , 0.001, 0.1  , 0.1  , 0.1  ,
+       0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  ,
+       0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  ,
+       0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.1  , 0.01 ,
+       0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 ,
+       0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 ,
+       0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 ,
+       0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.001, 0.001,
+       0.001, 0.01 , 0.01 , 0.01 , 0.01 , 0.01 , 0.01 ]), 'acc_cost_W': array([0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001,
+       0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001,
+       0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001,
+       0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001]), 'wrench': array([0.0001, 0.0001, 0.0001, 0.0001, 0.0001, 0.0001]), 'state_cost_We': array([1.e-03, 1.e-03, 1.e-03, 1.e-01, 1.e-01, 1.e-03, 1.e+01, 1.e+01,
+       1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01,
+       1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01,
+       1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01, 1.e+01,
+       1.e+01, 1.e+01, 1.e+01, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00,
+       1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00,
+       1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00,
+       1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00,
+       1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e-01, 1.e-01,
+       1.e-01, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00, 1.e+00])}}, 'time_scale_cost_W': array([10.]), 'object_state_cost_W': array([0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01,
+       0.01]), 'object_ctrl_cost_W': array([0.01  , 0.01  , 0.01  , 0.01  , 0.01  , 0.01  , 0.0001, 0.0001,
+       0.0001, 0.0001, 0.0001, 0.0001]), 'object_state_cost_We': array([0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 1.  , 1.  , 1.  , 1.  , 1.  ,
+       1.  ])}
+8 0 base [-0.36036  0.26054  0.84988] left hip roll [-0.39996  0.24367  0.67893]
+10 0 base [-0.35581  0.2774   0.85367] left hip roll [-0.3984   0.27251  0.68275]
+10 1 base [-0.35603  0.27701  0.8535 ] left hip roll [-0.39872  0.27197  0.6826 ]
+
+
+Candidate 0000: {"accepted": false, "scene": "motiondisco.parkour_pick_place_2", "stage": "verification", "start_unix": 1797961456.7787428, "modes": 21, "discrete": true, "kso": {"passed": true, "max_violation": 0.00823058494071687, "seconds": 2.3229769809986465, "violations": []}, "to": {"status": 0, "fail_reason": "", "outer_iters": 77, "rescues": 0, "best_prim": 0.039662302875797195, "max_violation": 0.039662302875797195, "total_violation": 4.6797172873819495, "cost": 19.856352323981344, "build_s": 6.25102424621582, "solve_s": 296.4878509044647, "seconds": 302.8050786929962, "violations": [{"solver": "to", "mode": 13, "subject": "robot", "family": "dynamics", "value": 0.020410163978679677, "unit": "", "sign": 1.0, "other": "", "raw": "dynamics", "attempts": 1}, {"solver": "to", "mode": 2, "subject": "robot", "family": "dynamics", "value": 0.018530752821282814, "unit": "", "sign": 1.0, "other": "", "raw": "dynamics", "attempts": 1}, {"solver": "to", "mode": 6, "subject": "robot", "family": "dynamics", "value": 0.017160138726607155, "unit": "", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_4d6f6d656e74756d5f636f6e737472", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "robot", "family": "dynamics", "value": 0.01690179178595945, "unit": "", "sign": 1.0, "other": "", "raw": "dynamics", "attempts": 1}, {"solver": "to", "mode": 4, "subject": "robot", "family": "dynamics", "value": 0.010413302852521289, "unit": "", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_4d6f6d656e74756d5f636f6e737472", "attempts": 1}], "passed": true}, "verification": {"scene": "motiondisco.parkour_pick_place_2", "path": "/ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/astra_faro/run-20261222T030005Z-1f0qCn/parkour_pick_place_2/turns/0011/0000/to_run.pkl", "modes": 21, "intervals": 420, "original_start": true, "initial_errors": {"robot": {"base_position_m": 0.0, "base_rotation_rad": 0.0, "joint_angle_max_rad": 0.0, "remaining_state_max": 0.0}, "white_box": {"position_m": 0.0, "rotation_rad": 0.0, "velocity_max": 0.0}}, "discrete_goal": true, "continuous_goal": {"mode": "hard", "met": true, "slack": 0.05, "excess": 0.0, "targets": {"white_box": {"excess": 0.0, "position_error": 0.0, "position_tolerance": 0.0}}}, "final_position_error_m": {"white_box": 7.040467732598841e-10}, "physical_pass": false, "physical_failures": ["penetration"], "worst_physical": {"dyn_force_ratio": 0.0010297559701750389, "power_excess_ratio": 0.0, "joint_pos_excess": 0.0, "joint_vel_excess_ratio": 0.0, "pull_force": 0.0, "friction_excess_ratio": 7.993936172568675e-06, "contact_gap": 2.2113001353546435e-05, "contact_slip": 0.00030754969382012224, "penetration": 0.030664848596279604}, "physical_locations": {"penetration": ["node", 221, "table_short", "robot left_hip_yaw_link"], "dyn_force_ratio": ["mode", 13, "interval", 267], "contact_gap": ["mode", 2, "left_sole", "floor", "surface"], "contact_slip": ["mode", 12, "left_ee", "table_short", "top"], "friction_excess_ratio": ["mode", 3, "right_ee", "white_box", "right", 0.0]}}, "thresholds": {"dyn_force_ratio": 0.05, "power_excess_ratio": 0.05, "joint_pos_excess": 0.02, "joint_vel_excess_ratio": 0.05, "pull_force": 5.0, "friction_excess_ratio": 0.1, "contact_gap": 0.02, "contact_slip": 0.02, "penetration": 0.03}, "terminal": {"met": true, "targets": {"white_box": {"residual": [6.596114765500261e-10, 2.461596208583955e-10, 0.0], "tolerance": [0.0, 0.0, 0.0], "met": true}}, "solver_slack": 0.05}, "verification_s": 0.32031945801281836, "end_unix": 1797961762.5609968, "stderr": "<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}
+Candidate 0001: {"accepted": false, "scene": "motiondisco.parkour_pick_place_2", "stage": "verification", "start_unix": 1797961763.6516836, "modes": 21, "discrete": true, "kso": {"passed": true, "max_violation": 0.00823058494071687, "seconds": 132.7907841349952, "violations": []}, "to": {"status": 0, "fail_reason": "", "outer_iters": 210, "rescues": 0, "best_prim": 0.04806028511717386, "max_violation": 0.04806028511717386, "total_violation": 6.512533435547772, "cost": 85.15818714483889, "build_s": 6.238583326339722, "solve_s": 811.8921420574188, "seconds": 818.184239588998, "violations": [{"solver": "to", "mode": 13, "subject": "robot", "family": "dynamics", "value": 0.037257449318272205, "unit": "", "sign": 1.0, "other": "", "raw": "dynamics", "attempts": 1}, {"solver": "to", "mode": 9, "subject": "robot", "family": "dynamics", "value": 0.028741894254447873, "unit": "", "sign": 1.0, "other": "", "raw": "dynamics", "attempts": 1}, {"solver": "to", "mode": 3, "subject": "robot", "family": "dynamics", "value": 0.0223851282883206, "unit": "", "sign": 1.0, "other": "", "raw": "dynamics", "attempts": 1}, {"solver": "to", "mode": 19, "subject": "robot", "family": "dynamics", "value": 0.014296496284284074, "unit": "", "sign": 1.0, "other": "", "raw": "dynamics", "attempts": 1}, {"solver": "to", "mode": 3, "subject": "robot", "family": "dynamics", "value": 0.013102037767183626, "unit": "", "sign": 1.0, "other": "", "raw": "dynamics", "attempts": 1}, {"solver": "to", "mode": 19, "subject": "robot", "family": "dynamics", "value": 0.010802857518718257, "unit": "", "sign": 1.0, "other": "", "raw": "dynamics", "attempts": 1}, {"solver": "to", "mode": 3, "subject": "robot", "family": "dynamics", "value": 0.01006943809742603, "unit": "", "sign": 1.0, "other": "", "raw": "dynamics", "attempts": 1}], "passed": true}, "verification": {"scene": "motiondisco.parkour_pick_place_2", "path": "/ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/astra_faro/run-20261222T030005Z-1f0qCn/parkour_pick_place_2/turns/0011/0001/to_run.pkl", "modes": 21, "intervals": 420, "original_start": true, "initial_errors": {"robot": {"base_position_m": 0.0, "base_rotation_rad": 0.0, "joint_angle_max_rad": 0.0, "remaining_state_max": 0.0}, "white_box": {"position_m": 0.0, "rotation_rad": 0.0, "velocity_max": 0.0}}, "discrete_goal": true, "continuous_goal": {"mode": "hard", "met": true, "slack": 0.05, "excess": 0.0, "targets": {"white_box": {"excess": 0.0, "position_error": 0.0, "position_tolerance": 0.0}}}, "final_position_error_m": {"white_box": 6.670705127026496e-09}, "physical_pass": false, "physical_failures": ["penetration"], "worst_physical": {"dyn_force_ratio": 0.002519873122701405, "power_excess_ratio": 2.1695513263892964e-05, "joint_pos_excess": 0.0, "joint_vel_excess_ratio": 0.0, "pull_force": 0.0, "friction_excess_ratio": 5.644716923447348e-05, "contact_gap": 9.852041728719563e-05, "contact_slip": 4.920983098515084e-05, "penetration": 0.03462945024771347}, "physical_locations": {"penetration": ["node", 221, "table_short", "robot left_hip_roll_link"], "dyn_force_ratio": ["mode", 13, "interval", 278], "contact_gap": ["mode", 20, "left_sole", "table_short", "top"], "contact_slip": ["mode", 19, "right_sole", "table_short", "top"], "power_excess_ratio": ["mode", 4, "waist_pitch_joint", 0.0], "friction_excess_ratio": ["mode", 19, "left_ee", "white_box", "left", 0.0]}}, "thresholds": {"dyn_force_ratio": 0.05, "power_excess_ratio": 0.05, "joint_pos_excess": 0.02, "joint_vel_excess_ratio": 0.05, "pull_force": 5.0, "friction_excess_ratio": 0.1, "contact_gap": 0.02, "contact_slip": 0.02, "penetration": 0.03}, "terminal": {"met": true, "targets": {"white_box": {"residual": [-6.616824643757013e-09, 8.461315060364159e-10, 0.0], "tolerance": [0.0, 0.0, 0.0], "met": true}}, "solver_slack": 0.05}, "verification_s": 0.3245888639939949, "end_unix": 1797962715.2879643, "stderr": "<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}
+Candidate 0002: {"accepted": false, "scene": "motiondisco.parkour_pick_place_2", "stage": "verification", "start_unix": 1797962716.3243136, "modes": 21, "discrete": true, "kso": {"passed": true, "max_violation": 0.00823058494071687, "seconds": 2.2939480540080694, "violations": []}, "to": {"status": 0, "fail_reason": "", "outer_iters": 74, "rescues": 0, "best_prim": 0.04634096472611304, "max_violation": 0.04634096472611304, "total_violation": 7.106464441156937, "cost": 20.374872579328315, "build_s": 6.325242519378662, "solve_s": 289.263219833374, "seconds": 295.68430877500214, "violations": [], "passed": true}, "verification": {"scene": "motiondisco.parkour_pick_place_2", "path": "/ceph/hpc/data/d2026d03-122-users/eudianyu/Zhengying/motiondisco/results/astra_faro/run-20261222T030005Z-1f0qCn/parkour_pick_place_2/turns/0011/0002/to_run.pkl", "modes": 21, "intervals": 420, "original_start": true, "initial_errors": {"robot": {"base_position_m": 0.0, "base_rotation_rad": 0.0, "joint_angle_max_rad": 0.0, "remaining_state_max": 0.0}, "white_box": {"position_m": 0.0, "rotation_rad": 0.0, "velocity_max": 0.0}}, "discrete_goal": true, "continuous_goal": {"mode": "hard", "met": true, "slack": 0.05, "excess": 0.0, "targets": {"white_box": {"excess": 0.0, "position_error": 0.0, "position_tolerance": 0.0}}}, "final_position_error_m": {"white_box": 4.014719958632862e-09}, "physical_pass": false, "physical_failures": ["penetration"], "worst_physical": {"dyn_force_ratio": 0.00013116978715703537, "power_excess_ratio": 3.620448989522629e-05, "joint_pos_excess": 0.0, "joint_vel_excess_ratio": 0.0, "pull_force": 0.0, "friction_excess_ratio": 1.4785274172779926e-06, "contact_gap": 8.140782231547128e-05, "contact_slip": 0.00015990572972714534, "penetration": 0.030596925340262315}, "physical_locations": {"penetration": ["node", 228, "table_short", "robot left_hip_roll_link"], "dyn_force_ratio": ["mode", 16, "interval", 326], "contact_gap": ["mode", 14, "right_sole", "table_short", "top"], "contact_slip": ["mode", 13, "right_sole", "table_short", "top"], "friction_excess_ratio": ["mode", 3, "right_ee", "white_box", "right", 0.0], "power_excess_ratio": ["mode", 4, "waist_roll_joint", 0.0]}}, "thresholds": {"dyn_force_ratio": 0.05, "power_excess_ratio": 0.05, "joint_pos_excess": 0.02, "joint_vel_excess_ratio": 0.05, "pull_force": 5.0, "friction_excess_ratio": 0.1, "contact_gap": 0.02, "contact_slip": 0.02, "penetration": 0.03}, "terminal": {"met": true, "targets": {"white_box": {"residual": [-3.976974194408456e-09, 5.492290990600052e-10, 0.0], "tolerance": [0.0, 0.0, 0.0], "met": true}}, "solver_slack": 0.05}, "verification_s": 0.3405504559923429, "end_unix": 1797963015.019528, "stderr": "<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}

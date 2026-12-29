@@ -1,0 +1,5 @@
+{
+  "strategy": "Use a two-handed side grasp and pull the box toward the open front before lifting it. Test a floor-slide phase alongside a direct carry so the independent solves can show which transition needs a better seed.",
+  "note": "The tabletop starts at x=0.65. With the box level, its center needs to pass x=0.5175 to clear the front edge during the lift. The target center is (1, 0, 0.8665).",
+  "code": "from lab import *\nimport inspect\nprint(inspect.getsource(walk), inspect.getsource(append_mode), inspect.getsource(submit))\nfor sliding in [True, False]:\n    p=get_initial_mode()\n    walk(p,2)\n    append_mode(p,left_ee=(27,1),right_ee=(29,1))\n    if sliding:\n        append_mode(p,white_box=(6,1,2))\n    append_mode(p,white_box=())\n    append_mode(p)\n    append_mode(p,white_box=(6,2,1))\n    submit(p)\nprint('submitted')"
+}

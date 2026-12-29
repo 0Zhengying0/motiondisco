@@ -1,0 +1,78 @@
+def append_mode(plan: Dict[str, List[Tuple]], **channel_updates) -> None:
+    """
+    Append exactly one new mode to ``plan``. Any channel not mentioned
+    in ``channel_updates`` keeps its previous value (inheritance), so
+    grasps and object-carry states persist automatically.
+
+    Mutates ``plan`` in place. ``plan`` must already contain at least
+    one mode (start from ``get_initial_mode()``). Updates that name a
+    channel not present in ``plan`` raise ``ValueError``.
+    """
+    if not plan or not next(iter(plan.values()), None):
+        raise ValueError(
+            "plan must contain the initial mode before append_mode "
+            "(seed it with get_initial_mode())"
+        )
+    unknown = set(channel_updates) - set(plan)
+    if unknown:
+        raise ValueError(
+            f"append_mode got unknown channel(s): {sorted(unknown)}; "
+            f"known channels: {sorted(plan)}"
+        )
+    for ch, seq in plan.items():
+        seq.append(channel_updates.get(ch, seq[-1]))
+
+def submit(plan, *, kso=None, to=None, warm="pose", seconds=1., presolve=None,
+           iterations=300, hard_to=True, weights=None):
+    """Queue for independent solution & certification after this action.
+    kso/to are optional FARO get_results() dicts for initialisation only.
+    """
+    folder = Path(os.environ["ASTRA_OUTBOX"])
+    path = folder / f"{len(list(folder.glob('*.json'))):04d}.json"
+    # Keep only numeric state/control blocks, excluding solver-specific keys.
+    states = ("robot_xs", "obj_xs")
+    controls = ("vdot_rob", "rob_Ws", "obj_Vdots", "obj_Ws", "t_scale")
+    if kso is not None:
+        kso = {key: kso.get(key, {}) for key in states}
+    if to is not None:
+        to = {key: to.get(key, {}) for key in states+controls}
+    req = dict(plan=plan, kso=kso, to=to, warm=warm, seconds=seconds,
+               presolve=presolve, iterations=iterations, hard_to=hard_to, weights=weights)
+    path.write_text(json.dumps(req, default=encode, allow_nan=False))
+    print("Queued", path.name, flush=True)
+
+Queued 0000.json
+Queued 0001.json
+<class '_task_loader.TaskContext'> TaskContext(scene=Scene(name='motiondisco.box_stacking', robots=mappingproxy({'robot': RobotConfig(name='g1', pin_model=Nb joints = 31 (nq=36,nv=35)
+  Joint 0 universe: parent=0
+  Joint 1 floating_base_joint: parent=0
+  Joint 2 left_hip_pitch_joint: parent=1
+  Joint 3 left_hip_roll_joint: parent=2
+  Joint 4 left_hip_yaw_joint: parent=3
+  Joint 5 left_knee_joint: parent=4
+  Joint 6 left_ankle_pitch_joint: parent=5
+  Joint 7 left_ankle_roll_joint: parent=6
+  Joint 8 right_hip_pitch_joint: parent=1
+  Joint 9 right_hip_roll_joint: parent=8
+  Joint 10 right_hip_yaw_joint: parent=9
+  Joint 11 right_knee_joint: parent=10
+  Joint 12 right_ankle_pitch_joint: parent=11
+  Joint 13 right_ankle_roll_joint: parent=12
+  Joint 14 waist_yaw_joint: parent=1
+  Joint 15 waist_roll_joint: parent=14
+  Joint 16 waist_pitch_joint: parent=15
+  Joint 17 left_shoulder_pitch_joint: parent=16
+  Joint 18 left_shoulder_roll_joint: parent=17
+  Joint 19 left_shoulder_yaw_joint: parent=18
+  Joint 20 left_elbow_joint: parent=19
+  Joint 21 left_wrist_roll_joint: parent=20
+  Joint 22 left_wrist_pitch_joint: parent=21
+  Joint 23 left_wrist_yaw_joint: parent=22
+  Joint 24 right_shoulder_pitch_joint: parent=16
+  Joint 25 right_shoulder_roll_joint: parent=24
+  Joint 26 right_shoulder_yaw_joint: parent=25
+  Joint 27 right_elbow_joint: parent=26
+  Joint 28 right_wrist_roll_joint: parent=27
+  Joint 29 right_wrist_pitch_joint: parent=28
+  Joint 30 right_wrist_yaw_joint: parent=29
+, mj_spec=<mujoco._specs.MjSpec object at 0x7f759ff996f0>, actuator_limits={'left_hip_pitch_joint': ActuatorLimits(torque=88, velocity=32), 'left_hip_roll_joint': ActuatorLimits(torque=139, velocity=20), 'left_hip_yaw_joint': ActuatorLimits(torque=88, velocity=32), 'left_knee_joint': ActuatorLimits(torque=139, velocity=20), 'left_ankle_pitch_joint': ActuatorLimits(torque=50, velocity=30), 'left_ankle_roll_joint': ActuatorLimits(torque=50, velocity=30), 'right_hip_pitch_joint': ActuatorLimits(torque=88, velocity=32), 'right_hip_roll_joint': ActuatorLimits(torque=139, velocity=20), 'right_hip_yaw_joint': ActuatorLimits(torque=88, velocity=32), 'right_knee_joint': ActuatorLimits(torque=139, velocity=20), 'right_ankle_pitch_joint': ActuatorLimits(torque=50, velocity=30), 'right_ankle_roll_joint': ActuatorLimits(torque=50, velocity=30), 'waist_yaw_joint': ActuatorLimits(torque=88, velocity=32), 'waist_roll_joint': ActuatorLimits(torque=50, velocity=30), 'waist_pitch_joint': ActuatorLimits(torque=50, velocity=30), 'left_shoulder_p

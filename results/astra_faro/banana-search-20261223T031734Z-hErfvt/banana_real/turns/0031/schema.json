@@ -1,0 +1,48 @@
+{
+  "type": "object",
+  "properties": {
+    "strategy": {
+      "type": "string"
+    },
+    "note": {
+      "type": "string"
+    },
+    "plans": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "modes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "warm": {
+            "type": "string",
+            "enum": [
+              "pose",
+              "velocities",
+              "contacts"
+            ]
+          },
+          "seconds": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "modes",
+          "warm",
+          "seconds"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "strategy",
+    "note",
+    "plans"
+  ],
+  "additionalProperties": false
+}

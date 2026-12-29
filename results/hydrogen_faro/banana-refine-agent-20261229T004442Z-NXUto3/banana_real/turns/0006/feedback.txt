@@ -1,0 +1,158 @@
+Python exit 0 after 2173.4s (124=timeout)
+l:
+  [to_eval]     def effective_max_violation(self) -> float:
+  [to_eval] def to_mode(task: TaskContext) -> str:
+  [to_eval]     return task.terminal_goal.to if task.terminal_goal is not None else "off"
+  [to_eval] def goal_check(task: Any, results: Mapping[str, Any], slack: Optional[float] = None,
+  [to_eval]     goal = getattr(task, "terminal_goal", None)
+  [to_eval] def scale_weights(weights: Dict[str, Any], scale: Mapping[str, float]) -> Dict[str, Any]:
+  [to_eval]     """Multiply named cost-weight entries in place and return *weights*.
+  [to_eval]     A key may name a shared top-level entry (object / time weights) or a
+  [to_eval]     per-robot entry under ``weights["robots"][robot_id]`` (e.g.
+  [to_eval]         if key in weights and key != "robots":
+  [to_eval]             weights[key] = weights[key] * factor
+  [to_eval]         for robot_weights in weights.get("robots", {}).values():
+  [to_eval]             if key in robot_weights:
+  [to_eval]                 robot_weights[key] = robot_weights[key] * factor
+  [to_eval]             raise KeyError(f"unknown TO cost weight {key!r}")
+  [to_eval]     return weights
+  [to_eval] def _goal_suffix(task: TaskContext) -> str:
+  [to_eval]     mode = getattr(task.terminal_goal, "to", "off") if task.terminal_goal is not None else "off"
+  [to_eval] def codegen_name(task: TaskContext, name_suffix: str = "") -> Tuple[str, str]:
+  [to_eval] def _seed_codegen(base: str, rest: str, root: str = MOTO_GEN) -> Optional[str]:
+  [to_eval] def solve_to(
+  [to_eval]     time_per_mode: float = TIME_PER_MODE,
+  [to_eval]     weight_scale: Optional[Mapping[str, float]] = None,
+  [to_eval]     event("to_config", nodes_per_mode=nodes_per_mode, time_per_mode=time_per_mode,
+  [to_eval]           warm_start=TO_WARM_START, presolve=TO_PRESOLVE, rescue_iters=TO_RESCUE_ITERS,
+  [to_eval]           polish_presolve=TO_SEGMENT_POLISH_PRESOLVE)
+  [to_eval]                                           time_per_mode=time_per_mode, weight_scale=weight_scale,
+  [to_eval]                                                    time_per_mode=time_per_mode, weight_scale=weight_scale,
+  [to_eval]                                     time_per_mode=time_per_mode, weight_scale=weight_scale,
+  [to_eval]             prob = _build_problem(task, plan, nodes_per_mode=nodes_per_mode, time_per_mode=time_per_mode,
+  [to_eval]                                   weight_scale=weight_scale, presolve=0)
+  [to_eval]     prob = _build_problem(task, plan, nodes_per_mode=nodes_per_mode, time_per_mode=time_per_mode,
+  [to_eval]                           weight_scale=weight_scale)
+  [to_eval]     time_per_mode: float
+  [to_eval] def _build_problem(task: TaskContext, plan: Dict[str, List[Tuple]], *, nodes_per_mode: int,
+  [to_eval]                    time_per_mode: float, weight_scale: Optional[Mapping[str, float]] = None,
+  [to_eval]                    name_suffix: str = "", presolve: Optional[int] = None,
+  [to_eval]                    weight_fn: Optional[Callable[[Dict[str, Any]], Any]] = None) -> _Problem:
+  [to_eval]     from faro.cost.state_ctrl_cost import make_ocp_weights
+  [to_eval]     if presolve is None and TO_PRESOLVE:
+  [to_eval]         presolve = int(TO_PRESOLVE)
+  [to_eval]         terminal_goal=task.terminal_goal,
+  [to_eval]             time_per_mode=time_per_mode,
+  [to_eval]             **({"presolve_max_iters": int(presolve)} if presolve is not None else {}),
+  [to_eval]     weights = make_ocp_weights(task.scene.robots)
+  [to_eval]     if weight_scale:
+  [to_eval]         scale_weights(weights, weight_scale)
+  [to_eval]     if weight_fn is not None:   # in-place edits beyond whole-entry scales (to_static.rest_weights)
+  [to_eval]         weight_fn(weights)
+  [to_eval]     to_task.set_fixed_params(n_nodes=num_nodes, weights=weights)
+  [to_eval]                     time_per_mode, build_time_s=time.time() - t0)
+  [to_eval] def _set_warm_start(prob: _Problem, x0: Dict[str, Any], u0: Dict[str, Any]) -> None:
+  [to_eval]     """Install a guess on both SQPs (the presolve one only exists when
+  [to_eval]     presolve iterations > 0); node 0 becomes the fixed initial state."""
+  [to_eval]         to_task.moto_wrap.set_warm_start(to_task.sqp, x0, u0)
+  [to_eval]     to_task.moto_wrap.set_warm_start(to_task.sqp_coll, x0, u0)
+  [to_eval] def _solve_problem(prob: _Problem, *, kso_results: Optional[Mapping[str, Any]] = None,
+  [to_eval]         _set_warm_start(prob, *guess)
+  [to_eval]         import to_warm_start
+  [to_eval]         x0, u0 = to_warm_start.build_guess(to_task, kso_results, prob.plan, prob.num_modes,
+  [to_eval]         _set_warm_start(prob, x0, u0)
+  [to_eval]         _set_warm_start(prob, x0, u0)
+  [to_eval] def _finalize(prob: _Problem, solved: _Solved) -> ToSolve:
+  [to_eval] def _segment_task(task: TaskContext, start: Any, goal: Any) -> TaskContext:
+  [to_eval]     through node 0 of the warm start)."""
+  [to_eval]     seg.terminal_goal = goal
+  [to_eval] def _segment_goal(task: TaskContext, kso_results: Optional[Mapping[str, Any]], cut: int) -> Tuple[Any, str]:
+  [to_eval] def _slice_kso(kso_results: Optional[Mapping[str, Any]], a: int, b: int) -> Optional[Dict[str, Any]]:
+  [to_eval] def _set_reference(prob: _Problem, resolved: Any) -> None:
+  [to_eval] def _step_repair(task: TaskContext, plan: Dict[str, List[Tuple]], a: int, e: int,
+  [to_eval] def _shift_report(report: Optional[Mapping[str, Any]], a: int, nodes_per_mode: int) -> Optional[Dict[str, Any]]:
+  [to_eval] def _resplit(bounds: List[int], a: int, before: int, added: int, plan: Dict[str, List[Tuple]]) -> List[int]:
+  [to_eval] def _cache_settings(task: TaskContext, nodes_per_mode: int, time_per_mode: float,
+  [to_eval]                     weight_scale: Optional[Mapping[str, float]]) -> Dict[str, Any]:
+  [to_eval]             "goal_to": to_mode(task), "npm": int(nodes_per_mode), "tpm": float(time_per_mode),
+  [to_eval]             "weights": dict(weight_scale or {}), "lookahead": TO_SEGMENT_LOOKAHEAD, "max_iters": TO_MAX_NLP_ITERS,
+  [to_eval]             "presolve": TO_PRESOLVE, "stall": TO_STALL_ITERS, "ref": TO_SEGMENT_REF, "goal": TO_SEGMENT_GOAL,
+  [to_eval]             "physical": TO_PHYSICAL_CHECK, "warm": TO_WARM_START, "n_job": TO_N_JOB,
+  [to_eval] def _task_loader_goal() -> Any:
+  [to_eval] def _task_loader_margin() -> Any:
+  [to_eval] def _window_kso(seg_task: TaskContext, window: Dict[str, List[Tuple]], attempts: int
+  [to_eval] def _window_kso_results(seg_task: TaskContext, window: Dict[str, List[Tuple]], attempts: int
+  [to_eval] def _route_seeded(seg_task: TaskContext, window: Dict[str, List[Tuple]], start: Any, *, nodes_per_mode: int,
+  [to_eval]                   time_per_mode: float, weight_scale: Optional[Mapping[str, float]], name_suffix: str,
+  [to_eval]         prob = _build_problem(seg_task, window, nodes_per_mode=nodes_per_mode, time_per_mode=time_per_mode,
+  [to_eval]                               weight_scale=weight_scale, name_suffix=name_suffix)
+  [to_eval] def _origin_of(origin: Sequence[Optional[int]], mode: int) -> Optional[int]:
+  [to_eval] def _solve_segmented(task: TaskContext, plan: Dict[str, List[Tuple]], bounds: List[int], *,
+  [to_eval]                      nodes_per_mode: int, time_per_mode: float,
+  [to_eval]                      weight_scale: Optional[Mapping[str, float]],
+  [to_eval]     def outcome(w: Tuple[int, int, int]) -> ts.SegmentOutcome:
+  [to_eval]     settings = _cache_settings(task, npm, time_per_mode, weight_scale) if cache is not None else {}
+  [to_eval]         goal, kind = (task.terminal_goal, "task") if last else _segment_goal(task, kso_results, e)
+  [to_eval]                               time_per_mode=time_per_mode, weight_scale=weight_scale,
+  [to_eval]                                                  time_per_mode=time_per_mode, weight_scale=weight_scale,
+  [to_eval]                                       time_per_mode=time_per_mode, weight_scale=weight_scale,
+  [to_eval]             # and the next one's presolve was infeasible at once).
+  [to_eval]             stitched = ts.pad_hold(stitched, n * npm, time_per_mode / npm)
+  [to_eval]                                    list(cfg.patch_ees), cfg.nv, n * npm, time_per_mode / npm, rid)
+  [to_eval]     jerk = ts.jerk_cost(stitched["vdot_rob"], time_per_mode / npm)
+  [to_eval]         out = _polish(task, plan, out, nodes_per_mode=npm, time_per_mode=time_per_mode,
+  [to_eval]                       weight_scale=weight_scale)
+  [to_eval] def _polish(task: TaskContext, plan: Dict[str, List[Tuple]], stitched: ToSolve, *, nodes_per_mode: int,
+  [to_eval]             time_per_mode: float, weight_scale: Optional[Mapping[str, float]]) -> ToSolve:
+  [to_eval]     """Full-horizon solve warm-started from the stitched trajectory; kept
+  [to_eval]         prob = _build_problem(task, plan, nodes_per_mode=nodes_per_mode, time_per_mode=time_per_mode,
+  [to_eval]                               weight_scale=weight_scale, presolve=TO_SEGMENT_POLISH_PRESOLVE)
+  [to_eval]         x0, u0 = ts.warm_start_dicts(stitched.results)
+  [to_eval] def _with_torques(to_task: Any, results: Dict[str, Any]) -> Dict[str, Any]:
+  [to_eval] def _physical_choice(task: TaskContext, plan: Dict[str, List[Tuple]], final: Dict[str, Any],
+  [to_eval]     final iterate is the solver's wreck — after a presolve failure the
+  [to_eval] def _violation_rows(to_task: Any) -> List[Dict[str, Any]]:
+  [to_eval] def _translate_rows(rows: List[Dict[str, Any]], task: TaskContext, plan: Dict[str, List[Tuple]],
+
+=== 3. BEST_RUN PER-MODE STATS ===
+
+=== 4. EXACT FARO CONSTRAINTS ON best_run.pkl ===
+
+=== 5. QUEUING TARGETED WARM-STARTED SUBMISSIONS ===
+Queued 0000.json
+Submitted v_1.5s_soft: warm=velocities sec=1.5 pre=0 it=900 hard_to=False
+Queued 0001.json
+Submitted c_1.5s_hard: warm=contacts sec=1.5 pre=0 it=900 hard_to=True
+Queued 0002.json
+Submitted v_2.0s_soft: warm=velocities sec=2.0 pre=0 it=900 hard_to=False
+Queued 0003.json
+Submitted p_1.5s_p15: warm=pose sec=1.5 pre=15 it=900 hard_to=False
+
+Traceback (most recent call last):
+  File "/action.py", line 61, in <module>
+    torq = np.asarray(best_res["torques"], dtype=float)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: float() argument must be a string or a real number, not 'dict'
+<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.
+Traceback (most recent call last):
+  File "/action.py", line 84, in <module>
+    prob = to_eval._build_problem(lab.hard, plan, nodes_per_mode=20, time_per_mode=1.0, presolve=0)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/scratch/slurm/54893398/free-faro.a18KDJ/src/shinka/performance.py", line 114, in measured
+    return fn(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^
+  File "/scratch/slurm/54893398/free-faro.a18KDJ/src/examples/loco_manipulation/to_eval.py", line 535, in _build_problem
+    to_task.update_mode_oh_via_tup(faro_plan)
+  File "/scratch/slurm/54893398/free-faro.a18KDJ/src/submodules/faro/src/faro/tasks/to_task.py", line 73, in update_mode_oh_via_tup
+    traj_params = encode_contact_schedule_from_tuples(
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/scratch/slurm/54893398/free-faro.a18KDJ/src/submodules/faro/src/faro/utils/contact_type.py", line 164, in encode_contact_schedule_from_tuples
+    _parse_ee_tuple_strict(value, context=f"{key}[mode={i}]")
+  File "/scratch/slurm/54893398/free-faro.a18KDJ/src/submodules/faro/src/faro/utils/contact_type.py", line 116, in _parse_ee_tuple_strict
+    raise TypeError(f"{context}: expected () or (env_id,type), got {item}")
+TypeError: ('ee', 'robot', 'left_sole')[mode=0]: expected () or (env_id,type), got [1, 1]
+
+Candidate 0000: {"accepted": false, "scene": "motiondisco.banana_real", "stage": "TO", "start_unix": 1798508188.2166355, "modes": 14, "discrete": true, "kso": {"passed": true, "max_violation": 0.009191023800985758, "seconds": 33.077835818054155, "violations": []}, "to": {"status": 1, "fail_reason": "", "outer_iters": 900, "stalled": false, "best_outer_iter": 109, "rescues": 2, "best_prim": 2.0156452914391565, "max_violation": 25.823373116846994, "total_violation": 1194.4238229132245, "cost": 667.234055049075, "build_s": 2172.529926776886, "solve_s": 2320.9513885974884, "seconds": 4493.677948332974, "violations": [{"solver": "to", "mode": 13, "subject": "robot", "family": "torque", "value": 25.823373116846994, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "robot", "family": "torque", "value": 25.818583719205755, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 12, "subject": "robot", "family": "torque", "value": 11.883355344295964, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 12, "subject": "robot", "family": "torque", "value": 11.871766410692459, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "robot", "family": "torque", "value": 6.811968508569109, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "robot", "family": "torque", "value": 6.7747946213988115, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "robot", "family": "torque", "value": 5.953219425558032, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 6, "subject": "left_sole", "family": "friction", "value": 5.916137627267716, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "robot", "family": "torque", "value": 5.899943833394929, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 6, "subject": "left_sole", "family": "friction", "value": 5.637407773569308, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 6, "subject": "left_sole", "family": "friction", "value": 5.573793886971231, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 6, "subject": "left_sole", "family": "friction", "value": 4.855857534847246, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs", "attempts": 1}], "passed": false}, "end_unix": 1798512715.446669, "stderr": "/scratch/slurm/54893398/free-faro.a18KDJ/acados/interfaces/acados_template/acados_template/acados_ocp_qp.py:28: SyntaxWarning: invalid escape sequence '\\s'\n  min \\sum_{i=0}^{N} (1/2) [u_i; x_i]^\\top [R_i, S_i; S_i^\\top, Q_i] [u_i; x_i] + [r_i; q_i]^\\top [u_i; x_i] \\\n<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}
+Candidate 0001: {"accepted": false, "scene": "motiondisco.banana_real", "stage": "TO", "start_unix": 1798512716.501647, "modes": 14, "discrete": true, "kso": {"passed": true, "max_violation": 0.009191023800985758, "seconds": 2.283627190045081, "violations": []}, "to": {"status": 1, "fail_reason": "", "outer_iters": 900, "stalled": false, "best_outer_iter": 252, "rescues": 3, "best_prim": 0.9576788746697389, "max_violation": 9.952592089767847, "total_violation": 1229.6206779927709, "cost": 540.3627377901253, "build_s": 2178.4837369918823, "solve_s": 2331.9418427944183, "seconds": 4510.608080730075, "violations": [{"solver": "to", "mode": 13, "subject": "left_ee", "family": "friction", "value": 9.952592089767847, "unit": "N", "sign": 1.0, "other": "banana left", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "right_ee", "family": "friction", "value": 9.430319235335993, "unit": "N", "sign": 1.0, "other": "banana right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "right_ee", "family": "friction", "value": 8.833911058862313, "unit": "N", "sign": 1.0, "other": "banana right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "right_ee", "family": "friction", "value": 8.165382902676342, "unit": "N", "sign": 1.0, "other": "banana right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "robot", "family": "torque", "value": 7.503952114144241, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "robot", "family": "torque", "value": 7.4791508841054934, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "robot", "family": "torque", "value": 6.9731457080876, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "robot", "family": "torque", "value": 6.961663255801945, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "robot", "family": "torque", "value": 6.920465799003253, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "robot", "family": "torque", "value": 6.915810192290252, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "left_ee", "family": "friction", "value": 6.590687378487459, "unit": "N", "sign": 1.0, "other": "banana left", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "right_ee", "family": "friction", "value": 6.348514293528524, "unit": "N", "sign": 1.0, "other": "banana right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}], "passed": false}, "end_unix": 1798517229.8744087, "stderr": "<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}
+Candidate 0002: {"accepted": false, "scene": "motiondisco.banana_real", "stage": "TO", "start_unix": 1798517230.9364321, "modes": 14, "discrete": true, "kso": {"passed": true, "max_violation": 0.009191023800985758, "seconds": 2.235949416994117, "violations": []}, "to": {"status": 1, "fail_reason": "", "outer_iters": 900, "stalled": false, "best_outer_iter": 827, "rescues": 2, "best_prim": 3.9374617172878175, "max_violation": 7.521231023407964, "total_violation": 2020.076327621554, "cost": 753.1946252942091, "build_s": 6.043386459350586, "solve_s": 2275.8936648368835, "seconds": 2282.17850359797, "violations": [{"solver": "to", "mode": 13, "subject": "robot", "family": "torque", "value": 7.521231023407964, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "robot", "family": "torque", "value": 7.513308494515712, "unit": "N·m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "right_ee", "family": "friction", "value": 6.108402626636444, "unit": "N", "sign": 1.0, "other": "banana right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "left_ee", "family": "friction", "value": 6.056053569410388, "unit": "N", "sign": 1.0, "other": "banana left", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "right_ee", "family": "friction", "value": 5.933870642099933, "unit": "N", "sign": 1.0, "other": "banana right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "right_ee", "family": "friction", "value": 5.521229267656448, "unit": "N", "sign": 1.0, "other": "banana right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "left_ee", "family": "friction", "value": 5.298178680193374, "unit": "N", "sign": 1.0, "other": "banana left", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "right_ee", "family": "friction", "value": 5.27519703534638, "unit": "N", "sign": 1.0, "other": "banana right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "right_ee", "family": "friction", "value": 5.179442370886608, "unit": "N", "sign": 1.0, "other": "banana right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "left_ee", "family": "friction", "value": 5.165433955482612, "unit": "N", "sign": 1.0, "other": "banana left", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "left_ee", "family": "friction", "value": 5.14731556801955, "unit": "N", "sign": 1.0, "other": "banana left", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "left_ee", "family": "friction", "value": 5.0066738920943905, "unit": "N", "sign": 1.0, "other": "banana left", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}], "passed": false}, "end_unix": 1798519515.818513, "stderr": "<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}
+Candidate 0003: {"accepted": false, "scene": "motiondisco.banana_real", "stage": "TO", "start_unix": 1798519516.8844264, "modes": 14, "discrete": true, "kso": {"passed": true, "max_violation": 0.009191023800985758, "seconds": 2.2364865600829944, "violations": []}, "to": {"status": 1, "fail_reason": "", "outer_iters": 900, "stalled": false, "best_outer_iter": 888, "rescues": 8, "best_prim": 0.6250809501185586, "max_violation": 8.525297294352207, "total_violation": 3009.551197972032, "cost": 1117.6295419108305, "build_s": 6.250691175460815, "solve_s": 2303.3102428913116, "seconds": 2310.9976046249503, "violations": [{"solver": "to", "mode": 13, "subject": "left_ee", "family": "friction", "value": 8.525297294352207, "unit": "N", "sign": 1.0, "other": "banana left", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 7, "subject": "right_sole", "family": "friction", "value": 8.336223611711063, "unit": "N", "sign": 1.0, "other": "table_short top", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "right_sole", "family": "friction", "value": 6.7671596289169145, "unit": "N", "sign": 1.0, "other": "crate top", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "right_sole", "family": "friction", "value": 6.58658492868372, "unit": "N", "sign": 1.0, "other": "crate top", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 5, "subject": "left_sole", "family": "friction", "value": 5.629864953398226, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "right_sole", "family": "friction", "value": 5.629186096724041, "unit": "N", "sign": 1.0, "other": "crate top", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "right_sole", "family": "friction", "value": 5.368133752677593, "unit": "N", "sign": 1.0, "other": "crate top", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "right_sole", "family": "friction", "value": 4.93478639342392, "unit": "N", "sign": 1.0, "other": "crate top", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "right_sole", "family": "friction", "value": 4.592410603890258, "unit": "N", "sign": 1.0, "other": "crate top", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "right_sole", "family": "friction", "value": 4.451597937006376, "unit": "N", "sign": 1.0, "other": "crate top", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "right_sole", "family": "friction", "value": 4.276935649740636, "unit": "N", "sign": 1.0, "other": "crate top", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 5, "subject": "left_sole", "family": "friction", "value": 4.181171123876851, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs", "attempts": 1}], "passed": false}, "end_unix": 1798521830.6661844, "stderr": "<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.\n"}

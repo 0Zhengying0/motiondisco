@@ -1,0 +1,152 @@
+Python exit 1 after 0.6s (124=timeout)
+"):
+ik:313:         kso_task.solver._retract_manifold = kso_task.collision_mgr.retract_manifold
+ik:314:     return kso_task
+ik:319: def _record_native_timing(task):
+ik:320:     if hasattr(task, "get_solve_timing"):
+ik:321:         timing = task.get_solve_timing()
+ik:322:         event("kso_native_profile", wall_s=timing.wall_time, solve_s=timing.solve_time,
+ik:323:               initialization_s=timing.initialization_time)
+ik:325: @timed("kso_attempt")
+ik:326: def _solve_kso(kso_task: Any, cms: Dict[tuple, List[Tuple]], outcome_scorer: Any, *, reference=None) -> Any:
+ik:327:     """One KSO solve on a prepared task: False if infeasible, else the
+ik:329:     from faro.cost.kso_state_ctrl_cost import make_ocp_weights
+ik:333:         kso_task.update_mode_oh_via_tup(cms)
+ik:339:     kso_task.set_fixed_params(weights=make_ocp_weights(kso_task.scene.robots))
+ik:340:     kso_task.initialize_solver()
+ik:347:         kso_warm_start.apply(kso_task, cms)
+ik:351:         route_reuse.install_kso(kso_task, data, n, KSO_PAD)
+ik:352:     with phase("kso_native"), linear_solves("kso"):
+ik:353:         status = kso_task.solve(
+ik:359:     _record_native_timing(kso_task)
+ik:360:     perf_metrics = kso_task.get_performance_metrics()
+ik:361:     if status == 1 and perf_metrics["max_violation"] > _FEASIBILITY_TOL:
+ik:364:         raise ValueError(f"KSO solver returned unsupported status {status}.")
+ik:369:         results=kso_task.get_results(),
+ik:371:         scene=kso_task.scene,
+ik:376: def _build_pool(kind: str) -> Pool:
+ik:381:     trajectory and violations from the KsoTask of the most recent solve.
+ik:384:     terminal_goal = _kso_goal(task.terminal_goal, kind)
+ik:387:     def evaluate(cms: Dict[tuple, List[Tuple]], reference=None) -> Any:
+ik:393:             tasks_by_num_modes[length] = _make_kso_task(task, terminal_goal, length)
+ik:395:         return _solve_kso(*args) if reference is None else _solve_kso(*args, reference=reference)
+ik:400: def _record_configuration(check_attempts=None):
+ik:401:     event("kso_config", max_modes=MAX_NUM_NODES, bucket=KSO_BUCKET, pad=KSO_PAD,
+ik:409: @timed("kso")
+ik:410: def check_plan(
+ik:417:     pools do not apply. Builds a single solver for the plan's horizon
+ik:420:     solves per goal kind. Returns ``(cost_or_False, results_or_None,
+ik:422:     solve's violations.
+ik:428: def _check_plan(task: Any, plan: Dict[str, List[Tuple]], attempts: int = 1,
+ik:431:     solve (``{"max_violation", "violations"}``; None when there was none)."""
+ik:432:     from violation_feedback import NameResolver, translate_kso
+ik:440:         task.terminal_goal is not None and task.terminal_goal.kso == "hard"
+ik:447:                 kso_task = _make_kso_task(task, _kso_goal(task.terminal_goal, kind), length)
+ik:448:                 cost = _solve_kso(kso_task, cms, task.outcome_scorer)
+ik:455:                 return float(cost), trim_results(kso_task.get_results(), n, length), None, snapshot
+ik:457:                 pm = kso_task.get_performance_metrics()
+ik:459:                 resolver = NameResolver(kso_task.scene, pad_plan(plan, length) if padded else plan,
+ik:460:                                         getattr(kso_task, "collision_index", None),
+ik:461:                                         resolved_state=getattr(kso_task, "resolved", None))
+ik:462:                 violations = translate_kso(pm, resolver)
+ik:463:                 snapshot = {"max_violation": float(pm["max_violation"]),
+ik:470: @timed("kso_window")
+ik:471: def check_plan_violations(task: Any, plan: Dict[str, List[Tuple]], attempts: int = 1,
+ik:473:     """``check_plan`` returning also the last failed solve's violations."""
+ik:478: def _pool_kind(kind: str) -> str:
+ik:480:     (identical formulations; avoids a second set of solver binaries)."""
+ik:481:     if kind == "none" and not _has_kso_goal(load_task().terminal_goal):
+ik:486: def _get_pool(kind: str) -> Pool:
+ik:493: def _truncate_plan(
+ik:500: def _run_ik_once(
+ik:506:     error_or_None) — any solver exception message is returned alongside
+ik:508:     stdout. ``fresh`` rebuilds the n-mode solver first (codegen is
+ik:509:     cached), so a retry does not inherit a failed solve's state.
+ik:531: def _violations_of(n: int, kind: str, plan: Dict[str, List[Tuple]]) -> Optional[Dict[str, Any]]:
+ik:532:     """Translated violations of the most recent n-mode solve in a pool:
+ik:533:     ``{"max_violation", "violations": [Violation, ...]}`` (None if unavailable)."""
+ik:534:     from violation_feedback import NameResolver, translate_kso
+ik:539:         kso_task = pool[1].get(length) if pool else None
+ik:540:         if kso_task is None:
+ik:542:         pm = kso_task.get_performance_metrics()
+ik:547:         resolver = NameResolver(
+ik:548:             kso_task.scene, pad_plan(plan, length) if padded else plan, getattr(kso_task, "collision_index", N
+ik:549:             resolved_state=getattr(kso_task, "resolved", None),
+ik:551:         violations = translate_kso(pm, resolver)
+ik:554:         return {"max_violation": float(pm["max_violation"]), "violations": violations}
+ik:565: def _solve_with_retries(
+ik:568:     """Full-plan KSO solve with up to *attempts* tries (fresh solver per
+ik:588: def _pooled(attempts: List[Dict[str, Any]]) -> Dict[str, Any]:
+ik:589:     """kso_attempts / best_max_violation / violation_details of pooled attempts."""
+ik:596:         "best_max_violation": min(a["max_violation"] for a in attempts),
+ik:601: def _prefix_feasible(
+ik:605:     cost, _results, err = _solve_with_retries(prefix, k, "none", attempts)
+ik:611: def _past(deadline: Optional[float]) -> bool:
+ik:615: def _no_walk(n: int, attempts: int) -> Dict[str, Any]:
+ik:617:             "total_modes": n, "solver_error": None, "prefix_attempts": attempts, "prefix_trials": [],
+ik:621: def _bisect_prefix(
+ik:647:            "total_modes": n, "solver_error": err, "prefix_attempts": attempts,
+ik:654: def _linear_prefix(
+ik:666:                     "total_modes": n, "solver_error": None, "prefix_attempts": attempts,
+ik:671:                     "total_modes": n, "solver_error": err, "prefix_attempts": attempts,
+ik:675:             "total_modes": n, "solver_error": None, "prefix_attempts": attempts,
+ik:676:             "prefix_trials": trials, "reason": "every prefix solved in the walk (solver noise)"}
+ik:679: def _goal_residuals(results: Dict[str, Any], terminal_goal: Any) -> Dict[str, Dict[str, Any]]:
+ik:692:             tol = getattr(getattr(target, "kso_tolerance", None), "position", None)
+ik:702: def _transition_describer(plan: Dict[str, List[Tuple]]) -> Callable[[int], str]:
+ik:718: @timed("kso")
+ik:719: def evaluate_ik(
+ik:733:     Full-plan solves with retries decide feasibility (hard first when
+ik:734:     ``terminal_goal.kso == "hard"``, then soft); the goal-miss check,
+ik:738:     the full-plan solves failed, before the diagnosis starts. See the
+ik:755:     use_hard = terminal_goal is not None and terminal_goal.kso == "hard"
+ik:760:         seed = route_reuse.reference(plan, "ik")
+ik:761:         if seed is not None:
+ik:763:             cost = evaluate(to_faro_plan(load_task().scene, plan), reference=(seed, n))
+ik:767:                 print("[ik_eval] original hard goal solved from aligned route", flush=True)
+ik:771:         cost_h, results_h, err_h = _solve_with_retries(plan, n, "hard")
+ik:776:     cost_s, results_s, err_s = _solve_with_retries(plan, n, "soft")
+ik:782:     def with_full(diag: Dict[str, Any]) -> Dict[str, Any]:
+ik:783:         diag["solver_error"] = error if not diag.get("solver_error") else diag["solver_error"]
+ik:785:             diag["kso_attempts"] = full["attempts"]
+ik:786:             diag["best_max_violation"] = full["best_max_violation"]
+ik:804:         if _has_kso_goal(terminal_goal) and not _past(deadline):
+ik:806:             cost_n, results_n, err_n = _solve_with_retries(plan, n, "none", GOAL_CHECK_ATTEMPTS)
+ik:829:         def solve_once(edited: Dict[str, List[Tuple]]) -> bool:
+ik:834:             plan, hi, solve_once, max_probes=PROBES, n_steps=PROBE_STEPS,
+ik:846: def _walk(plan: Dict[str, List[Tuple]], n: int, deadline: Optional[float] = None) -> Dict[str, Any]:
+=== 4. TO_EVAL (343..490 compact) ===
+te:343: def codegen_name(task: TaskContext, name_suffix: str = "") -> Tuple[str, str]:
+te:344:     """(scene part, suffix) of a TO problem's moto codegen folder
+te:349: def _seed_codegen(base: str, rest: str, root: str = MOTO_GEN) -> Optional[str]:
+te:368:         print(f"[to_eval] codegen cache {dst} seeded from {src}", flush=True)
+te:371:         print(f"[to_eval] codegen seed from {src} failed: {e}", flush=True)
+te:377: def solve_to(
+te:384:     kso_results: Optional[Mapping[str, Any]] = None,
+te:401:           warm_start=TO_WARM_START, presolve=TO_PRESOLVE, rescue_iters=TO_RESCUE_ITERS,
+te:406:           window_kso_attempts=TO_WINDOW_KSO_ATTEMPTS, route_seed=TO_ROUTE_SEED,
+te:408:           polish_presolve=TO_SEGMENT_POLISH_PRESOLVE)
+te:423:                     out = to_static.solve(task, plan, bounds, nodes_per_mode=nodes_per_mode,
+te:425:                                           kso_results=kso_results, workers=TO_SEGMENT_WORKERS,
+te:430:                                                    kso_results=kso_results, workers=TO_SEGMENT_WORKERS,
+te:436:                                     kso_results=kso_results)
+te:443:             prob = _build_problem(task, plan, nodes_per_mode=nodes_per_mode, time_per_mode=time_per_mode,
+te:444:                                   weight_scale=weight_scale, presolve=0)
+te:446:             solved = _solve_problem(prob, guess=route_reuse.to_guess(prob, reference))
+te:448:     prob = _build_problem(task, plan, nodes_per_mode=nodes_per_mode, time_per_mode=time_per_mode,
+te:450:     return _finalize(prob, _solve_problem(prob, kso_results=kso_results))
+te:464:     build_time_s: float = 0.0
+te:488: @timed("to_build")
+te:489: def _build_problem(task: TaskContext, plan: Dict[str, List[Tuple]], *, nodes_per_mode: int,
+=== 5. EE CONFIG & 0006 MODE 4 VIOL ===
+
+<frozen importlib._bootstrap>:488: RuntimeWarning: to-Python converter for pinocchio::python::DeprecatedBool already registered; second conversion method ignored.
+Traceback (most recent call last):
+  File "<string>", line 2, in <module>
+  File "<frozen runpy>", line 287, in run_path
+  File "<frozen runpy>", line 98, in _run_module_code
+  File "<frozen runpy>", line 88, in _run_code
+  File "/action.py", line 42, in <module>
+    for name, ee in rob.ee_dict.items():
+                    ^^^^^^^^^^^
+AttributeError: 'RobotConfig' object has no attribute 'ee_dict'

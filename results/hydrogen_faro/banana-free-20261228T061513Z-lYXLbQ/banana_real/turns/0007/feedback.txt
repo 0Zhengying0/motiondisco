@@ -1,0 +1,168 @@
+Python exit 0 after 0.6s (124=timeout)
+titched), segments=[o.to_dict() for o in outcomes],
+1142:         solved_modes=n if first_bad is None else first_bad,
+1143:         repairs=repairs, plan=plan if repairs else None,
+1144:         kso_feasible=kso_feasible, cached_modes=cached_modes,
+1145:     )
+1146:     if TO_SEGMENT_POLISH and not failed and not stopped and not out.converged:
+1147:         out = _polish(task, plan, out, nodes_per_mode=npm, time_per_mode=time_per_mode,
+1148:                       weight_scale=weight_scale)
+1149:     return out
+1150: 
+1151: 
+1152: @timed("to_polish")
+1153: def _polish(task: TaskContext, plan: Dict[str, List[Tuple]], stitched: ToSolve, *, nodes_per_mode: int,
+1154:             time_per_mode: float, weight_scale: Optional[Mapping[str, float]]) -> ToSolve:
+1155:     """Full-horizon solve warm-started from the stitched trajectory; kept
+1156:     when it converges, or is physically valid with a lower max violation."""
+1157:     import time
+1158: 
+1159:     import to_segments as ts
+1160: 
+1161:     t0 = time.time()
+1162:     try:
+1163:         prob = _build_problem(task, plan, nodes_per_mode=nodes_per_mode, time_per_mode=time_per_mode,
+1164:                               weight_scale=weight_scale, presolve=TO_SEGMENT_POLISH_PRESOLVE)
+1165:         x0, u0 = ts.warm_start_dicts(stitched.results)
+1166:         u0["t_scale"] = ts.polish_t_scale(stitched.results["step_ts"], prob.to_task.dt_traj)
+1167:         polished = _finalize(prob, _solve_problem(prob, guess=(x0, u0), max_iters=TO_SEGMENT_POLISH_ITERS))
+1168:         del prob
+1169:     except Exception as e:  # noqa: BLE001 - keep the stitched result
+1170:         print(f"[to_eval] polish failed: {type(e).__name__}: {e}", flush=True)
+1171:         stitched.polish = {"error": f"{type(e).__name__}: {e}", "kept": False, "time_s": time.time() - t0}
+1172:         return stitched
+1173:     keep = polished.converged or (polished.valid and polished.max_constraint_violation
+1174:                                   < stitched.max_constraint_violation)
+1175:     record = {"status": polished.status, "max_violation": polished.max_constraint_violation,
+1176:               "valid": polished.valid, "kept": bool(keep), "time_s": time.time() - t0}
+1177:     print(f"[to_eval] polish: status {polished.status}, max violation "
+1178:           f"{polished.max_constraint_violation:.3g}, valid {polished.valid}, kept {keep}", flush=True)
+1179:     chosen = polished if keep else stitched
+1180:     chosen.segments, chosen.polish = stitched.segments, record
+1181:     chosen.solved_modes, chosen.repairs, chosen.plan = stitched.solved_modes, stitched.repairs, stitched.plan
+1182:     chosen.kso_feasible, chosen.cached_modes = stitched.kso_feasible, stitched.cached_modes
+1183:     return chosen
+1184: 
+1185: 
+1186: def _with_torques(to_task: Any, results: Dict[str, Any]) -> Dict[str, Any]:
+1187:     """Copy of moto *results* with joint torques, computed exactly as faro's
+1188:     ``ToTask.get_results(include_torque=True)`` does for the final iterate."""
+1189:     import numpy as np
+1190:     from faro.ocp.contact_wrenches import robot_wrench_trajectory
+1191: 
+1192:     out = dict(results)
+1193:     total = robot_wrench_trajectory(to_task.scene, to_task.formulation.robots, out["robot_xs"], out["obj_xs"],
+1194:                                     out["rob_Ws"], out["obj_Ws"], to_task.interface_ohs)
+1195:     torques, limits = {}, {}
+1196:     for rid, robot in to_task.formulation.robots.items():
+1197:         xs = out["robot_xs"][rid]
+1198:         torques[rid] = np.zeros((to_task.N, robot.nv - 6))
+1199:         for k in range(to_task.N):
+1200:             torques[rid][k] = np.asarray(to_task.formulation.get_torques_funcs[rid](
+1201:                 xs[k + 1, :robot.nq], xs[k + 1, robot.nq:robot.nq + robot.nv], out["vdot_rob"][rid][k],
+1202:                 *(total[rid][patch][k] for patch in robot.cfg.patch_ees))[1]).reshape(-1)
+1203:         limits[rid] = robot.cfg.tau_max.copy()
+1204:     out["torques"], out["torque_limit"] = torques, limits
+1205:     return out
+1206: 
+1207: 
+1208: def _physical_choice(task: TaskContext, plan: Dict[str, List[Tuple]], final: Dict[str, Any],
+1209:                      best: Optional[Dict[str, Any]], nodes_per_mode: int, status: int = 1
+1210:                      ) -> Tuple[Optional[Dict[str, Any]], Dict[str, Any], str]:
+1211:     """(report, results, 'final'|'best'): the final iterate if it passes
+1212:     the physical check, else the best iterate if that passes, else the
+1213:     final one with its report. After a numerical failure (status 2) the
+1214:     final iterate is the solver's wreck — after a presolve failure the
+1215:     initial pose held still, which a walking window passes trivially
+1216:     (shelf_unstack gen_22: "physically valid", nothing moved) — so only
+1217:     the best iterate is a candidate then. Never raises."""
+1218:     try:
+1219:         import trajectory_check
+1220: 
+1221:         if status == 2:
+1222:             if best is None:
+1223:                 return None, final, "final"
+1224:             brep = trajectory_check.check(task, plan, best, nodes_per_mode)
+1225:             return (brep, best, "best") if brep["pass"] else (None, final, "final")
+1226:         rep = trajectory_check.check(task, plan, final, nodes_per_mode)
+1227:         if rep["pass"] or best is None:
+1228:             return rep, final, "final"
+1229:         brep = trajectory_check.check(task, plan, best, nodes_per_mode)
+1230:         if brep["pass"]:
+1231:             return brep, best, "best"
+1232:         return rep, final, "final"
+1233:     except Exception as e:  # noqa: BLE001 - the check is advisory
+1234:         print(f"[to_eval] physical check failed: {type(e).__name__}: {e}", flush=True)
+1235:         return None, final, "final"
+1236: 
+1237: 
+1238: def _violation_rows(to_task: Any) -> List[Dict[str, Any]]:
+1239:     """Raw constraint-violation rows of the collision SQP's current iterate
+1240:     (``node`` = interval index; diagnostics only: never raises)."""
+1241:     try:
+1242:         from violation_feedback import REPORT_TOL
+1243: 
+1244:         return list(to_task.moto_wrap.filtered_constraint_violations(to_task.sqp_coll, tol=REPORT_TOL))
+1245:     except Exception as e:  # noqa: BLE001
+1246:         print(f"[to_eval] violation rows failed: {type(e).__name__}: {e}")
+1247:         return []
+1248: 
+1249: 
+1250: def _translate_rows(rows: List[Dict[str, Any]], task: TaskContext, plan: Dict[str, List[Tuple]],
+1251:                     nodes_per_mode: int, collision_index: Any) -> List[Dict[str, Any]]:
+1252:     """Violation rows in plan vocabulary (diagnostics only: never raises)."""
+1253:     try:
+1254:         from violation_feedback import NameResolver, translate_to
+1255: 
+1256:         resolver = NameResolver(task.scene, plan, collision_index)
+1257:         return [v.to_dict() for v in translate_to(rows, resolver, nodes_per_mode)]
+1258:     except Exception as e:  # noqa: BLE001
+1259:         print(f"[to_eval] violation translation failed: {type(e).__name__}: {e}")
+1260:         return []
+
+=== FARO Power_limit / ctrl_ineqs search ===
+File: /scratch/slurm/54822132/free-faro.YEJADq/src/submodules/faro/src/faro/ocp/formulation/to.py
+    15: from faro.ocp.collision import collision_distances, object_poses, contact_collision_multiplier
+    32: class ToFormulation:
+   436:                 name = robot_name(rid, "Power_limit_" + suffix)
+   490:                     fp_pn=pfn, fp_Rn=Rfn, fp_bnds=bounds, mu=casadi.SX(.5),
+   505:                 if constr.has_ctrl_ineqs:
+   506:                     add(inequalities, "_ctrl_ineqs", -wrench_ineqs)
+   522:                 add(inequalities, "_sliding_ctrl_ineqs", -slide_ineqs)
+   527:                                 inequalities[prefix + "_sliding_ctrl_ineqs"]],
+   576:                         mu=casadi.SX(0.5), # Friction coefficient
+   588:             if obj_constr.has_ctrl_ineqs:
+   589:                 inequalities[f"obj_{obj_name}_ctrl_ineqs"] = moto.ineq.create(
+   590:                     f"obj_{obj_name}_ctrl_ineqs",
+   593:                 inequalities[f"obj_{obj_name}_ctrl_ineqs"].enable_if_all(
+   625:             inequalities[prefix + "_sliding_ctrl_ineqs"] = moto.ineq.create(
+   626:                 prefix + "_sliding_ctrl_ineqs", -slide_ineqs)
+   629:                                    inequalities[prefix + "_sliding_ctrl_ineqs"]]
+   654:                 dist *= contact_collision_multiplier(
+File: /scratch/slurm/54822132/free-faro.YEJADq/src/submodules/faro/src/faro/ocp/moto_contact/obj_constr_factory.py
+     9:                                sliding_patch_friction, \
+    38:     mu: Optional[casadi.SX] = None
+    46:         self.has_ctrl_ineqs = False
+    52:         Return a CasADi SX vector that must be driven to 0.
+    68:         Return a CasADi SX vector that must be driven to 0.
+    73:     def get_ctrl_ineqs(self, vars: ObjConstraintVars,
+    88:         self.has_ctrl_ineqs = True
+    95:         self.sliding_fric_func = sliding_patch_friction()
+   136:             vars.V_i_obj, env_vars.fp_V, rotation @ vars.Wb_obj[3:], env_vars.mu)
+   138:     def get_ctrl_ineqs(self, vars: ObjConstraintVars,
+   151:                                      env_vars.mu,
+File: /scratch/slurm/54822132/free-faro.YEJADq/src/submodules/faro/src/faro/ocp/moto_contact/rob_constr_factory.py
+     7:     sliding_patch_friction,
+    37:     mu: casadi.SX
+    46:         self.has_ctrl_ineqs = False
+    52:         Return a CasADi SX vector that must be driven to 0.
+    68:         Return a CasADi SX vector that must be driven to 0.
+    73:     def get_ctrl_ineqs(self, vars: RobConstraintVars,
+    87:         self.has_ctrl_ineqs = True
+    94:         self.sliding_fric_func = sliding_patch_friction()
+   135:             vars.V_i_ee, env_vars.fp_V, vars.W_rob[:3], env_vars.mu)
+   137:     def get_ctrl_ineqs(self, vars: RobConstraintVars,
+   149:                                      env_vars.mu,
+
+=== Acados build dirs ===
+

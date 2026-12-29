@@ -1,0 +1,578 @@
+=== 1. LAB.PY & TO_EVAL WARM/WEIGHTS ===
+[lab L42]
+  42: def submit(plan, *, kso=None, to=None, warm="pose", seconds=1., presolve=None,
+  43:            iterations=300, hard_to=True, weights=None):
+  44:     """Queue for independent solution & certification after this action.
+  45:     kso/to are optional FARO get_results() dicts for initialisation only.
+  46:     """
+  47:     folder = Path(os.environ["ASTRA_OUTBOX"])
+  48:     path = folder / f"{len(list(folder.glob('*.json'))):04d}.json"
+  49:     # Keep only numeric state/control blocks, excluding solver-specific keys.
+  50:     states = ("robot_xs", "obj_xs")
+  51:     controls = ("vdot_rob", "rob_Ws", "obj_Vdots", "obj_Ws", "t_scale")
+  52:     if kso is not None:
+  53:         kso = {key: kso.get(key, {}) for key in states}
+  54:     if to is not None:
+  55:         to = {key: to.get(key, {}) for key in states+controls}
+  56:     req = dict(plan=plan, kso=kso, to=to, warm=warm, seconds=seconds,
+  57:                presolve=presolve, iterations=iterations, hard_to=hard_to, weights=weights)
+  58:     path.write_text(json.dumps(req, default=encode, allow_nan=False))
+  59:     print("Queued", path.name, flush=True)
+  60: 
+  61: 
+  62: def previous(turn, candidate=0, stage="ik"):
+  63:     """Read trusted solver results, including unsuccessful attempts, in the lab."""
+  64:     import pickle
+  65:     path = Path("/history") / f"{turn:04d}" / f"{candidate:04d}" / (stage + "_run.pkl")
+  66:     with path.open("rb") as f:
+  67:         return pickle.load(f)["results"]
+  68: 
+  69: 
+[lab L77]
+  77: def probe(plan, kso=None, terminal=True, solver=None):
+  78:     """Run full-length FARO KSO. Returns ok, results, metrics, solver. Can reuse solver at same horizon."""
+  79:     import ik_eval
+  80:     n = len(next(iter(plan.values())))
+  81:     event("probe_start", plan=json.loads(json.dumps(plan, default=encode)), seed=kso is not None,
+  82:           terminal=terminal, reuse=solver is not None)
+  83:     target = goal if terminal else None
+  84:     solver = solver or ik_eval._make_kso_task(task, target, n)
+  85:     ref = reference(kso, n, solver.has_terminal_goal)
+  86:     cost = ik_eval._solve_kso(solver, to_faro_plan(task.scene, plan), None, reference=ref)
+  87:     metrics = solver.get_performance_metrics()
+  88:     event("probe_result", max_violation=float(metrics["max_violation"]))
+  89:     return (cost is not False and float(metrics["max_violation"]) <= 0.01,
+  90:             solver.get_results(), metrics, solver)
+  91: 
+  92: 
+  93: def optimize(plan, kin, *, to=None, warm="pose", seconds=1., presolve=None,
+  94:              iterations=300, hard_to=True, weights=None, configure=None):
+  95:     """Full FARO TO. Optional initial trajectories are resampled with the original start pinned."""
+  96:     import to_eval
+  97:     import route_reuse
+  98:     event("optimize_start", plan=json.loads(json.dumps(plan, default=encode)), warm=warm,
+  99:           to_guess=to is not None, hard_to=hard_to, mode_seconds=seconds, iterations=iterations)
+  100:     if warm not in ("pose", "contacts", "velocities", "cold"):
+  101:         raise ValueError("warm must be pose, contacts, velocities or cold")
+  102:     if presolve is None and (to is not None or warm != "cold"):
+  103:         presolve = 0
+  104:     prob = to_eval._build_problem(hard if hard_to else task, plan, nodes_per_mode=20,
+[lab L93]
+  93: def optimize(plan, kin, *, to=None, warm="pose", seconds=1., presolve=None,
+  94:              iterations=300, hard_to=True, weights=None, configure=None):
+  95:     """Full FARO TO. Optional initial trajectories are resampled with the original start pinned."""
+  96:     import to_eval
+  97:     import route_reuse
+  98:     event("optimize_start", plan=json.loads(json.dumps(plan, default=encode)), warm=warm,
+  99:           to_guess=to is not None, hard_to=hard_to, mode_seconds=seconds, iterations=iterations)
+  100:     if warm not in ("pose", "contacts", "velocities", "cold"):
+  101:         raise ValueError("warm must be pose, contacts, velocities or cold")
+  102:     if presolve is None and (to is not None or warm != "cold"):
+  103:         presolve = 0
+  104:     prob = to_eval._build_problem(hard if hard_to else task, plan, nodes_per_mode=20,
+  105:                                   time_per_mode=float(seconds), presolve=presolve, weight_scale=weights)
+  106:     if configure is not None:
+  107:         configure(prob)
+  108:     guess = None
+  109:     if to is not None:
+  110:         n = prob.num_modes
+  111:         guess = route_reuse.to_guess(prob, (to, ([0, n], [0, n])))
+  112:     original = to_eval.TO_WARM_START
+  113:     try:
+  114:         to_eval.TO_WARM_START = warm
+  115:         solved = to_eval._solve_problem(prob, guess=guess, max_iters=int(iterations),
+  116:                                         kso_results=None if warm == "cold" else kin, force_seed=True)
+  117:         event("optimize_result", status=solved.status, max_violation=solved.max_violation,
+  118:               iterations=solved.outer_iters)
+  119:         return to_eval._finalize(prob, solved), solved, prob
+  120:     finally:
+[to_eval L1-145]
+  1: """
+  2: Single TO (trajectory optimization) solve for a loco_manipulation plan.
+  4: Shared by ``evaluate.py``, ``run_to_all.py`` and ``recompute_to_costs.py``
+  5: so the three agree on solver settings and the cost formula:
+  7:     to_cost = 1e2 * sum_constraint_violations / num_nodes
+  8:             + 1e-2 * finite_diff_jerk_cost / num_modes
+  10: This mirrors ``faro.evaluators.to.create_to_func`` except for
+  11: ``nodes_per_mode`` (20 here, 10 there) and the zero-cost fallback,
+  12: which ``evaluate.py`` handles itself (``to_cost == 0`` scores 0).
+  14: The terminal goal's own ``to=`` mode ("soft" / "hard" / "off") decides
+  15: how ToTask treats its targets.
+  17: ``solve_to`` takes optional overrides (timing, cost-weight scaling) used
+  18: by the level-2 variant sweep (``sweep_to_variants.py``); the defaults
+  19: reproduce the evaluator's solve exactly. Start-state and terminal-goal
+  20: variants are passed in through ``task`` (a ``TaskContext`` copy with a
+  21: different ``resolved_state`` / ``terminal_goal``).
+  23: Callers redirect solver output themselves; nothing here touches stdout
+  24: beyond what faro / moto print.
+  25: """
+  27: from __future__ import annotations
+  29: import os
+  30: import sys
+  31: from dataclasses import dataclass, field
+  32: from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+  34: import numpy as np
+  36: from shinka.performance import event, timed
+  38: _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
+  39: if _THIS_DIR not in sys.path:
+  40:     sys.path.insert(0, _THIS_DIR)
+  42: import segment_cache  # noqa: E402
+  43: from solver_device import configure_geometry, linear_solves, prepare_linear_solver, solver_device, uses_cuda  # noqa: E402
+  44: from _task_loader import TaskContext, to_faro_plan  # noqa: E402
+  46: NODES_PER_MODE = 20
+  47: TIME_PER_MODE = 1.0
+  48: # One Moto worker per candidate when several candidates share a GPU.
+  49: TO_N_JOB = int(os.environ.get("SHINKA_TO_N_JOB", "1"))
+  50: # Seed TO from the KSO solution when one is passed to solve_to
+  51: # (to_warm_start.py): "1" poses, velocities and contact forces, "pose"
+  52: # poses and contact forces with zero velocities; "0" keeps faro's guess
+  53: # (initial pose everywhere).
+  54: # Off by default: on truck_unload_stack both variants made TO worse than
+  55: # faro's own guess (max violation 20-23 vs 1.1 after 100 iterations).
+  56: TO_WARM_START = os.environ.get("SHINKA_TO_WARM_START", "0").strip().lower()
+  57: # Collision-free presolve iterations (faro default 50). With a KSO seed the
+  58: # presolve may drag the motion through obstacles before collisions apply.
+  59: TO_PRESOLVE = os.environ.get("SHINKA_TO_PRESOLVE")
+  60: # Outer TO iterations. 100 stopped the best truck_unload_stack plan at
+  61: # max violation 1.09; it converged after 188 (16.5 min, one thread).
+  62: TO_MAX_NLP_ITERS = int(os.environ.get("SHINKA_TO_MAX_ITERS", "300"))
+  63: # Primal residual below which a TO solve (or segment) counts as converged;
+  64: # faro's default is 0.05.
+  65: TO_FEASIBILITY_TOL = float(os.environ.get("SHINKA_TO_FEASIBILITY_TOL", "0.05"))
+  66: # Iterations given to moto's restoration phase when an update had no budget
+  67: # left for it (to_solve.py); faro's own loop aborts there with status 2.
+  68: # 0 aborts at that point like faro's ToTask.solve (to_solve still records
+  69: # the failure reason and the best iterate). SHINKA_TO_MAX_RESCUES caps how
+  70: # often per solve.
+  71: TO_RESCUE_ITERS = int(os.environ.get("SHINKA_TO_RESCUE", "10"))
+  72: TO_MAX_RESCUES = int(os.environ.get("SHINKA_TO_MAX_RESCUES", "20"))
+  73: # Cold-start the interior point after a rescue (barrier back to mu0, slacks
+  74: # and multipliers re-initialised) instead of continuing from restoration's
+  75: # exit state, which drifted (banana_real gen_31: best residual 2.76 with
+  76: # faro's loop, 11-14 after a warm rescue, 0.69 with the reset).
+  77: # Judge non-converged trajectories physically (trajectory_check.py):
+  78: # "0" disables; then only TO convergence counts.
+  79: TO_PHYSICAL_CHECK = os.environ.get("SHINKA_TO_PHYSICAL_CHECK", "1").strip().lower() not in ("0", "false", "no", "off")
+  80: TO_RESET_AFTER_RESCUE = os.environ.get("SHINKA_TO_RESET_AFTER_RESCUE", "1").strip().lower() in ("1", "true", "yes", "on")
+  81: # Segmented TO (to_segments.py): plans longer than SHINKA_TO_SEGMENT_MODES
+  82: # modes are solved as consecutive segments of at most that many modes, each
+  83: # starting from the previous segment's final state, and stitched. 0 = off.
+  84: TO_SEGMENT_MODES = int(os.environ.get("SHINKA_TO_SEGMENT_MODES", "0"))
+  85: TO_SEGMENT_MIN_MODES = int(os.environ.get("SHINKA_TO_SEGMENT_MIN_MODES", "4"))
+  86: # Lookahead: an intermediate segment is solved this many modes past its cut
+  87: # and only the part up to the cut is kept, so its end state is planned for
+  88: # what follows instead of being left free (to_segments.windows). 0 = none.
+  89: TO_SEGMENT_LOOKAHEAD = int(os.environ.get("SHINKA_TO_SEGMENT_LOOKAHEAD", "0"))
+  90: # Where to cut: "balanced" (fewest, most even segments) or "manip" (at the
+  91: # last step landing before each grasp / release / placement, so a segment
+  92: # starts with the robot at the object; to_segments.manipulation_cuts).
+  93: TO_SEGMENT_CUTS = os.environ.get("SHINKA_TO_SEGMENT_CUTS", "balanced").strip().lower()
+  94: # "kso": intermediate segments end on hard base / object position targets
+  95: # taken from the KSO solution at the cut (tolerance SHINKA_TO_SEGMENT_GOAL_TOL
+  96: # metres), against greedy drift between segments; "off": no target.
+  97: TO_SEGMENT_GOAL = os.environ.get("SHINKA_TO_SEGMENT_GOAL", "off").strip().lower()
+  98: TO_SEGMENT_GOAL_TOL = float(os.environ.get("SHINKA_TO_SEGMENT_GOAL_TOL", "0.1"))
+  99: # State-cost reference of later segments: "segment" (faro's semantics: the
+  100: # segment's own start pose at rest) or "initial" (the task's start state, as
+  101: # in the full problem).
+  102: TO_SEGMENT_REF = os.environ.get("SHINKA_TO_SEGMENT_REF", "segment").strip().lower()
+  103: # Polish: one full-horizon solve warm-started from the stitched trajectory
+  104: # (kept when it converges, or is physically valid with a lower violation).
+  105: TO_SEGMENT_POLISH = os.environ.get("SHINKA_TO_SEGMENT_POLISH", "0").strip().lower() in ("1", "true", "yes", "on")
+  106: TO_SEGMENT_POLISH_ITERS = int(os.environ.get("SHINKA_TO_SEGMENT_POLISH_ITERS", "50"))
+  107: # The collision-free presolve would pull a good seed through obstacles.
+  108: TO_SEGMENT_POLISH_PRESOLVE = int(os.environ.get("SHINKA_TO_SEGMENT_POLISH_PRESOLVE", "0"))
+  109: # Junctions between segments: "chain" (each segment starts where the
+  110: # previous one ended), "static" (to_static.py: statically stable poses at
+  111: # the cuts, segments independent from rest to rest and solved in parallel by
+  112: # SHINKA_TO_SEGMENT_WORKERS forked processes; the polish then always runs
+  113: # when SHINKA_TO_SEGMENT_POLISH is on) or "parallel" (to_static.solve_parallel:
+  114: # the chained windows solved in parallel from the static poses, then only
+  115: # the windows whose start no longer matches the previous end re-solved,
+  116: # round by round, until the junctions match).
+  117: TO_SEGMENT_JUNCTION = os.environ.get("SHINKA_TO_SEGMENT_JUNCTION", "chain").strip().lower()
+  118: TO_SEGMENT_WORKERS = int(os.environ.get("SHINKA_TO_SEGMENT_WORKERS", "1"))
+  119: # Stop a chained segmented solve at the first segment that neither converges
+  120: # nor passes the physical check; the rest of the plan is held in place
+  121: # (to_segments.pad_hold). Every later segment would start from a bad state
+  122: # and burn its iteration budget (layered_pallet gen_1: 26 min on five such
+  123: # segments after segment 2 failed). "0" solves them all as before.
+  124: TO_SEGMENT_FAIL_FAST = os.environ.get("SHINKA_TO_SEGMENT_FAIL_FAST", "1").strip().lower() in ("1", "true", "yes", "on")
+  125: # Walking-step repair of a failing segment (_step_repair): when TO's own
+  126: # solution of the window has a foot travelling more than
+  127: # step_feedback.LONG_STEP at a landing, the steps step_feedback asks for are
+  128: # inserted into the plan (plan_checks.insert_walk) and the segment is
+  129: # re-solved from the same start; the repaired plan is the one the result
+  130: # describes (ToSolve.plan / repairs). Caps per segment and per plan.
+  131: TO_REPAIR = os.environ.get("SHINKA_TO_REPAIR", "1").strip().lower() in ("1", "true", "yes", "on")
+  132: TO_REPAIR_MAX = int(os.environ.get("SHINKA_TO_REPAIR_MAX", "2"))
+  133: # Steps per repair: step_feedback asks for one per long step, but a badly
+  134: # non-converged iterate (layered_pallet gen_6: residual 8.4, "8 long steps")
+  135: # is no measure of the distance; a few steps, then re-solve and look again.
+  136: TO_REPAIR_STEPS = int(os.environ.get("SHINKA_TO_REPAIR_STEPS", "3"))
+  137: # Per plan: layered_pallet gen_1 needed 6 repairs over 4 segments and still
+  138: # failed the last one after 2.2 h; a plan that short of steps everywhere is
+  139: # better handed back to the LLM with the first repairs as feedback.
+  140: TO_REPAIR_TOTAL = int(os.environ.get("SHINKA_TO_REPAIR_TOTAL", "4"))
+  141: # Stop a TO solve whose best primal residual improved by less than 10% over
+  142: # this many outer iterations (to_solve.solve stall_iters); 0 = off.
+  143: TO_STALL_ITERS = int(os.environ.get("SHINKA_TO_STALL_ITERS", "0"))
+  144: # Incremental evaluation of plans longer than SHINKA_TO_SEGMENT_MODES: the
+  145: # windows are cut left to right (to_segments.greedy_cuts, so plans sharing
+[to_eval L260-420]
+  262: def goal_check(task: Any, results: Mapping[str, Any], slack: Optional[float] = None,
+  263:                error_fn: Optional[Callable[[Any, np.ndarray], np.ndarray]] = None) -> Optional[Dict[str, Any]]:
+  264:     """The trajectory's final state against every target of the task's
+  265:     terminal goal, with the solver's own residual (faro's target error:
+  266:     position, rotation log in the target frame, joints) and the targets'
+  267:     componentwise TO tolerances. ``met`` allows ``slack`` (default
+  268:     TO_FEASIBILITY_TOL, the primal residual at which a solve counts as
+  269:     converged) beyond the tolerance, so a trajectory that did not converge
+  270:     is held to the same standard as one that did. None when the task has
+  271:     no terminal goal or no target could be checked; never raises."""
+  272:     goal = getattr(task, "terminal_goal", None)
+  273:     if goal is None:
+  274:         return None
+  275:     if error_fn is None:
+  276:         try:
+  277:             from faro.search.goal import _target_error as error_fn
+  278:         except Exception as e:  # noqa: BLE001
+  279:             print(f"[to_eval] goal check unavailable: {type(e).__name__}: {e}", flush=True)
+  280:             return None
+  281:     slack = TO_FEASIBILITY_TOL if slack is None else float(slack)
+  282:     targets: Dict[str, Dict[str, Any]] = {}
+  283:     for key, group in (("obj_xs", getattr(goal, "objects", None) or {}),
+  284:                        ("robot_xs", getattr(goal, "robots", None) or {})):
+  285:         states = results.get(key) or {}
+  286:         for name, target in group.items():
+  287:             try:
+  288:                 state = np.asarray(states[name], dtype=float)[-1]
+  289:                 err = np.abs(np.asarray(error_fn(target, state), dtype=float).reshape(-1))
+  290:                 tol = np.asarray(target.tolerance("to"), dtype=float).reshape(-1)
+  291:                 excess = np.maximum(err - tol, 0.0)
+  292:             except Exception as e:  # noqa: BLE001 - diagnostics only
+  293:                 print(f"[to_eval] goal check of {name} failed: {type(e).__name__}: {e}", flush=True)
+  294:                 continue
+  295:             rec: Dict[str, Any] = {"excess": round(float(excess.max(initial=0.0)), 4),
+  296:                                    "position_error": round(float(np.linalg.norm(err[:3])), 4),
+  297:                                    "position_tolerance": round(float(tol[:3].max(initial=0.0)), 4)}
+  298:             if err.size >= 6:
+  299:                 rec["rotation_error"] = round(float(np.linalg.norm(err[3:6])), 4)
+  300:                 rec["rotation_tolerance"] = round(float(tol[3:6].max(initial=0.0)), 4)
+  301:             if err.size > 6:
+  302:                 rec["joint_error"] = round(float(err[6:].max()), 4)
+  303:             targets[name] = rec
+  304:     if not targets:
+  305:         return None
+  306:     worst = max(t["excess"] for t in targets.values())
+  307:     return {"mode": getattr(goal, "to", "off"), "met": bool(worst <= slack), "slack": slack,
+  308:             "excess": worst, "targets": targets}
+  311: def scale_weights(weights: Dict[str, Any], scale: Mapping[str, float]) -> Dict[str, Any]:
+  312:     """Multiply named cost-weight entries in place and return *weights*.
+  314:     A key may name a shared top-level entry (object / time weights) or a
+  315:     per-robot entry under ``weights["robots"][robot_id]`` (e.g.
+  316:     ``state_cost_W``); per-robot keys are scaled for every robot.
+  317:     Unknown keys raise ``KeyError`` rather than silently doing nothing.
+  318:     """
+  319:     for key, factor in scale.items():
+  320:         hit = False
+  321:         if key in weights and key != "robots":
+  322:             weights[key] = weights[key] * factor
+  323:             hit = True
+  324:         for robot_weights in weights.get("robots", {}).values():
+  325:             if key in robot_weights:
+  326:                 robot_weights[key] = robot_weights[key] * factor
+  327:                 hit = True
+  328:         if not hit:
+  329:             raise KeyError(f"unknown TO cost weight {key!r}")
+  330:     return weights
+  333: def _goal_suffix(task: TaskContext) -> str:
+  334:     """'' when TO has no terminal goal (the original cache names), else
+  335:     '_to<mode>'."""
+  336:     mode = getattr(task.terminal_goal, "to", "off") if task.terminal_goal is not None else "off"
+  337:     return "" if mode == "off" else f"_to{mode}"
+  340: MOTO_GEN = "moto_gen"   # faro's MotoBuildConfig.code_gen_path (relative to the cwd)
+  343: def codegen_name(task: TaskContext, name_suffix: str = "") -> Tuple[str, str]:
+  344:     """(scene part, suffix) of a TO problem's moto codegen folder
+  345:     ``<scene><goal suffix><suffix>``."""
+  346:     return task.scene.name.replace(".", "_"), _goal_suffix(task) + name_suffix
+  349: def _seed_codegen(base: str, rest: str, root: str = MOTO_GEN) -> Optional[str]:
+  350:     """Create ``root/<base><rest>`` from the newest per-horizon folder of
+  351:     the same problem (``<base>_<nodes><rest>``, the layout before per-scene
+  352:     folders) so already compiled functions are not rebuilt; moto's hash check
+  353:     recompiles only functions whose code changed. Returns the source folder."""
+  354:     import re
+  355:     import shutil
+  357:     dst = os.path.join(root, base + rest)
+  358:     if os.path.isdir(dst) or not os.path.isdir(root):
+  359:         return None
+  360:     pat = re.compile(rf"^{re.escape(base)}_\d+{re.escape(rest)}$")
+  361:     cands = [os.path.join(root, d) for d in os.listdir(root) if pat.match(d)
+  362:              and os.path.isdir(os.path.join(root, d, ".moto_artifacts"))]
+  363:     if not cands:
+  364:         return None
+  365:     src = max(cands, key=os.path.getmtime)
+  366:     try:
+  367:         shutil.copytree(src, dst, ignore=shutil.ignore_patterns("*.lock"))
+  368:         print(f"[to_eval] codegen cache {dst} seeded from {src}", flush=True)
+  369:         return src
+  370:     except OSError as e:
+  371:         print(f"[to_eval] codegen seed from {src} failed: {e}", flush=True)
+  372:         shutil.rmtree(dst, ignore_errors=True)
+  373:         return None
+  376: @timed("to")
+  377: def solve_to(
+  378:     task: TaskContext,
+  379:     plan: Dict[str, List[Tuple]],
+  380:     *,
+  381:     nodes_per_mode: int = NODES_PER_MODE,
+  382:     time_per_mode: float = TIME_PER_MODE,
+  383:     weight_scale: Optional[Mapping[str, float]] = None,
+  384:     kso_results: Optional[Mapping[str, Any]] = None,
+  385:     segment_modes: Optional[int] = None,
+  386: ) -> ToSolve:
+  387:     """Build, solve and score the TO problem for a flat-channel *plan*.
+  389:     ``results`` additionally carries ``step_ts`` (per-node durations
+  390:     ``dt_traj[i] * t_scale[i]``) so replays reproduce the optimizer's
+  391:     timing. Plans longer than ``segment_modes`` (default
+  392:     ``SHINKA_TO_SEGMENT_MODES``; 0 = off) are solved segment by segment
+  393:     (``to_segments``). Exceptions propagate.
+  394:     """
+  395:     prepare_linear_solver()
+  396:     import plan_checks
+  398:     seg = TO_SEGMENT_MODES if segment_modes is None else int(segment_modes)
+  399:     event("to_config", nodes_per_mode=nodes_per_mode, time_per_mode=time_per_mode,
+  400:           n_job=TO_N_JOB, max_nlp_iters=TO_MAX_NLP_ITERS, feasibility_tolerance=TO_FEASIBILITY_TOL,
+  401:           warm_start=TO_WARM_START, presolve=TO_PRESOLVE, rescue_iters=TO_RESCUE_ITERS,
+  402:           max_rescues=TO_MAX_RESCUES, stall_iters=TO_STALL_ITERS, physical_check=TO_PHYSICAL_CHECK,
+  403:           segment_modes=seg, segment_min_modes=TO_SEGMENT_MIN_MODES, segment_cuts=TO_SEGMENT_CUTS,
+  404:           segment_lookahead=TO_SEGMENT_LOOKAHEAD, segment_workers=TO_SEGMENT_WORKERS,
+  405:           segment_junction=TO_SEGMENT_JUNCTION, incremental=TO_INCREMENTAL,
+  406:           window_kso_attempts=TO_WINDOW_KSO_ATTEMPTS, route_seed=TO_ROUTE_SEED,
+  407:           polish=TO_SEGMENT_POLISH, polish_iters=TO_SEGMENT_POLISH_ITERS,
+  408:           polish_presolve=TO_SEGMENT_POLISH_PRESOLVE)
+  409:     n = plan_checks.n_modes(plan)
+  410:     if seg > 0 and n > seg:
+  411:         import to_segments
+  413:         if TO_INCREMENTAL:
+  414:             sides = {"balanced": "before", "manip": "before", "approach": "after", "first": "first"}
+  415:             bounds = to_segments.greedy_cuts(plan, seg, TO_SEGMENT_MIN_MODES, where=sides.get(TO_SEGMENT_CUTS, "before"))
+  416:         else:
+  417:             bounds = to_segments.split_points(plan, seg, TO_SEGMENT_MIN_MODES, prefer=TO_SEGMENT_CUTS)
+  418:         if len(bounds) > 2:
+  419:             if TO_SEGMENT_JUNCTION in ("static", "parallel"):
+  420:                 import to_static
+=== 2. MOTO & TO_TASK CONSTRAINT EVAL ===
+[faro.tasks.to_task] 537 lines
+  L26:     def __init__(self, scene: Scene, resolved_state: ResolvedSceneState,
+    27:                  terminal_goal: TerminalGoal | None = None):
+    28: 
+    29:         _common.initialize_scene(self, scene, resolved_state)
+    30:         self.terminal_goal = terminal_goal
+    31: 
+    32:         self.formulation = ToFormulation(
+    33:             scene=scene,
+    34:             collision_index=self.collision_index,
+    35:             robot_collision_models=self.robot_collision_models,
+    36:             terminal_goal=terminal_goal,
+    37:             verbose=False
+    38:         )
+    39: 
+    40:         self.active_interfaces = scene.active_patches
+    41: 
+  L128:     def _update_collision_params(self):
+    129:         # Interval k evaluates collision constraints at its endpoint x[k+1].
+    130:         # Contact schedules retain their separate interval-based indexing.
+    131:         endpoint_params = {
+    132:             name: values[:, 1:]
+    133:             for name, values in self.collision_mgr.buffers.coll_pair_vals.items()
+    134:         }
+    135:         self.moto_wrap.update_params_traj(self.sqp_coll, endpoint_params)
+    136: 
+    137:     def resolve_collisions(self, robot_states, obj_states):
+    138:         self.collision_mgr.set_robot_trajectories({
+    139:             rid: robot_states[rid][:, :model.nq] for rid, model in self.models.items()
+    140:         })
+    141: 
+    142:         self.collision_mgr.set_movable_poses(
+    143:             {name: obj_states[name][:,:7] for name in self.env_objs}
+  L245:     def solve(self, max_nlp_iters = 50, verbose=False):
+    246:         """Run up to ``max_nlp_iters`` outer collision-linearization steps.
+    247: 
+    248:         Each outer step runs at most ``collision_update_batch_size`` inner
+    249:         Moto SQP iterations before collision parameters are refreshed.
+    250:         The collision-free presolve uses ``presolve_max_iters``; zero skips it
+    251:         and preserves the collision solver's current initial guess. Success means
+    252:         the primal residual is below ``feasibility_tol``, not full KKT convergence.
+    253:         A finite restoration-budget result can continue in the next outer step.
+    254:         """
+    255:         max_nlp_iters = int(max_nlp_iters)
+    256:         if max_nlp_iters < 1:
+    257:             raise ValueError("max_nlp_iters must be at least 1")
+    258: 
+    259:         inner_batch_size = max(
+    260:             1, int(self.moto_wrap.build_cfg.collision_update_batch_size)
+  L326:     def _get_sqp(self, coll):
+    327:         if coll is None:
+    328:             coll = self.sqp is None
+    329:         if not coll and self.sqp is None:
+    330:             raise RuntimeError(
+    331:                 "The collision-free solver is disabled; set presolve_max_iters > 0 "
+    332:                 "and initialize_solver again to use it."
+    333:             )
+    334:         return self.sqp_coll if coll else self.sqp
+    335: 
+    336:     def get_results(self, include_torque=False, coll=None):
+    337:         """Read the presolve result when available, otherwise the collision result.
+    338: 
+    339:         Pass ``coll=True`` for the final collision solve, or ``coll=False`` to
+    340:         require a collision-free solver.
+    341:         """
+  L373:     def max_constraint_violation(self):
+    374:         return self.moto_wrap.max_constraint_violation(self.sqp_coll)
+    375: 
+    376:     def get_param_traj(self, param_name):
+    377:         return self.moto_wrap.get_param_traj(self._get_sqp(None), param_name)
+    378: 
+    379:     def get_top_n_collisions(self, robot_states, obj_states, n=10, do_print=False):
+    380:         self.resolve_collisions(robot_states, obj_states)
+    381:         return _diagnostics.top_collisions(
+    382:             self.collision_mgr.buffers.coll_pair_dists, n, do_print)
+    383: 
+    384:     def _validate_interface_containment(self, interface_one_hots):
+    385:         _contacts.validate_interface_containment(
+    386:             self.scene, self.formulation.object_features,
+    387:             interface_one_hots, self.interface_ohs, range(0, self.num_modes * self.nodes_per_mode, self.nodes_per_mode))
+    388: 
+[faro.solvers.moto] 544 lines
+  L215:     def _validated_warm_start(self, x0_dict, u0_dict):
+    216:         """Validate and copy every owned block before touching solver storage."""
+    217:         state_shapes = {
+    218:             "robots": {rid: (self.N + 1, layout.dim)
+    219:                        for rid, layout in self.form.robot_layouts.items()},
+    220:             "objects": {name: (self.N + 1, self.form.object_layout.dim)
+    221:                         for name in self.form.env_objects},
+    222:         }
+    223:         control_shapes = {
+    224:             "robots": {rid: {
+    225:                 "acceleration": (self.N, robot.nv),
+    226:                 "wrenches": {patch: (self.N, 6) for patch in robot.cfg.patch_ees},
+    227:             } for rid, robot in self.form.robots.items()},
+    228:             "objects": {name: (self.N, self.form.obj_n_u) for name in self.form.env_objects},
+    229:             "t_scale": (self.N,),
+    230:         }
+  L272:     def set_warm_start(self, sqp, x0_dict, u0_dict):
+    273:         """Set N+1 physical states and N controls, including both stage ends."""
+    274:         states, controls = self._validated_warm_start(x0_dict, u0_dict)
+    275:         nodes = sqp.nodes
+    276:         if len(nodes) != self.N:
+    277:             raise ValueError(f"Expected {self.N} solver intervals, got {len(nodes)}")
+    278:         for k, node in enumerate(nodes):
+    279:             for next_state in (False, True):
+    280:                 for section, name, symbol, indices in self._state_blocks(next_state):
+    281:                     node.value[symbol] = states[section][name][k + int(next_state), indices]
+    282:             node.value[self.form.sym["t_scale"]] = controls["t_scale"][k]
+    283:             for rid, robot in self.form.robots.items():
+    284:                 control = controls["robots"][rid]
+    285:                 node.value[self.form.sym["vdot_rob"][rid]] = control["acceleration"][k]
+    286:                 for patch in robot.cfg.patch_ees:
+    287:                     wrench = self.form.sym["rob_Ws"][rid][patch]
+  L394:     def _scalar_violation(kind: str, raw_scalar: float) -> float:
+    395:         if kind in ("eq", "dyn"):
+    396:             return abs(float(raw_scalar))
+    397:         elif kind == "ineq":
+    398:             return max(float(raw_scalar), 0.0)
+    399:         else:
+    400:             raise ValueError(f"Unknown constraint kind: {kind}")
+    401: 
+    402:     def collect_constraint_violations(self, sqp, early_stop=None):
+    403:         """
+    404:         Returns one record per scalar residual entry.
+    405: 
+    406:         Inequality values include Moto's IPM slack. These are solver residual
+    407:         diagnostics, not physical inequality violations or collision depths.
+    408:         """
+    409:         rows = []
+  L447:     def filtered_constraint_violations(
+    448:         self,
+    449:         sqp,
+    450:         tol=1e-8,
+    451:         early_stop=None,
+    452:         kind_filter=None,
+    453:         name_filter=None,
+    454:     ):
+    455:         rows = self.collect_constraint_violations(sqp, early_stop=early_stop)
+    456: 
+    457:         if kind_filter is not None:
+    458:             if isinstance(kind_filter, str):
+    459:                 allowed = {kind_filter}
+    460:             else:
+    461:                 allowed = set(kind_filter)
+    462:             rows = [r for r in rows if r["kind"] in allowed]
+  L488:     def max_constraint_violation(
+    489:         self,
+    490:         sqp,
+    491:         tol=1e-8,
+    492:         early_stop=None,
+    493:         kind_filter=None,
+    494:         name_filter=None,
+    495:     ):
+    496:         rows = self.filtered_constraint_violations(
+    497:             sqp,
+    498:             tol=tol,
+    499:             early_stop=early_stop,
+    500:             kind_filter=kind_filter,
+    501:             name_filter=name_filter,
+    502:         )
+    503:         return max((r["violation"] for r in rows), default=0.0)
+=== 3. H6/0000..0003 REPORTS & TOP CONSTRAINTS ===
+h6/0000: status=1 best_prim=2.0156 max_vio=25.8234 iters=900 time=4493.7s
+  rep_vio: M13 robot torque=25.8234N·m ()
+  rep_vio: M13 robot torque=25.8186N·m ()
+  rep_vio: M12 robot torque=11.8834N·m ()
+  rep_vio: M12 robot torque=11.8718N·m ()
+  tc: M13(n260)[ineq] n_robot_robot_Power_limit_pos[43]=25.8234
+  tc: M13(n260)[ineq] n_robot_robot_Power_limit_neg[43]=25.8186
+  tc: M12(n259)[ineq] n_robot_robot_Power_limit_pos[43]=11.8834
+  tc: M12(n259)[ineq] n_robot_robot_Power_limit_neg[43]=11.8718
+  tc: M06(n137)[ineq] n_ee_robot_left_sole_ctrl_ineqs[2]=5.9161
+  tc: M07(n140)[ineq] n_ee_robot_right_sole_ctrl_ineqs[1]=3.6546
+  log(6): first=["[AcadosBuildConfig] Missing build artifacts for 'n_6b736f_6d6f74696f6e646973636f2e62616e616e615f7265616c_3134_68617264_5d74797d4a0aff93' while force_recompile=False. Enabling recompilation.", "KSO {'passed': True, 'max_violation': 0.009191023800985758, 'seconds': 33.077835818054155, 'violations': []}", '[to_solve] restoration had no budget; rescue 1 with 10 iterations'] | last=['[to_solve] restoration had no budget; rescue 1 with 10 iterations', '[to_solve] restoration had no budget; rescue 2 with 10 iterations', "TO {'status': 1, 'fail_reason': '', 'outer_iters': 900, 'stalled': False, 'best_outer_iter': 109, 'rescues': 2, 'best_prim': 2.0156452914391565, 'max_violation': 25.823373116846994, 'total_violation': 1194.4238229132245, 'cost': 667.234055049075, 'build_s': 2172.529926776886, 'solve_s': 2320.9513885974884, 'seconds': 4493.677948332974, 'violations': [{'solver': 'to', 'mode': 13, 'subject': 'robot', 'family': 'torque', 'value': 25.823373116846994, 'unit': 'N·m', 'sign': 1.0, 'other': '', 'raw': 'n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73', 'attempts': 1}, {'solver': 'to', 'mode': 13, 'subject': 'robot', 'family': 'torque', 'value': 25.818583719205755, 'unit': 'N·m', 'sign': 1.0, 'other': '', 'raw': 'n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567', 'attempts': 1}, {'solver': 'to', 'mode': 12, 'subject': 'robot', 'family': 'torque', 'value': 11.883355344295964, 'unit': 'N·m', 'sign': 1.0, 'other': '', 'raw': 'n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73', 'attempts': 1}, {'solver': 'to', 'mode': 12, 'subject': 'robot', 'family': 'torque', 'value': 11.871766410692459, 'unit': 'N·m', 'sign': 1.0, 'other': '', 'raw': 'n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567', 'attempts': 1}, {'solver': 'to', 'mode': 13, 'subject': 'robot', 'family': 'torque', 'value': 6.811968508569109, 'unit': 'N·m', 'sign': 1.0, 'other': '', 'raw': 'n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73', 'attempts': 1}, {'solver': 'to', 'mode': 13, 'subject': 'robot', 'family': 'torque', 'value': 6.7747946213988115, 'unit': 'N·m', 'sign': 1.0, 'other': '', 'raw': 'n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567', 'attempts': 1}, {'solver': 'to', 'mode': 13, 'subject': 'robot', 'family': 'torque', 'value': 5.953219425558032, 'unit': 'N·m', 'sign': 1.0, 'other': '', 'raw': 'n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73', 'attempts': 1}, {'solver': 'to', 'mode': 6, 'subject': 'left_sole', 'family': 'friction', 'value': 5.916137627267716, 'unit': 'N', 'sign': 1.0, 'other': 'floor surface', 'raw': 'n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 13, 'subject': 'robot', 'family': 'torque', 'value': 5.899943833394929, 'unit': 'N·m', 'sign': 1.0, 'other': '', 'raw': 'n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567', 'attempts': 1}, {'solver': 'to', 'mode': 6, 'subject': 'left_sole', 'family': 'friction', 'value': 5.637407773569308, 'unit': 'N', 'sign': 1.0, 'other': 'floor surface', 'raw': 'n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 6, 'subject': 'left_sole', 'family': 'friction', 'value': 5.573793886971231, 'unit': 'N', 'sign': 1.0, 'other': 'floor surface', 'raw': 'n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 6, 'subject': 'left_sole', 'family': 'friction', 'value': 4.855857534847246, 'unit': 'N', 'sign': 1.0, 'other': 'floor surface', 'raw': 'n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs', 'attempts': 1}], 'passed': False}", '{"accepted": false, "scene": "motiondisco.banana_real", "stage": "TO", "start_unix": 1798508188.2166355, "modes": 14, "discrete": true, "kso": {"passed": true, "max_violation": 0.009191023800985758, "seconds": 33.077835818054155, "violations": []}, "to": {"status": 1, "fail_reason": "", "outer_iters": 900, "stalled": false, "best_outer_iter": 109, "rescues": 2, "best_prim": 2.0156452914391565, "max_violation": 25.823373116846994, "total_violation": 1194.4238229132245, "cost": 667.234055049075, "build_s": 2172.529926776886, "solve_s": 2320.9513885974884, "seconds": 4493.677948332974, "violations": [{"solver": "to", "mode": 13, "subject": "robot", "family": "torque", "value": 25.823373116846994, "unit": "N\\u00b7m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "robot", "family": "torque", "value": 25.818583719205755, "unit": "N\\u00b7m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 12, "subject": "robot", "family": "torque", "value": 11.883355344295964, "unit": "N\\u00b7m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 12, "subject": "robot", "family": "torque", "value": 11.871766410692459, "unit": "N\\u00b7m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "robot", "family": "torque", "value": 6.811968508569109, "unit": "N\\u00b7m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "robot", "family": "torque", "value": 6.7747946213988115, "unit": "N\\u00b7m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "robot", "family": "torque", "value": 5.953219425558032, "unit": "N\\u00b7m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 6, "subject": "left_sole", "family": "friction", "value": 5.916137627267716, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "robot", "family": "torque", "value": 5.899943833394929, "unit": "N\\u00b7m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 6, "subject": "left_sole", "family": "friction", "value": 5.637407773569308, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 6, "subject": "left_sole", "family": "friction", "value": 5.573793886971231, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 6, "subject": "left_sole", "family": "friction", "value": 4.855857534847246, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs", "attempts": 1}], "passed": false}, "end_unix": 1798512715.446669}']
+h6/0001: status=1 best_prim=0.9577 max_vio=9.9526 iters=900 time=4510.6s
+  rep_vio: M13 left_ee friction=9.9526N (banana left)
+  rep_vio: M13 right_ee friction=9.4303N (banana right)
+  rep_vio: M13 right_ee friction=8.8339N (banana right)
+  rep_vio: M13 right_ee friction=8.1654N (banana right)
+  tc: M13(n279)[ineq] n_ee_robot_left_ee_ctrl_ineqs[1]=9.9526
+  tc: M13(n279)[ineq] n_ee_robot_right_ee_ctrl_ineqs[2]=9.4303
+  tc: M13(n270)[ineq] n_robot_robot_Power_limit_neg[12]=7.5040
+  tc: M13(n270)[ineq] n_robot_robot_Power_limit_pos[12]=7.4792
+  tc: M13(n279)[ineq] n_ee_robot_left_sole_ctrl_ineqs[3]=5.5405
+  tc: M13(n279)[eq] crate_obj_f_eq_ma[0]=4.9129
+  log(6): first=["KSO {'passed': True, 'max_violation': 0.009191023800985758, 'seconds': 2.283627190045081, 'violations': []}", '[to_solve] restoration had no budget; rescue 1 with 10 iterations', '[to_solve] restoration had no budget; rescue 2 with 10 iterations'] | last=['[to_solve] restoration had no budget; rescue 2 with 10 iterations', '[to_solve] restoration had no budget; rescue 3 with 10 iterations', "TO {'status': 1, 'fail_reason': '', 'outer_iters': 900, 'stalled': False, 'best_outer_iter': 252, 'rescues': 3, 'best_prim': 0.9576788746697389, 'max_violation': 9.952592089767847, 'total_violation': 1229.6206779927709, 'cost': 540.3627377901253, 'build_s': 2178.4837369918823, 'solve_s': 2331.9418427944183, 'seconds': 4510.608080730075, 'violations': [{'solver': 'to', 'mode': 13, 'subject': 'left_ee', 'family': 'friction', 'value': 9.952592089767847, 'unit': 'N', 'sign': 1.0, 'other': 'banana left', 'raw': 'n_6565_726f626f74_6c6566745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 13, 'subject': 'right_ee', 'family': 'friction', 'value': 9.430319235335993, 'unit': 'N', 'sign': 1.0, 'other': 'banana right', 'raw': 'n_6565_726f626f74_72696768745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 13, 'subject': 'right_ee', 'family': 'friction', 'value': 8.833911058862313, 'unit': 'N', 'sign': 1.0, 'other': 'banana right', 'raw': 'n_6565_726f626f74_72696768745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 13, 'subject': 'right_ee', 'family': 'friction', 'value': 8.165382902676342, 'unit': 'N', 'sign': 1.0, 'other': 'banana right', 'raw': 'n_6565_726f626f74_72696768745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 13, 'subject': 'robot', 'family': 'torque', 'value': 7.503952114144241, 'unit': 'N·m', 'sign': 1.0, 'other': '', 'raw': 'n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567', 'attempts': 1}, {'solver': 'to', 'mode': 13, 'subject': 'robot', 'family': 'torque', 'value': 7.4791508841054934, 'unit': 'N·m', 'sign': 1.0, 'other': '', 'raw': 'n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73', 'attempts': 1}, {'solver': 'to', 'mode': 13, 'subject': 'robot', 'family': 'torque', 'value': 6.9731457080876, 'unit': 'N·m', 'sign': 1.0, 'other': '', 'raw': 'n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73', 'attempts': 1}, {'solver': 'to', 'mode': 13, 'subject': 'robot', 'family': 'torque', 'value': 6.961663255801945, 'unit': 'N·m', 'sign': 1.0, 'other': '', 'raw': 'n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567', 'attempts': 1}, {'solver': 'to', 'mode': 13, 'subject': 'robot', 'family': 'torque', 'value': 6.920465799003253, 'unit': 'N·m', 'sign': 1.0, 'other': '', 'raw': 'n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73', 'attempts': 1}, {'solver': 'to', 'mode': 13, 'subject': 'robot', 'family': 'torque', 'value': 6.915810192290252, 'unit': 'N·m', 'sign': 1.0, 'other': '', 'raw': 'n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567', 'attempts': 1}, {'solver': 'to', 'mode': 13, 'subject': 'left_ee', 'family': 'friction', 'value': 6.590687378487459, 'unit': 'N', 'sign': 1.0, 'other': 'banana left', 'raw': 'n_6565_726f626f74_6c6566745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 13, 'subject': 'right_ee', 'family': 'friction', 'value': 6.348514293528524, 'unit': 'N', 'sign': 1.0, 'other': 'banana right', 'raw': 'n_6565_726f626f74_72696768745f6565_ctrl_ineqs', 'attempts': 1}], 'passed': False}", '{"accepted": false, "scene": "motiondisco.banana_real", "stage": "TO", "start_unix": 1798512716.501647, "modes": 14, "discrete": true, "kso": {"passed": true, "max_violation": 0.009191023800985758, "seconds": 2.283627190045081, "violations": []}, "to": {"status": 1, "fail_reason": "", "outer_iters": 900, "stalled": false, "best_outer_iter": 252, "rescues": 3, "best_prim": 0.9576788746697389, "max_violation": 9.952592089767847, "total_violation": 1229.6206779927709, "cost": 540.3627377901253, "build_s": 2178.4837369918823, "solve_s": 2331.9418427944183, "seconds": 4510.608080730075, "violations": [{"solver": "to", "mode": 13, "subject": "left_ee", "family": "friction", "value": 9.952592089767847, "unit": "N", "sign": 1.0, "other": "banana left", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "right_ee", "family": "friction", "value": 9.430319235335993, "unit": "N", "sign": 1.0, "other": "banana right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "right_ee", "family": "friction", "value": 8.833911058862313, "unit": "N", "sign": 1.0, "other": "banana right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "right_ee", "family": "friction", "value": 8.165382902676342, "unit": "N", "sign": 1.0, "other": "banana right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "robot", "family": "torque", "value": 7.503952114144241, "unit": "N\\u00b7m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "robot", "family": "torque", "value": 7.4791508841054934, "unit": "N\\u00b7m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "robot", "family": "torque", "value": 6.9731457080876, "unit": "N\\u00b7m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "robot", "family": "torque", "value": 6.961663255801945, "unit": "N\\u00b7m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "robot", "family": "torque", "value": 6.920465799003253, "unit": "N\\u00b7m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "robot", "family": "torque", "value": 6.915810192290252, "unit": "N\\u00b7m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "left_ee", "family": "friction", "value": 6.590687378487459, "unit": "N", "sign": 1.0, "other": "banana left", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "right_ee", "family": "friction", "value": 6.348514293528524, "unit": "N", "sign": 1.0, "other": "banana right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}], "passed": false}, "end_unix": 1798517229.8744087}']
+h6/0002: status=1 best_prim=3.9375 max_vio=7.5212 iters=900 time=2282.2s
+  rep_vio: M13 robot torque=7.5212N·m ()
+  rep_vio: M13 robot torque=7.5133N·m ()
+  rep_vio: M13 right_ee friction=6.1084N (banana right)
+  rep_vio: M13 left_ee friction=6.0561N (banana left)
+  tc: M13(n270)[ineq] n_robot_robot_Power_limit_neg[12]=7.5212
+  tc: M13(n270)[ineq] n_robot_robot_Power_limit_pos[12]=7.5133
+  tc: M13(n278)[ineq] n_ee_robot_right_ee_ctrl_ineqs[2]=6.1084
+  tc: M13(n275)[ineq] n_ee_robot_left_ee_ctrl_ineqs[1]=6.0561
+  tc: M13(n277)[ineq] n_ee_robot_left_sole_ctrl_ineqs[3]=4.2313
+  tc: M06(n134)[ineq] n_ee_robot_left_sole_ctrl_ineqs[2]=4.1684
+  log(5): first=["KSO {'passed': True, 'max_violation': 0.009191023800985758, 'seconds': 2.235949416994117, 'violations': []}", '[to_solve] restoration had no budget; rescue 1 with 10 iterations', '[to_solve] restoration had no budget; rescue 2 with 10 iterations'] | last=['[to_solve] restoration had no budget; rescue 1 with 10 iterations', '[to_solve] restoration had no budget; rescue 2 with 10 iterations', "TO {'status': 1, 'fail_reason': '', 'outer_iters': 900, 'stalled': False, 'best_outer_iter': 827, 'rescues': 2, 'best_prim': 3.9374617172878175, 'max_violation': 7.521231023407964, 'total_violation': 2020.076327621554, 'cost': 753.1946252942091, 'build_s': 6.043386459350586, 'solve_s': 2275.8936648368835, 'seconds': 2282.17850359797, 'violations': [{'solver': 'to', 'mode': 13, 'subject': 'robot', 'family': 'torque', 'value': 7.521231023407964, 'unit': 'N·m', 'sign': 1.0, 'other': '', 'raw': 'n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567', 'attempts': 1}, {'solver': 'to', 'mode': 13, 'subject': 'robot', 'family': 'torque', 'value': 7.513308494515712, 'unit': 'N·m', 'sign': 1.0, 'other': '', 'raw': 'n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73', 'attempts': 1}, {'solver': 'to', 'mode': 13, 'subject': 'right_ee', 'family': 'friction', 'value': 6.108402626636444, 'unit': 'N', 'sign': 1.0, 'other': 'banana right', 'raw': 'n_6565_726f626f74_72696768745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 13, 'subject': 'left_ee', 'family': 'friction', 'value': 6.056053569410388, 'unit': 'N', 'sign': 1.0, 'other': 'banana left', 'raw': 'n_6565_726f626f74_6c6566745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 13, 'subject': 'right_ee', 'family': 'friction', 'value': 5.933870642099933, 'unit': 'N', 'sign': 1.0, 'other': 'banana right', 'raw': 'n_6565_726f626f74_72696768745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 13, 'subject': 'right_ee', 'family': 'friction', 'value': 5.521229267656448, 'unit': 'N', 'sign': 1.0, 'other': 'banana right', 'raw': 'n_6565_726f626f74_72696768745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 13, 'subject': 'left_ee', 'family': 'friction', 'value': 5.298178680193374, 'unit': 'N', 'sign': 1.0, 'other': 'banana left', 'raw': 'n_6565_726f626f74_6c6566745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 13, 'subject': 'right_ee', 'family': 'friction', 'value': 5.27519703534638, 'unit': 'N', 'sign': 1.0, 'other': 'banana right', 'raw': 'n_6565_726f626f74_72696768745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 13, 'subject': 'right_ee', 'family': 'friction', 'value': 5.179442370886608, 'unit': 'N', 'sign': 1.0, 'other': 'banana right', 'raw': 'n_6565_726f626f74_72696768745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 13, 'subject': 'left_ee', 'family': 'friction', 'value': 5.165433955482612, 'unit': 'N', 'sign': 1.0, 'other': 'banana left', 'raw': 'n_6565_726f626f74_6c6566745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 13, 'subject': 'left_ee', 'family': 'friction', 'value': 5.14731556801955, 'unit': 'N', 'sign': 1.0, 'other': 'banana left', 'raw': 'n_6565_726f626f74_6c6566745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 13, 'subject': 'left_ee', 'family': 'friction', 'value': 5.0066738920943905, 'unit': 'N', 'sign': 1.0, 'other': 'banana left', 'raw': 'n_6565_726f626f74_6c6566745f6565_ctrl_ineqs', 'attempts': 1}], 'passed': False}", '{"accepted": false, "scene": "motiondisco.banana_real", "stage": "TO", "start_unix": 1798517230.9364321, "modes": 14, "discrete": true, "kso": {"passed": true, "max_violation": 0.009191023800985758, "seconds": 2.235949416994117, "violations": []}, "to": {"status": 1, "fail_reason": "", "outer_iters": 900, "stalled": false, "best_outer_iter": 827, "rescues": 2, "best_prim": 3.9374617172878175, "max_violation": 7.521231023407964, "total_violation": 2020.076327621554, "cost": 753.1946252942091, "build_s": 6.043386459350586, "solve_s": 2275.8936648368835, "seconds": 2282.17850359797, "violations": [{"solver": "to", "mode": 13, "subject": "robot", "family": "torque", "value": 7.521231023407964, "unit": "N\\u00b7m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f6e6567", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "robot", "family": "torque", "value": 7.513308494515712, "unit": "N\\u00b7m", "sign": 1.0, "other": "", "raw": "n_726f626f74_726f626f74_506f7765725f6c696d69745f706f73", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "right_ee", "family": "friction", "value": 6.108402626636444, "unit": "N", "sign": 1.0, "other": "banana right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "left_ee", "family": "friction", "value": 6.056053569410388, "unit": "N", "sign": 1.0, "other": "banana left", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "right_ee", "family": "friction", "value": 5.933870642099933, "unit": "N", "sign": 1.0, "other": "banana right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "right_ee", "family": "friction", "value": 5.521229267656448, "unit": "N", "sign": 1.0, "other": "banana right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "left_ee", "family": "friction", "value": 5.298178680193374, "unit": "N", "sign": 1.0, "other": "banana left", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "right_ee", "family": "friction", "value": 5.27519703534638, "unit": "N", "sign": 1.0, "other": "banana right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "right_ee", "family": "friction", "value": 5.179442370886608, "unit": "N", "sign": 1.0, "other": "banana right", "raw": "n_6565_726f626f74_72696768745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "left_ee", "family": "friction", "value": 5.165433955482612, "unit": "N", "sign": 1.0, "other": "banana left", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "left_ee", "family": "friction", "value": 5.14731556801955, "unit": "N", "sign": 1.0, "other": "banana left", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "left_ee", "family": "friction", "value": 5.0066738920943905, "unit": "N", "sign": 1.0, "other": "banana left", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}], "passed": false}, "end_unix": 1798519515.818513}']
+h6/0003: status=1 best_prim=0.6251 max_vio=8.5253 iters=900 time=2311.0s
+  rep_vio: M13 left_ee friction=8.5253N (banana left)
+  rep_vio: M7 right_sole friction=8.3362N (table_short top)
+  rep_vio: M13 right_sole friction=6.7672N (crate top)
+  rep_vio: M13 right_sole friction=6.5866N (crate top)
+  tc: M13(n270)[ineq] n_ee_robot_left_ee_ctrl_ineqs[2]=8.5253
+  tc: M07(n140)[ineq] n_ee_robot_right_sole_ctrl_ineqs[1]=8.3362
+  tc: M13(n278)[ineq] n_ee_robot_right_sole_ctrl_ineqs[1]=6.7672
+  tc: M05(n119)[ineq] n_ee_robot_left_sole_ctrl_ineqs[3]=5.6299
+  tc: M13(n279)[ineq] n_ee_robot_left_sole_ctrl_ineqs[1]=3.7145
+  tc: M06(n120)[ineq] n_ee_robot_left_sole_ctrl_ineqs[3]=3.6885
+  log(11): first=["KSO {'passed': True, 'max_violation': 0.009191023800985758, 'seconds': 2.2364865600829944, 'violations': []}", '[to_solve] restoration had no budget; rescue 1 with 10 iterations', '[to_solve] restoration had no budget; rescue 2 with 10 iterations'] | last=['[to_solve] restoration had no budget; rescue 7 with 10 iterations', '[to_solve] restoration had no budget; rescue 8 with 10 iterations', "TO {'status': 1, 'fail_reason': '', 'outer_iters': 900, 'stalled': False, 'best_outer_iter': 888, 'rescues': 8, 'best_prim': 0.6250809501185586, 'max_violation': 8.525297294352207, 'total_violation': 3009.551197972032, 'cost': 1117.6295419108305, 'build_s': 6.250691175460815, 'solve_s': 2303.3102428913116, 'seconds': 2310.9976046249503, 'violations': [{'solver': 'to', 'mode': 13, 'subject': 'left_ee', 'family': 'friction', 'value': 8.525297294352207, 'unit': 'N', 'sign': 1.0, 'other': 'banana left', 'raw': 'n_6565_726f626f74_6c6566745f6565_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 7, 'subject': 'right_sole', 'family': 'friction', 'value': 8.336223611711063, 'unit': 'N', 'sign': 1.0, 'other': 'table_short top', 'raw': 'n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 13, 'subject': 'right_sole', 'family': 'friction', 'value': 6.7671596289169145, 'unit': 'N', 'sign': 1.0, 'other': 'crate top', 'raw': 'n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 13, 'subject': 'right_sole', 'family': 'friction', 'value': 6.58658492868372, 'unit': 'N', 'sign': 1.0, 'other': 'crate top', 'raw': 'n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 5, 'subject': 'left_sole', 'family': 'friction', 'value': 5.629864953398226, 'unit': 'N', 'sign': 1.0, 'other': 'floor surface', 'raw': 'n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 13, 'subject': 'right_sole', 'family': 'friction', 'value': 5.629186096724041, 'unit': 'N', 'sign': 1.0, 'other': 'crate top', 'raw': 'n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 13, 'subject': 'right_sole', 'family': 'friction', 'value': 5.368133752677593, 'unit': 'N', 'sign': 1.0, 'other': 'crate top', 'raw': 'n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 13, 'subject': 'right_sole', 'family': 'friction', 'value': 4.93478639342392, 'unit': 'N', 'sign': 1.0, 'other': 'crate top', 'raw': 'n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 13, 'subject': 'right_sole', 'family': 'friction', 'value': 4.592410603890258, 'unit': 'N', 'sign': 1.0, 'other': 'crate top', 'raw': 'n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 13, 'subject': 'right_sole', 'family': 'friction', 'value': 4.451597937006376, 'unit': 'N', 'sign': 1.0, 'other': 'crate top', 'raw': 'n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 13, 'subject': 'right_sole', 'family': 'friction', 'value': 4.276935649740636, 'unit': 'N', 'sign': 1.0, 'other': 'crate top', 'raw': 'n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs', 'attempts': 1}, {'solver': 'to', 'mode': 5, 'subject': 'left_sole', 'family': 'friction', 'value': 4.181171123876851, 'unit': 'N', 'sign': 1.0, 'other': 'floor surface', 'raw': 'n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs', 'attempts': 1}], 'passed': False}", '{"accepted": false, "scene": "motiondisco.banana_real", "stage": "TO", "start_unix": 1798519516.8844264, "modes": 14, "discrete": true, "kso": {"passed": true, "max_violation": 0.009191023800985758, "seconds": 2.2364865600829944, "violations": []}, "to": {"status": 1, "fail_reason": "", "outer_iters": 900, "stalled": false, "best_outer_iter": 888, "rescues": 8, "best_prim": 0.6250809501185586, "max_violation": 8.525297294352207, "total_violation": 3009.551197972032, "cost": 1117.6295419108305, "build_s": 6.250691175460815, "solve_s": 2303.3102428913116, "seconds": 2310.9976046249503, "violations": [{"solver": "to", "mode": 13, "subject": "left_ee", "family": "friction", "value": 8.525297294352207, "unit": "N", "sign": 1.0, "other": "banana left", "raw": "n_6565_726f626f74_6c6566745f6565_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 7, "subject": "right_sole", "family": "friction", "value": 8.336223611711063, "unit": "N", "sign": 1.0, "other": "table_short top", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "right_sole", "family": "friction", "value": 6.7671596289169145, "unit": "N", "sign": 1.0, "other": "crate top", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "right_sole", "family": "friction", "value": 6.58658492868372, "unit": "N", "sign": 1.0, "other": "crate top", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 5, "subject": "left_sole", "family": "friction", "value": 5.629864953398226, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "right_sole", "family": "friction", "value": 5.629186096724041, "unit": "N", "sign": 1.0, "other": "crate top", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "right_sole", "family": "friction", "value": 5.368133752677593, "unit": "N", "sign": 1.0, "other": "crate top", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "right_sole", "family": "friction", "value": 4.93478639342392, "unit": "N", "sign": 1.0, "other": "crate top", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "right_sole", "family": "friction", "value": 4.592410603890258, "unit": "N", "sign": 1.0, "other": "crate top", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "right_sole", "family": "friction", "value": 4.451597937006376, "unit": "N", "sign": 1.0, "other": "crate top", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 13, "subject": "right_sole", "family": "friction", "value": 4.276935649740636, "unit": "N", "sign": 1.0, "other": "crate top", "raw": "n_6565_726f626f74_72696768745f736f6c65_ctrl_ineqs", "attempts": 1}, {"solver": "to", "mode": 5, "subject": "left_sole", "family": "friction", "value": 4.181171123876851, "unit": "N", "sign": 1.0, "other": "floor surface", "raw": "n_6565_726f626f74_6c6566745f736f6c65_ctrl_ineqs", "attempts": 1}], "passed": false}, "end_unix": 1798521830.6661844}']
+=== 4. SEED BEST_RUN & TO_RUN EXACT CHECK ===
+best_d keys=['contact_mode_seq', 'results', 'scene', 'nodes_per_mode'] best_res keys=['x0_dict', 'u0_dict', 'robot_xs', 'obj_xs', 'vdot_rob', 'rob_Ws', 'obj_Vdots', 'obj_Ws', 't_scale', 'torques', 'torque_limit', 'step_ts']
